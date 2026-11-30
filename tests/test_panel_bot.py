@@ -83,7 +83,7 @@ def h(tmp_path, monkeypatch):
     monkeypatch.delenv("PAUSA_GENERAL", raising=False)
     falso = types.SimpleNamespace(pausa=PausaFalsa(ruta), estado=types.SimpleNamespace(texto=lambda: "📊 <b>Estado</b> · prueba"),
                                   despachos=[])
-    falso.callback = lambda data: falso.despachos.append(data) or ("⛔ Listo: el boletín no sale." if data.startswith("h_bv2_")
+    falso.callback = lambda data: falso.despachos.append(data) or ("⛔ Listo: el boletín no sale." if data.startswith(("h_bv2_", "h_bhg_"))
                                                                    else ("✅ Listo" if data.startswith("h_ea_") else None))
     B.set_harness(falso)
     yield falso
@@ -135,7 +135,7 @@ def test_main_py_usa_pausado_en_todos_los_lugares_de_bot_paused():
     assert src.count("if _pausado():") == 6 and src.count("pausado=_pausado") == 3   # agenda, Jefe y entradas v2
     assert 'CommandHandler("STOP", cmd_stop)' in src and 'CommandHandler("RESUME", cmd_resume)' in src
     # el despacho de los botones del harness va ANTES del de h_bol_ (que contesta «botón viejo»)
-    i = src.index('if query.data.startswith(("h_bv2_", "h_ea_")):')
+    i = src.index('if query.data.startswith(("h_bv2_", "h_bhg_", "h_ea_")):')
     assert i < src.index('if query.data.startswith("h_bol_"):') and "await _panel.boton_harness(query)" in src[i:i + 200]
     # /estado y /pausa registrados antes del handle_button general
     assert src.index("_panel.registrar(app)") < src.index("app.add_handler(CallbackQueryHandler(handle_button))")
@@ -215,7 +215,7 @@ def test_estado_muestra_lo_que_arma_el_harness(h, monkeypatch):
 
 # ═══ 4. botones del harness ══════════════════════════════════════════════════════════════════════════════════════════
 
-@pytest.mark.parametrize("data", ["h_bv2_frenar:7", "h_ea_lib:12", "h_ea_rev:12", "h_ea_vivo:2"])
+@pytest.mark.parametrize("data", ["h_bv2_frenar:7", "h_bhg_ok:3", "h_bhg_no:3", "h_bhg_sup:3", "h_ea_lib:12", "h_ea_rev:12", "h_ea_vivo:2"])
 def test_los_botones_del_harness_se_despachan_y_se_dice_lo_que_contesto(h, data):
     q = Consulta(data)
     run(B.boton_harness(q))

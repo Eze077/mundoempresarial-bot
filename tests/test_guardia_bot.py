@@ -113,7 +113,7 @@ def test_main_py_despacha_h_gd_a_la_guardia_antes_de_los_botones_viejos():
     i = src.index('if query.data.startswith("h_gd_"):')
     assert "await _panel.boton_guardia(query)" in src[i:i + 120]
     assert i < src.index('if query.data.startswith("h_bol_"):')
-    assert src.index('if query.data.startswith(("h_bv2_", "h_ea_")):') < i
+    assert src.index('if query.data.startswith(("h_bv2_", "h_bhg_", "h_ea_")):') < i
 
 
 def test_callback_data_entra_en_64_bytes():

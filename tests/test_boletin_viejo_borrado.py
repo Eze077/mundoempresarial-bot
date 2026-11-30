@@ -23,4 +23,4 @@ def test_un_boton_h_ed_viejo_dice_que_ya_no_hace_nada():
     bloque = src[i:src.index("return", i) + 6]
     assert "ya no funciona" in bloque and "se retiró" in bloque and "Frenar" not in bloque and "return" in bloque
     # el despacho del boletín v2 (h_bv2_) se conserva
-    assert 'if query.data.startswith(("h_bv2_", "h_ea_")):' in src
+    assert 'if query.data.startswith(("h_bv2_", "h_bhg_", "h_ea_")):' in src

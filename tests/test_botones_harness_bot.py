@@ -87,12 +87,12 @@ def test_si_el_harness_falla_lo_dice_y_no_toca_nada():
     assert q.editado is None and "No pude resolver el botón" in q.message.respuestas[0]
 
 
-def test_registrar_pone_los_tres_patrones_en_el_grupo_normal():
+def test_registrar_pone_los_cuatro_patrones_en_el_grupo_normal():
     agregados = []
     app = types.SimpleNamespace(add_handler=lambda h, *a, **k: agregados.append((h.pattern.pattern, a, k)))
     B.registrar(app)
     assert [p for p, _, _ in agregados] == [r"^fpd_(si|no):\d+(?::\d+)?$", r"^pfc_(si|no):\d+$",
-                                            r"^h_coti_salto:[a-z0-9_]{1,20}:\d{8}$"]
+                                            r"^h_coti_salto:[a-z0-9_]{1,20}:\d{8}$", r"^h_rad_(si|no):\d+$"]
     # grupo 0 (sin `group`): el filtro de admin del grupo -1 corre antes y frena a cualquier otro
     assert all(a == () and k == {} for _, a, k in agregados)
 
