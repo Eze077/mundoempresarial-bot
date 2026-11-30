@@ -7050,8 +7050,8 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
     # ── Edición semanal vieja (h_ed_, esquema 14/9/2026): borrada el 30/11/2026 con eventos.edicion_semanal del harness. Sus
     # botones quedan en mensajes viejos del chat: se dice que ya no hacen nada (sin esto caían al final de handle_button).
     if query.data.startswith("h_ed_"):
-        await query.edit_message_text("Este botón es de la edición semanal vieja del boletín y ya no hace nada. "
-                                      "El boletín de ahora avisa con su propio «⛔ Frenar».")
+        await query.edit_message_text("Este botón ya no funciona: el boletín viejo se retiró. "
+                                      "Avisá si una edición no salió.")
         return
     # ── Botones que el harness emite y el bot solo despacha (fase 4 v2.0, panel_bot.py): «⛔ Frenar» del boletín v2
     # (h_bv2_ → agents/boletin.callback) y el editor automático (h_ea_ → agents/editor_auto.callback). OJO: h_bol_ es el viejo.
