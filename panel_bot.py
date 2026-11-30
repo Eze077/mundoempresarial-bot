@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""panel_bot.py — /estado, /pausa y los botones del harness que el bot solo despacha (fase 4 v2.0, Anexo O). v1.2 · 22/11/2026 (v1.0 · 18/11/2026)
+"""panel_bot.py — /estado, /pausa y los botones del harness que el bot solo despacha (fase 4 v2.0, Anexo O). v1.3 · 30/11/2026 (v1.0 · 18/11/2026)
 
 Por qué existe
 --------------
@@ -13,6 +13,9 @@ Por qué existe
 · Botones que emite el harness y el bot solo despacha:
     h_bv2_…  «⛔ Frenar» del boletín v2  → agents/boletin.callback(data)   (el prefijo h_bol_ es del esquema viejo)
     h_ea_…   editor automático (Publicar una nota que espera, Revertir, Volver a vivo) → agents/editor_auto.callback(data)
+    h_ea_etapa:<N>  (v1.3 · 30/11/2026) «pasar de etapa» del editor automático con un clic → agents/editor_auto.pasar_etapa(N,
+             por="leo") → {ok, antes, despues, error}. Se edita el mismo mensaje con lo que pasó («✅ Etapa 2 → 3», o el error y
+             el teclado queda para reintentar). Con un harness que todavía no trae pasar_etapa se dice eso y no se toca nada.
     h_gd_…   la Guardia (v1.2 · 22/11/2026) → agents/guardia.callback(data): ▶️ correr / ✅ dejarlo así / 🔕 no avisar más de un
              aviso (se saca todo el teclado) y ✅ aprobar / ❌ descartar / 📦 al próximo parche de cada mejora del parte diario (se
              saca solo la fila tocada). El bot solo anota la decisión: el slot pedido lo corre el harness, nunca el bot.
@@ -28,12 +31,13 @@ import asyncio
 import html
 import logging
 import os
+import re
 import sys
 
 logger = logging.getLogger("panel_bot")
 
-VERSION = "v1.2"
-FECHA_VERSION = "22/11/2026"
+VERSION = "v1.3"
+FECHA_VERSION = "30/11/2026"
 HARNESS_DIR = os.environ.get("HARNESS_DIR", "/opt/me-harness")
 PLAZO_S = 25
 _PRENDIDA = {"1", "on", "si", "sí", "true", "vivo"}
@@ -81,6 +85,20 @@ class _Harness:
     def pesos_boton(self, data):
         """h_pesos:…: el harness guarda el cambio y devuelve el panel nuevo ({'texto', 'teclado', 'aviso'}) o None."""
         return _de_editor("callback_pesos")(data, quien="leo")
+
+    def pasar_etapa(self, n):
+        """h_ea_etapa:<N> → editor_auto.pasar_etapa(N, por="leo"). HarnessSinEtapa si este harness no la trae. Solo la búsqueda de
+        la función cuenta como «no la trae»: un AttributeError de ADENTRO de pasar_etapa es un error de verdad."""
+        from agents import editor_auto
+        try:
+            fn = editor_auto.pasar_etapa
+        except AttributeError:
+            raise HarnessSinEtapa("pasar_etapa")
+        return fn(n, por="leo")
+
+
+class HarnessSinEtapa(Exception):
+    """El harness desplegado todavía no trae editor_auto.pasar_etapa."""
 
 
 class HarnessSinPesos(Exception):
@@ -259,10 +277,63 @@ async def _avisar(query, texto):
         logger.warning("boton harness: no pude avisar: %s", e)
 
 
+_RE_ETAPA = re.compile(r"^h_ea_etapa:(\d{1,2})$")
+_SIN_ETAPA = "⚠️ Esta versión del harness no lo trae (falta editor_auto.pasar_etapa). No cambié la etapa."
+
+
+async def _editar_con(query, linea, dejar_teclado):
+    """Suma `linea` (HTML) al mensaje del botón. Con `dejar_teclado` el botón queda para reintentar; si no, se saca (un solo uso).
+    Si no se puede editar (mensaje viejo, muy largo), va aparte."""
+    msg = getattr(query, "message", None)
+    base = (getattr(msg, "text_html", None) or "") if getattr(msg, "text", None) else ""
+    teclado = getattr(msg, "reply_markup", None) if dejar_teclado else None
+    nuevo = (base + "\n\n" + linea) if base else linea
+    if len(nuevo) <= 4000:
+        try:
+            await query.edit_message_text(nuevo, parse_mode="HTML", reply_markup=teclado, disable_web_page_preview=True)
+            return
+        except Exception as e:
+            logger.debug("etapa: no pude editar: %s", e)
+    try:
+        await msg.reply_text(linea, parse_mode="HTML", disable_web_page_preview=True)
+    except Exception as e:
+        logger.warning("etapa: no pude avisar: %s", e)
+
+
+async def boton_etapa(query, n) -> None:
+    """h_ea_etapa:<N>: pasa el editor automático a la etapa N y lo dice en el mismo mensaje: lo que devolvió el harness, no lo
+    que se esperaba."""
+    await _responder(query)
+    try:
+        r = await _hilo(harness().pasar_etapa, n) or {}
+    except HarnessSinEtapa:
+        await _editar_con(query, _SIN_ETAPA, True)
+        return
+    except Exception as e:
+        logger.warning("boton etapa %s: %s", n, e)
+        await _editar_con(query, "⚠️ No pude pasar a la etapa %d (%s): probá de nuevo." % (n, type(e).__name__), True)
+        return
+    antes, despues = r.get("antes"), r.get("despues")
+    if r.get("ok"):
+        if antes is not None and antes == despues:
+            linea = "ℹ️ El editor automático ya estaba en la etapa %s." % html.escape(str(despues), quote=False)
+        else:
+            linea = "✅ Etapa %s → %s" % (html.escape(str("?" if antes is None else antes), quote=False),
+                                         html.escape(str(n if despues is None else despues), quote=False))
+        await _editar_con(query, linea, False)
+        return
+    err = html.escape(str(r.get("error") or "sin detalle")[:300], quote=False)
+    await _editar_con(query, "⚠️ No pasé a la etapa %d: %s" % (n, err), True)
+
+
 async def boton_harness(query) -> None:
     """h_bv2_… y h_ea_…: le pasa el callback al harness y le dice a Leo lo que el harness contestó (no lo que se esperaba).
-    Saca el teclado del mensaje para que no se toque dos veces."""
+    Saca el teclado del mensaje para que no se toque dos veces. h_ea_etapa:<N> va a boton_etapa (edita el mismo mensaje)."""
     data = query.data or ""
+    m = _RE_ETAPA.match(data)
+    if m:
+        await boton_etapa(query, int(m.group(1)))
+        return
     try:
         texto = await _hilo(harness().callback, data)
     except Exception as e:
