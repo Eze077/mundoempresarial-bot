@@ -113,7 +113,9 @@ class FiltroReunion(filters.MessageFilter):
 # waiting_for_edit_title, waiting_for_edit_photo, waiting_for_new_source; las del flujo de artículo viejo y del ECO se
 # borraron el 18/11/2026): todo lo que empiece así cuenta. Más estas, que se leen con pop() en el mismo handler.
 _PREFIJOS_OTRO_FLUJO = ("awaiting", "waiting")
-_CLAVES_OTRO_FLUJO = ("evento", "input_evento", "edito_rename_id", "edito_add_tema")
+# awaiting_ln_feedback (30/11/2026, revisión del bot v2) guarda el ÍNDICE de la living note a reevaluar: puede ser 0, así que se mira
+# con «is not None» acá y no por el prefijo «awaiting» (que pide un valor verdadero: varios waiting_* se apagan con False).
+_CLAVES_OTRO_FLUJO = ("evento", "input_evento", "edito_rename_id", "edito_add_tema", "awaiting_ln_feedback")
 
 
 def en_otro_flujo(user_data) -> bool:
