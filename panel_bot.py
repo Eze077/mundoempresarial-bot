@@ -11,7 +11,8 @@ Por qué existe
   colas de X y Meta, gasto, incidentes, banderas). Lo arma el harness (`core/estado.py`, solo lee); acá solo se pide.
   No cambia nada de lo que existe: no lleva bandera.
 · Botones que emite el harness y el bot solo despacha:
-    h_bv2_…  «⛔ Frenar» del boletín v2  → agents/boletin.callback(data)   (el prefijo h_bol_ es del esquema viejo)
+    h_bv2_…  «⛔ Frenar» del boletín v2  → agents/boletin.callback(data)   (los prefijos h_bol_ y h_ed_ son de esquemas viejos)
+    h_bhg_…  higiene de inactivos del boletín (Confirmar envío / No mandar / Sacar a N) → agents/boletin.callback(data)
     h_ea_…   editor automático (Publicar una nota que espera, Revertir, Volver a vivo) → agents/editor_auto.callback(data)
     h_ea_etapa:<N>  (v1.3 · 30/11/2026) «pasar de etapa» del editor automático con un clic → agents/editor_auto.pasar_etapa(N,
              por="leo") → {ok, antes, despues, error}. Se edita el mismo mensaje con lo que pasó («✅ Etapa 2 → 3», o el error y
@@ -65,7 +66,7 @@ class _Harness:
 
     def callback(self, data):
         """El despacho de los botones del harness. Devuelve el texto de la respuesta, o None si nadie lo atiende."""
-        if data.startswith("h_bv2_"):
+        if data.startswith(("h_bv2_", "h_bhg_")):          # Frenar del boletín v2 y la higiene de inactivos (30/11/2026)
             from agents import boletin
             return boletin.callback(data, quien="leo")
         if data.startswith("h_ea_"):

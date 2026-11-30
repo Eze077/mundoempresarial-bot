@@ -36,12 +36,14 @@ logger = logging.getLogger(__name__)
 
 HARNESS_DIR = os.environ.get("HARNESS_DIR", "/opt/me-harness")
 COTI = "h_coti_salto:"
-MODULOS = {"fpd_": "ficha_pendiente", "pfc_": "perfiles_botones", COTI: "cotizaciones"}
+RAD = "h_rad_"                      # Radar v2 (30/11/2026): ✅/⛔ de una noticia que irrumpe → core.radar.boton(data)
+MODULOS = {"fpd_": "ficha_pendiente", "pfc_": "perfiles_botones", COTI: "cotizaciones", RAD: "core.radar"}
 # publicar una ficha relee y escribe WordPress; confirmar una cuenta y aceptar un salto son locales (sqlite)
-PLAZO_S = {"fpd_": 90, "pfc_": 60, COTI: 30}
+PLAZO_S = {"fpd_": 90, "pfc_": 60, COTI: 30, RAD: 60}
 PATRONES = {"fpd_": r"^fpd_(si|no):\d+(?::\d+)?$",
             "pfc_": r"^pfc_(si|no):\d+$",
-            COTI: r"^h_coti_salto:[a-z0-9_]{1,20}:\d{8}$"}     # el activo es una clave de cotizaciones.ACTIVOS
+            COTI: r"^h_coti_salto:[a-z0-9_]{1,20}:\d{8}$",     # el activo es una clave de cotizaciones.ACTIVOS
+            RAD: r"^h_rad_(si|no):\d+$"}
 LIMITE_TG = 4000
 
 
@@ -49,7 +51,7 @@ def cargar(nombre):
     """El módulo del harness (inyectable en las pruebas)."""
     if HARNESS_DIR not in sys.path:
         sys.path.insert(0, HARNESS_DIR)
-    return importlib.import_module("agents." + nombre)
+    return importlib.import_module(nombre if "." in nombre else "agents." + nombre)
 
 
 def aceptar_salto(mod, data):

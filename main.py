@@ -7055,7 +7055,7 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
     # ── Botones que el harness emite y el bot solo despacha (fase 4 v2.0, panel_bot.py): «⛔ Frenar» del boletín v2
     # (h_bv2_ → agents/boletin.callback) y el editor automático (h_ea_ → agents/editor_auto.callback). OJO: h_bol_ es el viejo.
-    if query.data.startswith(("h_bv2_", "h_ea_")):
+    if query.data.startswith(("h_bv2_", "h_bhg_", "h_ea_")):   # h_bhg_: higiene de inactivos del boletín (30/11/2026)
         await _panel.boton_harness(query)
         return
     # ── Botones de la Guardia (22/11/2026; panel_bot.boton_guardia → agents/guardia.callback): ▶️ ✅ 🔕 de un aviso y ✅ ❌ 📦 de
