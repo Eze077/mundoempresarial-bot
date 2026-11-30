@@ -78,6 +78,13 @@ async def cmd_nota(update, context):
         await update.message.reply_text("⏸ Estás en medio de otro paso del bot (te estoy esperando una respuesta). Terminalo y "
                                         "mandame el link de nuevo: no cargué nada.")
         return
+    try:
+        import entradas_v2
+        if entradas_v2.activo() and entradas_v2.registrado():     # con ENTRADAS_V2: instrucción y varios links para una nota
+            await entradas_v2.h_texto(con_texto(update, texto), context)
+            return
+    except ImportError:
+        pass
     await _DEP["link"](con_texto(update, texto), context)
 
 

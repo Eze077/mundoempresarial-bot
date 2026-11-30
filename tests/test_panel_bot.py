@@ -132,7 +132,7 @@ def test_pausado_es_bot_paused_si_la_bandera_esta_apagada(h, monkeypatch):
 def test_main_py_usa_pausado_en_todos_los_lugares_de_bot_paused():
     src = open(os.path.join(RAIZ_BOT, "main.py"), encoding="utf-8").read()
     assert "if BOT_PAUSED:" not in src and "lambda: BOT_PAUSED" not in src
-    assert src.count("if _pausado():") == 6 and src.count("pausado=_pausado") == 2
+    assert src.count("if _pausado():") == 6 and src.count("pausado=_pausado") == 3   # agenda, Jefe y entradas v2
     assert 'CommandHandler("STOP", cmd_stop)' in src and 'CommandHandler("RESUME", cmd_resume)' in src
     # el despacho de los botones del harness va ANTES del de h_bol_ (que contesta «botón viejo»)
     i = src.index('if query.data.startswith(("h_bv2_", "h_ea_")):')

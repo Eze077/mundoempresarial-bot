@@ -18330,12 +18330,24 @@ def main():
                               pausado=_pausado)
     except Exception as _e_agd:
         logger.warning(f"reunión de agenda no registrada: {_e_agd}")
+    # Entradas nuevas del bot v2 (Anexo O, 30/11/2026; bandera ENTRADAS_V2, apagada = ningún filtro se cumple): voz suelta → Jefe,
+    # captura → OCR, reenviado / link + texto / varios links → nota, «📌 Guardar» y /guardados. Después de la reunión (que captura
+    # primero) y ANTES del Jefe (su filtro de audios toma cualquier voz). _media_suelta: audio y video sueltos ofrecen guardarse.
+    _media_suelta = handle_evento_media
+    try:
+        import entradas_v2 as _ev2
+        _ev2.registrar(app, transcribir=_whisper_from_file, link=handle_link, media=handle_evento_media,
+                       foto=handle_photo_message, documento=handle_document, pausado=_pausado, hilo=extract_hilo_hint,
+                       url_kind=detect_url_kind, es_columna=_nm_es_columna)
+        _media_suelta = _ev2.media_o_guardar(handle_evento_media)
+    except Exception as _e_ev2:
+        logger.warning(f"entradas v2 no registradas: {_e_ev2}")
     # Directivas de Leo al Jefe de redacción durante el día (JEFE_DIRECTIVAS = 0 | dry | 1): reply a un mensaje del Jefe, «Jefe, …» o /jefe.
     # Después de la reunión y antes de handle_link: solo coincide con lo que es para el Jefe; lo demás sigue su camino.
     try:
         import jefe_directivas_bot as _jefe_bot
         _jefe_bot.registrar(app, transcribir=_whisper_from_file, fallback_texto=handle_link,
-                            fallback_media=handle_evento_media, pausado=_pausado, fallback_foto=handle_photo_message)
+                            fallback_media=_media_suelta, pausado=_pausado, fallback_foto=handle_photo_message)
     except Exception as _e_jefe:
         logger.warning(f"directivas al Jefe no registradas: {_e_jefe}")
     # Criterios del Jefe (Jefe v3, etapa 5, 25/11/2026): botones jcr_ (✅/❌ de los criterios de la semana, 🗑 Retirar) y /criterios.
@@ -18348,7 +18360,7 @@ def main():
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND & ~filters.UpdateType.EDITED, handle_link))
     app.add_handler(MessageHandler(filters.PHOTO & filters.CaptionRegex(r"^/set_frases_base"), cmd_set_frases_base))
     app.add_handler(MessageHandler(filters.PHOTO, handle_photo_message))
-    app.add_handler(MessageHandler(filters.VOICE | filters.AUDIO | filters.VIDEO, handle_evento_media))
+    app.add_handler(MessageHandler(filters.VOICE | filters.AUDIO | filters.VIDEO, _media_suelta))
     app.add_handler(MessageHandler(filters.Document.ALL, handle_document))
     # Patrón más específico para /borrar (confirmar/cancelar), antes del nuevo flow de /editar
     app.add_handler(CallbackQueryHandler(handle_thread_button, pattern="^thread_"))

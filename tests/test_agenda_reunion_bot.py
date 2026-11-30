@@ -341,7 +341,7 @@ def test_main_py_registra_la_reunion_antes_de_handle_link_y_sin_tocar_comandos()
     src = open(os.path.join(raiz, "main.py"), encoding="utf-8").read()
     i_agd = src.index("_agenda_bot.registrar(")
     i_link = src.index("MessageHandler(filters.TEXT & ~filters.COMMAND & ~filters.UpdateType.EDITED, handle_link)")
-    i_media = src.index("MessageHandler(filters.VOICE | filters.AUDIO | filters.VIDEO, handle_evento_media)")
+    i_media = src.index("MessageHandler(filters.VOICE | filters.AUDIO | filters.VIDEO, _media_suelta)")   # bot v2: handle_evento_media + 📌
     i_btn = src.index("app.add_handler(CallbackQueryHandler(handle_button))")
     assert i_agd < i_link < i_media and i_agd < i_btn
     assert src.count('CommandHandler("agenda"') == 0 and src.count('CommandHandler("frases", cmd_frases)') == 1   # /frases intacto

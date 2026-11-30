@@ -34,6 +34,7 @@ ht_feedback.json
 ht_freq.json
 ht_mapping.json
 uso_bot.db*
+guardados_bot.db*
 
 # Scripts de una sola vez (no los llama nadie; si uno se vuelve permanente, commitearlo)
 update_*.py
