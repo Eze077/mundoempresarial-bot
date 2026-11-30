@@ -272,7 +272,7 @@ def test_link_mas_texto_parecida_se_toma_igual_avisando(mundo):
 
 def test_link_mas_texto_que_no_se_puede_leer_va_por_el_camino_de_siempre_con_ese_link(mundo):
     E.set_harness(HarnessFalso(cargar=[{"ok": False, "estado": "sin_titulo"}]))
-    m = Msg(text="https://wa.me/5491100 mirá https://medio.com/nota y enfocala en pymes del interior")
+    m = Msg(text="https://wa.me/message/EJEMPLO mirá https://medio.com/nota y enfocala en pymes del interior")
     run(E.h_texto(upd(m), ctx()))
     assert mundo.caminos == [("link", "https://medio.com/nota")]
     assert any("tu texto no viaja" in t for t, _ in m.enviados)
@@ -295,7 +295,7 @@ def test_con_hilo_pedido_sigue_el_camino_de_siempre(mundo):
 def test_varios_links_son_una_sola_nota_con_varias_fuentes(mundo):
     h = HarnessFalso(encargar={"ok": True, "job_id": 9, "modo": "directo", "titulo": "Tasas", "destino": None})
     E.set_harness(h)
-    m = Msg(text="https://a.com/1 https://b.com/2?utm_source=tw https://a.com/1/?utm_medium=x https://wa.me/5491100 "
+    m = Msg(text="https://a.com/1 https://b.com/2?utm_source=tw https://a.com/1/?utm_medium=x https://wa.me/message/EJEMPLO "
                  "https://x.com/u/status/5 https://x.com/perfil comparalas")
     run(E.h_texto(upd(m), ctx()))
     (tema, fuentes, instr), = h.encargos
@@ -532,7 +532,18 @@ def test_varios_links_con_duda_de_duplicado_siguen_el_camino_de_siempre(mundo):
     E.set_harness(h)
     m = Msg(text="https://a.com/1 https://b.com/2 comparalas")
     run(E.h_texto(upd(m), ctx()))
-    assert h.encargos == [] and mundo.caminos == [("link", m.text)] and "ya entró" in m.enviados[-1][0]
+    assert h.encargos == [] and mundo.caminos == [("link", m.text)] and "ya entró o ya está publicado" in m.enviados[-1][0]
+
+
+def test_varios_links_sin_poder_chequear_duplicados_lo_dice(mundo):
+    class SinChequeo(HarnessFalso):
+        def duplicados(self, urls):
+            raise E.HarnessViejo("chequeo de duplicados")
+    h = SinChequeo(encargar={"ok": True, "job_id": 15, "modo": "directo", "titulo": "T"})
+    E.set_harness(h)
+    m = Msg(text="https://a.com/1 https://b.com/2 comparalas")
+    run(E.h_texto(upd(m), ctx()))
+    assert h.encargos == [] and "No pude chequear" in m.enviados[-1][0] and "ya entró o" not in m.enviados[-1][0]
 
 
 def test_reenvio_con_varios_links_no_mezcla_temas_sin_clic(mundo):
@@ -547,6 +558,7 @@ def test_reenvio_con_varios_links_no_mezcla_temas_sin_clic(mundo):
     q = tocar("gv2_n:1")
     assert [e[1] for e in h.encargos] == [["https://a.com/dolar", "https://b.com/futbol", "https://c.com/clima"]]
     assert "Resumen diario" in h.encargos[0][2] and E.fila(1)["estado"] == "nota"
+    assert h.encargos[0][0] == "Lo más leído: dólar · fútbol · clima"          # el tema, sin «Te reenvío un mensaje…»
     assert any("La tomé" in t for t, _ in q.message.enviados)
     q = tocar("gv2_n:1")                                    # segundo toque: no arma otra
     assert len(h.encargos) == 1 and q.respuestas == ["Ya lo resolví antes."]
@@ -589,3 +601,39 @@ def test_al_jefe_con_la_reunion_abierta_va_a_la_agenda(monkeypatch, mundo):
     monkeypatch.setattr(AB, "_deliberar_y_responder", deliberar)
     tocar("gv2_j:1")
     assert delib == [("sumá algo de economías regionales", "texto")] and mundo.jefe == []
+
+
+# ── revisión 2 (30/11): pruebas del revisor, invertidas ─────────────────────────────────────────────────────────────────
+def test_texto_de_una_persona_no_viaja_como_tema(mundo):
+    """1: en un reenvío de una persona con varios links, su texto no va ni como instrucción ni como tema (encargar_nota usa el
+    tema de título si no puede leer la principal)."""
+    h = HarnessFalso(encargar={"ok": True, "job_id": 16, "modo": "directo", "titulo": "T"})
+    E.set_harness(h)
+    m = Msg(text="mirá estas dos que te digo en privado https://a.com/1 https://b.com/2",
+            forward_origin=types.SimpleNamespace(sender_user_name="Oculto"))
+    run(E.h_texto(upd(m), ctx()))
+    tocar("gv2_n:1")
+    tema, fuentes, instr = h.encargos[0]
+    assert instr == "" and tema == "nota de Leo con 2 fuentes"
+
+
+def test_foto_reenviada_con_solo_wame_no_va_al_camino_del_link(mundo):
+    """2: una foto reenviada cuyo epígrafe solo trae un link de WhatsApp no entra como link de nota: se ofrece guardarla."""
+    E.set_harness(HarnessFalso())
+    m = Msg(photo=[Media()], caption="Pedidos y consultas por acá https://wa.me/message/EJEMPLO",
+            forward_origin=types.SimpleNamespace(chat=types.SimpleNamespace(title="Canal de un comercio")))
+    run(E.h_reenviado_con_caption(upd(m), ctx()))
+    assert mundo.caminos == [] and botones(m) == ["gv2_g:1"]
+
+
+def test_con_la_pausa_puesta_un_clic_no_encarga_ni_pasa_al_jefe(mundo):
+    h = HarnessFalso(encargar={"ok": True, "job_id": 18, "modo": "directo", "titulo": "T"})
+    E.set_harness(h)
+    m = Msg(text="Notas https://a.com/1 https://b.com/2", forward_origin=types.SimpleNamespace(chat=types.SimpleNamespace(title="C")))
+    run(E.h_texto(upd(m), ctx()))
+    run(E.h_texto(upd(Msg(text="una idea para mañana")), ctx()))
+    mundo.pausado = True
+    q1, q2 = tocar("gv2_n:1"), tocar("gv2_j:2")
+    assert h.encargos == [] and mundo.jefe == []
+    assert "En pausa" in q1.respuestas[0] and "En pausa" in q2.respuestas[0]
+    assert E.fila(1)["estado"] == "ofrecido" and E.fila(2)["estado"] == "ofrecido"

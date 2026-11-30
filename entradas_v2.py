@@ -148,11 +148,11 @@ class _Harness:
 
     def duplicados(self, urls) -> bool:
         """¿Alguna de las fuentes ya entró (en cualquier etapa) o ya está publicada con el mismo slug? encargar_nota no lo mira;
-        es el mismo chequeo que hace cargar_link (redactor._jobs_por_fuente, _estado_fuente y _slug_en_wp). Si este harness no
-        trae esas funciones, True: en la duda, el camino de siempre, que sí chequea."""
+        es el mismo chequeo que hace cargar_link (redactor._jobs_por_fuente, _estado_fuente y _slug_en_wp). HarnessViejo si este
+        harness no trae esas funciones (no se pudo chequear)."""
         jf, ef, sw = (getattr(self.redactor, n, None) for n in ("_jobs_por_fuente", "_estado_fuente", "_slug_en_wp"))
         if not (jf and ef and sw):
-            return True
+            raise HarnessViejo("chequeo de duplicados")
         for u in urls:
             est, _j = ef(jf(u))
             if est or sw(u):
@@ -281,7 +281,7 @@ async def _al_jefe(message, update, context, texto, tipo) -> bool:
         if await _AB._deliberar_y_responder(types.SimpleNamespace(message=message), texto, "audio" if tipo == "audio" else "texto"):
             return True
     derivar = lambda urls: _JB.derivar_links(message, update, context, urls, _DEP.get("link"))   # noqa: E731
-    canal ="jefe" if _JB.empieza_con_jefe(texto) else ("voz_suelta" if tipo == "audio" else "guardado")
+    canal = "jefe" if _JB.empieza_con_jefe(texto) else ("voz_suelta" if tipo == "audio" else "guardado")
     return await _JB._procesar_y_responder(message, texto, tipo, canal, derivar=derivar)
 
 
@@ -323,6 +323,9 @@ async def boton(update, context):
         await _sumar_al_mensaje(q, "📌 <b>Guardado para después</b> (#%d). Está en /guardados." % gid)
     elif accion == "gv2_j":
         texto = (f.get("texto") or "").strip()
+        if _pausado():
+            await _contestar(q, "⏸ En pausa: no le paso nada al Jefe. Queda para cuando se levante.", True)
+            return
         if not texto:
             await _contestar(q, "No tiene texto para pasarle al Jefe.", True)
             return
@@ -374,7 +377,11 @@ async def _boton_una_nota(q, f):
     if f["estado"] not in ("ofrecido", "guardado"):
         await _contestar(q, "Ya lo resolví antes.")
         return
-    c = _clasificar(f.get("texto") or "")
+    if _pausado():
+        await _contestar(q, "⏸ En pausa: no encargo nada. Queda para cuando se levante.", True)
+        return
+    origen, adentro = _partir_reenvio(f.get("texto") or "")
+    c = _clasificar(adentro)
     art = c["art"]
     if len(art) < 2 or c["propios"]:
         await _contestar(q, "No encuentro varios links para una nota nueva.", True)
@@ -382,16 +389,28 @@ async def _boton_una_nota(q, f):
     await _contestar(q, "📰 Armo la nota")
     await asyncio.to_thread(marcar, gid, "nota")
     await _sumar_al_mensaje(q, "📰 Armo una nota con los %d links (#%d)." % (len(art), gid))
-    if not _link_directo_activo() or await _hay_duplicado(art):
+    dup = "" if not _link_directo_activo() else await _hay_duplicado(art)
+    if not _link_directo_activo() or dup:
         await asyncio.to_thread(marcar, gid, "guardado")
         await q.message.reply_text("⚠️ No la armé: %s. Queda guardado (#%d)." % (
-            "el link directo está apagado (LINK_LEO_DIRECTO=0)" if not _link_directo_activo()
-            else "alguno de esos links ya entró o ya está publicado", gid))
+            "el link directo está apagado (LINK_LEO_DIRECTO=0)" if not _link_directo_activo() else _MOTIVO_DUP[dup], gid))
         return
-    instr = "" if f.get("tipo") == "reenviado_p" or not c["hay_texto"] else (
-        "Leo eligió hacer UNA nota con los links de este mensaje reenviado: «%s». Tomalo como contexto; los datos salen SOLO de "
-        "las fuentes." % _corto(c["resto"], 1500))
-    await _una_nota_varias_fuentes(q.message, art[:5], instr, c["resto"], f.get("texto") or "")
+    persona = f.get("tipo") == "reenviado_p"
+    resto = "" if persona else c["resto"]          # lo que escribió una persona no viaja: ni instrucción, ni tema, ni título
+    instr = "" if persona or not c["hay_texto"] else (
+        "Leo eligió hacer UNA nota con los links de un mensaje reenviado%s: «%s». Tomalo como contexto; los datos salen SOLO "
+        "de las fuentes." % (origen, _corto(resto, 1500)))
+    await _una_nota_varias_fuentes(q.message, art[:5], instr, resto, f.get("texto") or "")
+
+
+_RE_REENVIO = re.compile(r"^Te reenvío un mensaje( de .*?): «(.*)»$", re.S)
+
+
+def _partir_reenvio(texto):
+    """(« de «canal»» o « de un contacto», el texto de adentro) de lo que se guardó como «Te reenvío un mensaje …: «…»». Si no
+    tiene esa forma, ("", texto)."""
+    m = _RE_REENVIO.match(texto or "")
+    return (m.group(1), m.group(2)) if m else ("", texto or "")
 
 
 # ── links: «link + texto como instrucción» y «varios links → UNA nota» ───────────────────────────────────────────────
@@ -454,13 +473,18 @@ def _origen(m):
     return (" de «%s»" % _corto(titulo, 80), False) if titulo else (" de un contacto", True)
 
 
-async def _hay_duplicado(urls) -> bool:
-    """En la duda (falla, tarda, harness sin el chequeo), True: el llamador sigue por el camino de siempre, que sí chequea."""
+_MOTIVO_DUP = {"ya": "alguno de esos links ya entró o ya está publicado",
+               "no_pude": "no pude chequear si esos links ya entraron o están publicados"}
+
+
+async def _hay_duplicado(urls) -> str:
+    """'' si ninguna fuente entró ni está publicada; 'ya' si alguna sí; 'no_pude' si no se pudo chequear (falla, tarda, harness sin
+    el chequeo). Con 'ya' o 'no_pude' el llamador no arma nada directo (el camino de siempre sí chequea)."""
     try:
-        return bool(await asyncio.wait_for(asyncio.to_thread(harness().duplicados, list(urls)), 60))
+        return "ya" if await asyncio.wait_for(asyncio.to_thread(harness().duplicados, list(urls)), 60) else ""
     except Exception as e:
         logger.info("chequeo de duplicados: %s", e)
-        return True
+        return "no_pude"
 
 
 async def _es_capa3(url) -> bool:
@@ -635,9 +659,10 @@ async def enrutar_links(update, context, texto, origen=None, persona=False) -> b
     if len(art) >= 2:
         if not _link_directo_activo():
             return False
-        if await _hay_duplicado(art):
-            await m.reply_text("⚠️ Alguno de esos links ya entró o ya está publicado: sigo por el camino de siempre, que lo chequea "
-                               "(toma solo el primero).")
+        dup = await _hay_duplicado(art)
+        if dup:
+            await m.reply_text("⚠️ %s: sigo por el camino de siempre, que lo chequea (toma solo el primero)."
+                               % _MOTIVO_DUP[dup].capitalize())
             return False
         hecho = await _una_nota_varias_fuentes(m, art[:5], instr, resto, texto)
     elif len(art) == 1 and instr:
@@ -685,8 +710,14 @@ async def h_reenviado_con_caption(update, context):
     origen, persona = _origen(m)
     if await enrutar_links(update, context, t, origen=origen or " de un contacto", persona=persona or not origen):
         return
-    urls = _urls(t)
-    return await _DEP["link"](_con_texto(update, urls[0]), context)
+    c = _clasificar(t)
+    link = None if c["propios"] else (c["art"] or c["social"] or [None])[0]
+    if link:
+        return await _DEP["link"](_con_texto(update, link), context)
+    # un link de WhatsApp, un perfil, una nota nuestra: no es una nota nueva. Antes de v2 la foto se ignoraba; ahora se ofrece.
+    await ofrecer(m, "reenviado_p" if persona or not origen else "reenviado",
+                  "Te reenvío un mensaje%s: «%s»" % (origen or " de un contacto", t),
+                  "↪️ Me reenviaste algo con un link que no es una nota. ¿Lo guardo para después?", jefe=False)
 
 
 def _fallback_de(m):
