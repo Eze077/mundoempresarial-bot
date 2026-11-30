@@ -18338,7 +18338,7 @@ def main():
         import entradas_v2 as _ev2
         _ev2.registrar(app, transcribir=_whisper_from_file, link=handle_link, media=handle_evento_media,
                        foto=handle_photo_message, documento=handle_document, pausado=_pausado, hilo=extract_hilo_hint,
-                       url_kind=detect_url_kind, es_columna=_nm_es_columna)
+                       url_kind=detect_url_kind, es_columna=_nm_es_columna, scrape=scrape, opinion=es_entrevista_opinion)
         _media_suelta = _ev2.media_o_guardar(handle_evento_media)
     except Exception as _e_ev2:
         logger.warning(f"entradas v2 no registradas: {_e_ev2}")

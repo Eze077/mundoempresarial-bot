@@ -68,10 +68,14 @@ class Bot:
 
 
 class HarnessFalso:
-    def __init__(self, cargar=None, encargar=None, viejo=False):
+    def __init__(self, cargar=None, encargar=None, viejo=False, duplicado=False):
         self.res_cargar = list(cargar or [])
         self.res_encargar = encargar
-        self.viejo, self.cargas, self.encargos = viejo, [], []
+        self.viejo, self.cargas, self.encargos, self.duplicado, self.mirados = viejo, [], [], duplicado, []
+
+    def duplicados(self, urls):
+        self.mirados.append(list(urls))
+        return self.duplicado
 
     def cargar(self, url, instr, forzar=False, reactivar=False):
         if self.viejo:
@@ -113,7 +117,7 @@ def mundo(monkeypatch, tmp_path):
 
     monkeypatch.setattr(JB, "_procesar_y_responder", procesar)
     monkeypatch.setattr(JB, "derivar_links", derivar_links)
-    kinds = {"x.com": "tweet", "youtube.com": "youtube"}
+    kinds = {"x.com/u/status/": "tweet", "youtube.com": "youtube"}
     E._DEP.clear()
     E._DEP.update(transcribir=lambda p, c: reg.transcribir, link=camino("link"), media=camino("media"), foto=camino("foto"),
                   documento=camino("documento"), pausado=lambda: reg.pausado,
@@ -268,7 +272,7 @@ def test_link_mas_texto_parecida_se_toma_igual_avisando(mundo):
 
 def test_link_mas_texto_que_no_se_puede_leer_va_por_el_camino_de_siempre_con_ese_link(mundo):
     E.set_harness(HarnessFalso(cargar=[{"ok": False, "estado": "sin_titulo"}]))
-    m = Msg(text="https://mundoempresarial.ar/una/ mirá https://medio.com/nota y enfocala en pymes del interior")
+    m = Msg(text="https://wa.me/5491100 mirá https://medio.com/nota y enfocala en pymes del interior")
     run(E.h_texto(upd(m), ctx()))
     assert mundo.caminos == [("link", "https://medio.com/nota")]
     assert any("tu texto no viaja" in t for t, _ in m.enviados)
@@ -291,10 +295,12 @@ def test_con_hilo_pedido_sigue_el_camino_de_siempre(mundo):
 def test_varios_links_son_una_sola_nota_con_varias_fuentes(mundo):
     h = HarnessFalso(encargar={"ok": True, "job_id": 9, "modo": "directo", "titulo": "Tasas", "destino": None})
     E.set_harness(h)
-    m = Msg(text="https://a.com/1 https://b.com/2 https://mundoempresarial.ar/vieja/ https://x.com/u/status/5 comparalas")
+    m = Msg(text="https://a.com/1 https://b.com/2?utm_source=tw https://a.com/1/?utm_medium=x https://wa.me/5491100 "
+                 "https://x.com/u/status/5 https://x.com/perfil comparalas")
     run(E.h_texto(upd(m), ctx()))
     (tema, fuentes, instr), = h.encargos
-    assert fuentes == ["https://a.com/1", "https://b.com/2"]          # ni la propia ni la de X como fuente
+    # ni wa.me ni un perfil de X ni el posteo de X como fuente; sin utm y sin el mismo link repetido (revisión 1)
+    assert fuentes == ["https://a.com/1", "https://b.com/2"] and h.mirados == [fuentes]
     assert mundo.derivados == [["https://x.com/u/status/5"]]          # la de X va por su camino
     assert "2 fuentes en una sola nota" in m.enviados[-1][0] and botones(m) == ["h_cur_frenar:9"]
     assert mundo.caminos == []
@@ -335,12 +341,15 @@ def test_reenviado_de_un_canal_entra_como_link_mas_texto(mundo):
     assert "reenvió un mensaje de «Canal de Noticias»" in instr and "El BCRA bajó la tasa" in instr
 
 
-def test_reenviado_de_una_persona_no_lleva_su_nombre(mundo):
+def test_reenviado_de_una_persona_no_pasa_su_texto_al_redactor(mundo):
+    """Invertida de la revisión 1 (6): lo que escribió un contacto no viaja como instrucción ni queda en el content_json; el link
+    va por el camino de siempre."""
     h = HarnessFalso(cargar=[{"ok": True, "estado": "directo", "job_id": 3, "titulo": "T"}])
     E.set_harness(h)
     origen = types.SimpleNamespace(sender_user=types.SimpleNamespace(first_name="Nombre", id=5))
-    run(E.h_texto(upd(Msg(text="mirá lo que salió hoy sobre tasas https://medio.com/tasa", forward_origin=origen)), ctx()))
-    assert "de un contacto" in h.cargas[0][1] and "Nombre" not in h.cargas[0][1]
+    m = Msg(text="te paso lo que me contaron en privado sobre tasas https://medio.com/tasa", forward_origin=origen)
+    run(E.h_texto(upd(m), ctx()))
+    assert h.cargas == [] and mundo.caminos == [("link", m.text)]
 
 
 def test_reenviado_sin_links_se_ofrece(mundo):
@@ -352,7 +361,8 @@ def test_reenviado_sin_links_se_ofrece(mundo):
 def test_foto_reenviada_con_link_en_el_epigrafe(mundo):
     h = HarnessFalso(cargar=[{"ok": True, "estado": "directo", "job_id": 4, "titulo": "T"}])
     E.set_harness(h)
-    m = Msg(photo=[Media()], caption="Nueva línea de crédito para pymes https://banco.com/linea", forward_origin=types.SimpleNamespace(chat=None))
+    m = Msg(photo=[Media()], caption="Nueva línea de crédito para pymes https://banco.com/linea",
+            forward_origin=types.SimpleNamespace(chat=types.SimpleNamespace(title="Canal del banco")))
     run(E.h_reenviado_con_caption(upd(m), ctx()))
     assert h.cargas[0][0] == "https://banco.com/linea"
 
@@ -477,3 +487,105 @@ def test_nota_del_menu_v2_usa_las_entradas_nuevas(monkeypatch, mundo):
     c.args = ["https://a.com/1", "https://b.com/2"]
     run(menu_v2.cmd_nota(upd(m), c))
     assert h.encargos[0][1] == ["https://a.com/1", "https://b.com/2"] and mundo.caminos == []
+
+
+# ── revisión 1 (30/11): pruebas del revisor, invertidas para que pasen con el arreglo ───────────────────────────────────
+def test_devolucion_al_comite_idx0_llega_a_handle_link(mundo):
+    """2: «🔁 Reevaluar» de la living note #0 deja awaiting_ln_feedback = 0; la devolución tiene que llegar al comité."""
+    import agenda_reunion_bot as AB
+    assert AB.en_otro_flujo({"awaiting_ln_feedback": 0}) is True
+    assert AB.en_otro_flujo({"waiting_for_edit_photo": False}) is False      # los waiting_* apagados con False siguen apagados
+    E.set_harness(HarnessFalso())
+    m = Msg(text="les falta el contexto del sector textil y datos de empleo")
+    run(E.h_texto(upd(m), ctx({"awaiting_ln_feedback": 0})))
+    assert mundo.caminos == [("link", m.text)] and m.enviados == []
+
+
+def test_actualizar_nota_propia_no_crea_nota_nueva(mundo):
+    """1: un link nuestro + uno externo es ESA nota (camino de siempre), nunca una nota nueva aprobada directo."""
+    h = HarnessFalso(cargar=[{"ok": True, "estado": "directo", "job_id": 11, "titulo": "Otra", "destino": None}])
+    E.set_harness(h)
+    m = Msg(text="Actualizá https://mundoempresarial.ar/tasas-pymes/ con lo que dice https://medio.com/tasa-nueva")
+    run(E.h_texto(upd(m), ctx()))
+    assert h.cargas == [] and mundo.caminos == [("link", m.text)]
+
+
+def test_actualizar_nota_propia_con_dos_externos_no_encarga(mundo):
+    h = HarnessFalso(encargar={"ok": True, "job_id": 12, "modo": "directo", "titulo": "T", "destino": None})
+    E.set_harness(h)
+    m = Msg(text="Sumale a https://mundoempresarial.ar/tasas-pymes/ esto https://a.com/1 y esto https://b.com/2")
+    run(E.h_texto(upd(m), ctx()))
+    assert h.encargos == [] and mundo.caminos == [("link", m.text)]
+
+
+def test_links_que_no_son_notas_no_son_fuentes(mundo):
+    """4: wa.me no es fuente; queda un solo link de nota + el pedido → link con instrucción."""
+    h = HarnessFalso(cargar=[{"ok": True, "estado": "directo", "job_id": 13, "titulo": "T"}],
+                     encargar={"ok": True, "job_id": 13, "modo": "directo", "titulo": "T", "destino": None})
+    E.set_harness(h)
+    run(E.h_texto(upd(Msg(text="mirá esta https://medio.com/nota y escribile https://wa.me/message/ABCDEF")), ctx()))
+    assert h.encargos == [] and [c[0] for c in h.cargas] == ["https://medio.com/nota"]
+
+
+def test_varios_links_con_duda_de_duplicado_siguen_el_camino_de_siempre(mundo):
+    h = HarnessFalso(encargar={"ok": True, "job_id": 15, "modo": "directo", "titulo": "T"}, duplicado=True)
+    E.set_harness(h)
+    m = Msg(text="https://a.com/1 https://b.com/2 comparalas")
+    run(E.h_texto(upd(m), ctx()))
+    assert h.encargos == [] and mundo.caminos == [("link", m.text)] and "ya entró" in m.enviados[-1][0]
+
+
+def test_reenvio_con_varios_links_no_mezcla_temas_sin_clic(mundo):
+    """5: un reenvío con varios links no se arma solo; con «📰 Una nota con los N» se arma."""
+    h = HarnessFalso(encargar={"ok": True, "job_id": 14, "modo": "directo", "titulo": "T", "destino": None})
+    E.set_harness(h)
+    origen = types.SimpleNamespace(chat=types.SimpleNamespace(title="Resumen diario"))
+    m = Msg(text="Lo más leído: dólar https://a.com/dolar · fútbol https://b.com/futbol · clima https://c.com/clima",
+            forward_origin=origen)
+    run(E.h_texto(upd(m), ctx()))
+    assert h.encargos == [] and botones(m) == ["gv2_n:1", "gv2_g:1"]
+    q = tocar("gv2_n:1")
+    assert [e[1] for e in h.encargos] == [["https://a.com/dolar", "https://b.com/futbol", "https://c.com/clima"]]
+    assert "Resumen diario" in h.encargos[0][2] and E.fila(1)["estado"] == "nota"
+    assert any("La tomé" in t for t, _ in q.message.enviados)
+    q = tocar("gv2_n:1")                                    # segundo toque: no arma otra
+    assert len(h.encargos) == 1 and q.respuestas == ["Ya lo resolví antes."]
+
+
+def test_reenvio_de_una_persona_con_varios_links_no_pasa_su_texto(mundo):
+    h = HarnessFalso(encargar={"ok": True, "job_id": 16, "modo": "directo", "titulo": "T"})
+    E.set_harness(h)
+    m = Msg(text="mirá estas dos que te digo en privado https://a.com/1 https://b.com/2",
+            forward_origin=types.SimpleNamespace(sender_user_name="Oculto"))
+    run(E.h_texto(upd(m), ctx()))
+    tocar("gv2_n:1")
+    assert h.encargos[0][2] == "" and "Oculto" not in str(h.encargos)
+
+
+def test_link_mas_texto_de_capa_3_va_por_el_camino_de_siempre(mundo):
+    """3: cargar_link encola con capa 2; si el camino de siempre le daría capa 3 (entrevista u opinión), va por ahí."""
+    h = HarnessFalso(cargar=[{"ok": True, "estado": "directo", "job_id": 17, "titulo": "T"}])
+    E.set_harness(h)
+    E._DEP["scrape"] = lambda u: {"title": "Entrevista al presidente de la UIA", "text": "..."}
+    E._DEP["opinion"] = lambda u, t, x: "entrevista" in t.lower()
+    m = Msg(text="https://medio.com/entrevista-uia sacale lo que dice de las pymes")
+    run(E.h_texto(upd(m), ctx()))
+    assert h.cargas == [] and mundo.caminos == [("link", "https://medio.com/entrevista-uia")]
+    E._DEP["scrape"] = lambda u: {"title": "Suben las tasas", "text": "..."}
+    run(E.h_texto(upd(Msg(text="https://medio.com/tasas sacale lo que le pega a las pymes")), ctx()))
+    assert [c[0] for c in h.cargas] == ["https://medio.com/tasas"]
+
+
+def test_al_jefe_con_la_reunion_abierta_va_a_la_agenda(monkeypatch, mundo):
+    """«🧠 Al Jefe» con la reunión de agenda abierta va a la deliberación de la agenda, como /jefe."""
+    import agenda_reunion_bot as AB
+    delib = []
+
+    async def deliberar(update, texto, tipo):
+        delib.append((texto, tipo))
+        return True
+    run(E.h_texto(upd(Msg(text="sumá algo de economías regionales")), ctx()))
+    monkeypatch.setattr(JB, "reunion_abierta", lambda: True)
+    monkeypatch.setattr(AB, "_deliberar_y_responder", deliberar)
+    tocar("gv2_j:1")
+    assert delib == [("sumá algo de economías regionales", "texto")] and mundo.jefe == []

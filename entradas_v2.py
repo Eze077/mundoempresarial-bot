@@ -23,6 +23,15 @@ se cumple y cada mensaje sigue exactamente adonde iba. Prendida, cada entrada us
     video sueltos, la voz con el Jefe apagado) recibe «📌 Guardar» (y «🧠 Al Jefe» si hay texto). /guardados los lista con
     👁 (el bot vuelve a mostrar el mensaje original), 🧠 y ✅ (sacarlo de la lista). Nunca un mensaje de Leo sin respuesta.
 
+Revisión 1 (30/11/2026):
+  · un link NUESTRO en el mensaje → el camino de siempre (es esa nota: nunca se carga ni se aprueba una nota NUEVA);
+  · link + texto que el camino de siempre haría capa 3 (main.es_entrevista_opinion sobre main.scrape) → el camino de siempre;
+  · varios links: fuera los que no son notas (WhatsApp, Telegram, Drive, mapas, perfiles de redes…), sin utm y sin repetidos; si
+    alguno ya entró o ya está publicado (o no se puede mirar), el camino de siempre, que lo chequea;
+  · un REENVÍO con varios links no se arma solo: «📰 Una nota con los N» (gv2_n) o «📌 Guardar»;
+  · lo que escribió una PERSONA en un reenvío no viaja como instrucción del redactor (de un canal o grupo, sí);
+  · «🧠 Al Jefe» con la reunión de agenda abierta va a la deliberación de la agenda, como /jefe.
+
 Guardados: tabla `guardados` en guardados_bot.db, al lado del bot (fuera de git, como uso_bot.db). Se guarda el id del mensaje de
 Leo (para volver a mostrarlo) y un texto corto para la lista; nada sale del VPS.
 
@@ -43,7 +52,9 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+import types
 from contextlib import closing
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from telegram.ext import CallbackQueryHandler, CommandHandler, MessageHandler, filters
 
@@ -59,8 +70,16 @@ PLAZO_OCR_S = 90
 _URL = re.compile(r'https?://[^\s<>"\']+', re.I)
 _PROPIO = re.compile(r"^https?://(?:[\w-]+\.)*mundoempresarial\.ar(?:[/:?#]|$)", re.I)
 _SOCIAL = ("tweet", "youtube", "instagram")
+# Links que no son una nota (revisión 1, 30/11): un chat, un archivo, un mapa, un perfil. No son fuente de nada. Los posteos de X e
+# Instagram ya salieron antes como «social» (detect_url_kind); lo que queda de esos dominios es un perfil.
+_NO_NOTA = re.compile(r"^https?://(?:www\.)?(?:wa\.me|(?:api|chat|web)\.whatsapp\.com|t\.me|telegram\.me|drive\.google\.com|"
+                      r"docs\.google\.com|forms\.gle|calendar\.google\.com|meet\.google\.com|maps\.app\.goo\.gl|goo\.gl/maps|"
+                      r"maps\.google\.[a-z.]+|google\.[a-z.]+/maps|(?:[\w-]+\.)?zoom\.us|(?:[\w-]+\.)?facebook\.com|fb\.com|"
+                      r"(?:[\w-]+\.)?linkedin\.com|(?:[\w-]+\.)?tiktok\.com|x\.com|twitter\.com|(?:[\w-]+\.)?instagram\.com)(?:[/:?#]|$)",
+                      re.I)
+_RASTREO = ("fbclid", "gclid", "igshid", "mc_cid", "mc_eid", "ref_src")
 _CONTEXTO_AUDIO = "nota de voz del director de un diario de negocios para pymes argentinas: temas, empresas, políticos, pedidos"
-_ICONO = {"texto": "💬", "audio": "🎙️", "foto": "📷", "reenviado": "↪️", "archivo": "📎", "video": "🎬"}
+_ICONO = {"texto": "💬", "audio": "🎙️", "foto": "📷", "reenviado": "↪️", "reenviado_p": "↪️", "archivo": "📎", "video": "🎬"}
 _DEP = {}                      # los handlers de main.py que pasa `registrar` (así este módulo no importa main)
 _TAREAS = set()                # avisos tardíos (si no, el recolector puede matarlos)
 
@@ -127,6 +146,19 @@ class _Harness:
     def aviso(self, res):
         return self.curador.aviso_directo(res)
 
+    def duplicados(self, urls) -> bool:
+        """¿Alguna de las fuentes ya entró (en cualquier etapa) o ya está publicada con el mismo slug? encargar_nota no lo mira;
+        es el mismo chequeo que hace cargar_link (redactor._jobs_por_fuente, _estado_fuente y _slug_en_wp). Si este harness no
+        trae esas funciones, True: en la duda, el camino de siempre, que sí chequea."""
+        jf, ef, sw = (getattr(self.redactor, n, None) for n in ("_jobs_por_fuente", "_estado_fuente", "_slug_en_wp"))
+        if not (jf and ef and sw):
+            return True
+        for u in urls:
+            est, _j = ef(jf(u))
+            if est or sw(u):
+                return True
+        return False
+
 
 _H = None
 
@@ -182,9 +214,10 @@ def listar(limite=15) -> list:
         return [dict(r) for r in c.execute("SELECT * FROM guardados WHERE estado='guardado' ORDER BY id DESC LIMIT ?", (limite,))]
 
 
-async def ofrecer(message, tipo, texto, aviso, jefe=True):
+async def ofrecer(message, tipo, texto, aviso, jefe=True, antes=()):
     """El bot no supo qué hacer con un mensaje de Leo: se lo dice y le ofrece guardarlo (y pasárselo al Jefe si hay texto y el
-    Jefe está prendido). `aviso` va en HTML. Devuelve el id o None. Nunca lanza."""
+    Jefe está prendido). `aviso` va en HTML. `antes`: [(texto, prefijo)] de botones que van primero (p. ej. «📰 Una nota con
+    todas», gv2_n). Devuelve el id o None. Nunca lanza."""
     try:
         gid = await asyncio.to_thread(nueva_fila, tipo, texto, getattr(message, "chat_id", None), getattr(message, "message_id", None))
     except Exception as e:
@@ -194,7 +227,8 @@ async def ofrecer(message, tipo, texto, aviso, jefe=True):
         except Exception:
             pass
         return None
-    fila_kb = [{"text": "📌 Guardar", "callback_data": "gv2_g:%d" % gid}]
+    fila_kb = [{"text": t, "callback_data": "%s:%d" % (p, gid)} for t, p in antes]
+    fila_kb.append({"text": "📌 Guardar", "callback_data": "gv2_g:%d" % gid})
     if jefe and (texto or "").strip() and _jefe_activo():
         fila_kb.append({"text": "🧠 Al Jefe", "callback_data": "gv2_j:%d" % gid})
     try:
@@ -243,8 +277,11 @@ async def cmd_guardados(update, context):
 
 async def _al_jefe(message, update, context, texto, tipo) -> bool:
     """El texto al Jefe por el camino de siempre (jefe_directivas_bot): respuesta, espera con tope y links derivados."""
+    if _JB.reunion_abierta():                 # como /jefe: con la reunión de agenda abierta, va a la deliberación de la agenda
+        if await _AB._deliberar_y_responder(types.SimpleNamespace(message=message), texto, "audio" if tipo == "audio" else "texto"):
+            return True
     derivar = lambda urls: _JB.derivar_links(message, update, context, urls, _DEP.get("link"))   # noqa: E731
-    canal = "jefe" if _JB.empieza_con_jefe(texto) else ("voz_suelta" if tipo == "audio" else "guardado")
+    canal ="jefe" if _JB.empieza_con_jefe(texto) else ("voz_suelta" if tipo == "audio" else "guardado")
     return await _JB._procesar_y_responder(message, texto, tipo, canal, derivar=derivar)
 
 
@@ -308,6 +345,8 @@ async def boton(update, context):
         if not ok:
             await asyncio.to_thread(marcar, gid, "guardado")
             await q.message.reply_text("⚠️ El Jefe no lo tomó. Queda guardado (#%d)." % gid)
+    elif accion == "gv2_n":
+        await _boton_una_nota(q, f)
     elif accion == "gv2_v":
         await _contestar(q)
         try:
@@ -328,6 +367,33 @@ async def boton(update, context):
         await _contestar(q, "Botón desconocido.", True)
 
 
+async def _boton_una_nota(q, f):
+    """gv2_n «📰 Una nota con todas»: el reenvío con varios links que Leo eligió hacer UNA nota (revisión 1: nada directo sin su
+    clic). Con el texto de una persona, el texto no viaja como instrucción."""
+    gid = f["id"]
+    if f["estado"] not in ("ofrecido", "guardado"):
+        await _contestar(q, "Ya lo resolví antes.")
+        return
+    c = _clasificar(f.get("texto") or "")
+    art = c["art"]
+    if len(art) < 2 or c["propios"]:
+        await _contestar(q, "No encuentro varios links para una nota nueva.", True)
+        return
+    await _contestar(q, "📰 Armo la nota")
+    await asyncio.to_thread(marcar, gid, "nota")
+    await _sumar_al_mensaje(q, "📰 Armo una nota con los %d links (#%d)." % (len(art), gid))
+    if not _link_directo_activo() or await _hay_duplicado(art):
+        await asyncio.to_thread(marcar, gid, "guardado")
+        await q.message.reply_text("⚠️ No la armé: %s. Queda guardado (#%d)." % (
+            "el link directo está apagado (LINK_LEO_DIRECTO=0)" if not _link_directo_activo()
+            else "alguno de esos links ya entró o ya está publicado", gid))
+        return
+    instr = "" if f.get("tipo") == "reenviado_p" or not c["hay_texto"] else (
+        "Leo eligió hacer UNA nota con los links de este mensaje reenviado: «%s». Tomalo como contexto; los datos salen SOLO de "
+        "las fuentes." % _corto(c["resto"], 1500))
+    await _una_nota_varias_fuentes(q.message, art[:5], instr, c["resto"], f.get("texto") or "")
+
+
 # ── links: «link + texto como instrucción» y «varios links → UNA nota» ───────────────────────────────────────────────
 def _urls(texto) -> list:
     out = []
@@ -338,14 +404,77 @@ def _urls(texto) -> list:
     return out
 
 
-def _origen(m) -> str:
-    """De dónde viene un reenvío, sin datos de personas: el nombre de un canal o grupo, o «un contacto»."""
+def _sin_rastreo(u) -> str:
+    """El link sin utm_*, fbclid y compañía, ni el #fragmento (el mismo link con otro utm es la misma fuente)."""
+    try:
+        p = urlsplit(u)
+        q = [(k, v) for k, v in parse_qsl(p.query, keep_blank_values=True)
+             if not k.lower().startswith("utm_") and k.lower() not in _RASTREO]
+        return urlunsplit((p.scheme, p.netloc, p.path, urlencode(q), ""))
+    except Exception:
+        return u
+
+
+def _clave(u) -> str:
+    p = urlsplit(_sin_rastreo(u))
+    host = p.netloc.lower()
+    host = host[4:] if host.startswith("www.") else host
+    return host + (p.path.rstrip("/") or "/") + ("?" + p.query if p.query else "")
+
+
+def _clasificar(texto) -> dict:
+    """Los links del mensaje: propios (de ME), social (X, YouTube, Instagram: su camino), art (posibles fuentes: sin los que no son
+    notas, sin rastreo y sin repetidos) y el texto que queda."""
+    kind = _DEP.get("url_kind") or (lambda u: "article")
+    propios, social, art, vistos = [], [], [], set()
+    for u in _urls(texto):
+        if _PROPIO.match(u):
+            propios.append(u)
+            continue
+        k = _clave(u)
+        if k in vistos:
+            continue
+        vistos.add(k)
+        if kind(u) in _SOCIAL:
+            social.append(u)
+        elif not _NO_NOTA.match(u):
+            art.append(_sin_rastreo(u))
+    resto = re.sub(r"\s+", " ", _URL.sub(" ", texto or "")).strip()
+    return {"propios": propios, "social": social, "art": art, "resto": resto, "hay_texto": len(re.findall(r"\w+", resto)) >= 4}
+
+
+def _origen(m):
+    """De dónde viene un reenvío, sin datos de personas: (« de «canal o grupo»», False) o (« de un contacto», True). ("", False)
+    si no es un reenvío. Lo que escribió una persona no viaja como instrucción del redactor (revisión 1)."""
     o = getattr(m, "forward_origin", None)
     if o is None:
-        return ""
+        return "", False
     chat = getattr(o, "chat", None) or getattr(o, "sender_chat", None)
     titulo = getattr(chat, "title", None)
-    return " de «%s»" % _corto(titulo, 80) if titulo else " de un contacto"
+    return (" de «%s»" % _corto(titulo, 80), False) if titulo else (" de un contacto", True)
+
+
+async def _hay_duplicado(urls) -> bool:
+    """En la duda (falla, tarda, harness sin el chequeo), True: el llamador sigue por el camino de siempre, que sí chequea."""
+    try:
+        return bool(await asyncio.wait_for(asyncio.to_thread(harness().duplicados, list(urls)), 60))
+    except Exception as e:
+        logger.info("chequeo de duplicados: %s", e)
+        return True
+
+
+async def _es_capa3(url) -> bool:
+    """¿El camino de siempre le daría capa 3 (entrevista u opinión, main.es_entrevista_opinion sobre lo que lee main.scrape)?
+    cargar_link encola con capa 2 fija. Si no se puede leer, False: cargar_link tampoco va a poder y cae al camino de siempre."""
+    leer, opinion = _DEP.get("scrape"), _DEP.get("opinion")
+    if not (leer and opinion):
+        return False
+    try:
+        sc = await asyncio.wait_for(asyncio.to_thread(leer, url), 45) or {}
+        return bool(opinion(url, sc.get("title") or "", sc.get("text") or ""))
+    except Exception as e:
+        logger.info("capa del link %s: %s", url[:80], e)
+        return False
 
 
 def _link_directo_activo() -> bool:
@@ -443,9 +572,9 @@ async def _link_con_instruccion(update, context, url, instr) -> bool:
     return False
 
 
-async def _una_nota_varias_fuentes(update, context, urls, instr, resto) -> bool:
-    """Varios links externos → UNA nota (redactor.encargar_nota: el primero es la fuente principal, los otros multi_source_urls)."""
-    m = update.message
+async def _una_nota_varias_fuentes(m, urls, instr, resto, original) -> bool:
+    """Varios links externos → UNA nota (redactor.encargar_nota: el primero es la fuente principal, los otros multi_source_urls).
+    `m`: el mensaje al que se contesta; `original`: el texto de Leo (para ofrecer guardarlo si no se pudo)."""
     status = await m.reply_text("⏳ Armo UNA nota con %d fuentes (la primera es la principal)…" % len(urls))
     tema = _corto(resto, 120) or "nota de Leo con %d fuentes" % len(urls)
     try:
@@ -464,7 +593,7 @@ async def _una_nota_varias_fuentes(update, context, urls, instr, resto) -> bool:
     if r.get("ok") and await _avisar_resultado(m, dict(r, estado="directo"), extra):
         return True
     jid = r.get("job_id")
-    await ofrecer(m, "texto", m.text or m.caption or "",
+    await ofrecer(m, "texto", original,
                   "⚠️ No pude armar la nota con las %d fuentes: %s.%s" % (
                       len(urls), _e(r.get("error") or "sin detalle"), (" Quedó como #%s, sin aprobar." % jid) if jid else " No cargué nada."))
     return True
@@ -477,27 +606,47 @@ async def _borrar(msg):
         pass
 
 
-async def enrutar_links(update, context, texto, origen=None) -> bool:
+async def enrutar_links(update, context, texto, origen=None, persona=False) -> bool:
     """Lo que tiene links: varios externos → UNA nota; uno solo + texto → link con instrucción. True = ya se atendió (o se avisó);
-    False = sigue por el camino de siempre (handle_link). `origen` (un reenvío): el texto va como contexto, no como pedido."""
-    urls = [u for u in _urls(texto) if not _PROPIO.match(u)]
-    kind = _DEP.get("url_kind") or (lambda u: "article")
-    social = [u for u in urls if kind(u) in _SOCIAL]
-    art = [u for u in urls if u not in social]
-    resto = re.sub(r"\s+", " ", _URL.sub(" ", texto or "")).strip()
-    hay_texto = len(re.findall(r"\w+", resto)) >= 4
+    False = sigue por el camino de siempre (handle_link). `origen` (un reenvío): el texto va como contexto, no como pedido; si es
+    de una persona (`persona`), no viaja; y un reenvío con varios links no se arma solo: se ofrece con un clic.
+    Revisión 1 (30/11): con un link NUESTRO en el mensaje es el camino de siempre (es esa nota, nunca una nueva); con duda de
+    duplicado o capa 3 (entrevista u opinión), también."""
+    m = update.message
+    c = _clasificar(texto)
+    if c["propios"]:
+        return False
+    art, social, resto = c["art"], c["social"], c["resto"]
     if origen is None:
         if _DEP.get("hilo") and _DEP["hilo"](texto):
             return False                     # «hilo 3», «opinión»: el camino de siempre respeta la capa pedida
         instr = ("Leo pegó %s con este pedido: «%s». Usá SOLO lo que dicen las fuentes."
-                 % ("estos links" if len(art) > 1 else "este link", _corto(resto, 1500))) if hay_texto else ""
+                 % ("estos links" if len(art) > 1 else "este link", _corto(resto, 1500))) if c["hay_texto"] else ""
+    elif persona:
+        instr = ""                           # lo que escribió un contacto no va al redactor ni queda en la nota
     else:
         instr = ("Leo reenvió un mensaje%s con este texto: «%s». Tomalo como contexto de lo que le interesa; los datos salen SOLO "
-                 "de las fuentes." % (origen, _corto(resto, 1500))) if hay_texto else ""
-    if len(art) >= 2 and _link_directo_activo():
-        hecho = await _una_nota_varias_fuentes(update, context, art[:5], instr, resto)
+                 "de las fuentes." % (origen, _corto(resto, 1500))) if c["hay_texto"] else ""
+    if len(art) >= 2 and origen is not None:
+        await ofrecer(m, "reenviado_p" if persona else "reenviado", "Te reenvío un mensaje%s: «%s»" % (origen, texto),
+                      "↪️ Me reenviaste un mensaje con %d links. ¿Hago UNA nota con todos o lo guardo?" % len(art),
+                      jefe=False, antes=[("📰 Una nota con los %d" % len(art), "gv2_n")])
+        return True
+    if len(art) >= 2:
+        if not _link_directo_activo():
+            return False
+        if await _hay_duplicado(art):
+            await m.reply_text("⚠️ Alguno de esos links ya entró o ya está publicado: sigo por el camino de siempre, que lo chequea "
+                               "(toma solo el primero).")
+            return False
+        hecho = await _una_nota_varias_fuentes(m, art[:5], instr, resto, texto)
     elif len(art) == 1 and instr:
-        hecho = await _link_con_instruccion(update, context, art[0], instr)
+        if await _es_capa3(art[0]):
+            await m.reply_text("ℹ️ Es una entrevista u opinión (capa 3): va por el camino de siempre, que le pone esa capa. Tu texto "
+                               "no viaja con la nota.")
+            hecho = False
+        else:
+            hecho = await _link_con_instruccion(update, context, art[0], instr)
         if not hecho:
             await _DEP["link"](_con_texto(update, art[0]), context)     # el camino de siempre, con ESE link (no el primero del texto)
             hecho = True
@@ -514,15 +663,15 @@ async def h_texto(update, context):
     if _pausado() or _otro_flujo(context):
         return await _DEP["link"](update, context)
     t = (m.text or "").strip()
-    origen = _origen(m)
+    origen, persona = _origen(m)
     if not _URL.search(t):
         if getattr(m, "forward_origin", None) is not None:
-            await ofrecer(m, "reenviado", "Te reenvío un mensaje%s: «%s»" % (origen, t),
+            await ofrecer(m, "reenviado_p" if persona else "reenviado", "Te reenvío un mensaje%s: «%s»" % (origen, t),
                           "↪️ Me reenviaste un mensaje sin links. ¿Qué hago con él?")
         else:
             await ofrecer(m, "texto", t, "No encontré un link en el mensaje. ¿Qué hago con esto?")
         return
-    if await enrutar_links(update, context, t, origen=origen or None):
+    if await enrutar_links(update, context, t, origen=origen or None, persona=persona):
         return
     return await _DEP["link"](update, context)
 
@@ -533,7 +682,8 @@ async def h_reenviado_con_caption(update, context):
     if _pausado() or _otro_flujo(context):
         return await _fallback_de(m)(update, context)
     t = (m.caption or "").strip()
-    if await enrutar_links(update, context, t, origen=_origen(m) or " de un contacto"):
+    origen, persona = _origen(m)
+    if await enrutar_links(update, context, t, origen=origen or " de un contacto", persona=persona or not origen):
         return
     urls = _urls(t)
     return await _DEP["link"](_con_texto(update, urls[0]), context)
@@ -717,15 +867,16 @@ class FiltroDocumento(_Suelto):
         return getattr(m, "document", None) is not None
 
 
-def registrar(app, *, transcribir, link, media, foto, documento, pausado, hilo, url_kind, es_columna):
+def registrar(app, *, transcribir, link, media, foto, documento, pausado, hilo, url_kind, es_columna, scrape=None, opinion=None):
     """Registra /guardados, sus botones gv2_ y las entradas. Llamar DESPUÉS de la reunión de agenda (que captura primero con la
-    reunión abierta) y ANTES de las directivas al Jefe (su filtro de audios toma cualquier voz) y de handle_link y compañía."""
+    reunión abierta) y ANTES de las directivas al Jefe (su filtro de audios toma cualquier voz) y de handle_link y compañía.
+    `scrape` y `opinion` (main.scrape y main.es_entrevista_opinion): para ver si un link + texto sería capa 3."""
     _DEP.update(transcribir=transcribir, link=link, media=media, foto=foto, documento=documento, pausado=pausado, hilo=hilo,
-                url_kind=url_kind, es_columna=es_columna)
+                url_kind=url_kind, es_columna=es_columna, scrape=scrape, opinion=opinion)
     privado = filters.ChatType.PRIVATE
     nuevo = ~filters.UpdateType.EDITED
     app.add_handler(CommandHandler("guardados", cmd_guardados))
-    app.add_handler(CallbackQueryHandler(boton, pattern=r"^gv2_(g|j|v|x):\d+$"))
+    app.add_handler(CallbackQueryHandler(boton, pattern=r"^gv2_(g|j|v|x|n):\d+$"))
     app.add_handler(MessageHandler(filters.VOICE & privado & nuevo & FiltroVoz(), h_voz))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND & privado & nuevo & FiltroTexto(), h_texto))
     app.add_handler(MessageHandler(privado & nuevo & FiltroCaptionReenviado(), h_reenviado_con_caption))
