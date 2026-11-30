@@ -4588,51 +4588,6 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await _ln_dictamen(update, context, int(_idx_ln), feedback=_fb_ln)
         return
 
-    # ── Edición semanal: lo que Leo escribe al ajustar (pregunta, notas, asunto) ──
-    if context.user_data.get("awaiting_ed"):
-        aw = context.user_data["awaiting_ed"]
-        kw = {}
-        if aw["tipo"] == "pregunta":
-            if aw.get("paso") != "respuestas":
-                aw["pregunta"] = text_in.strip()
-                aw["paso"] = "respuestas"
-                await update.message.reply_text(
-                    "📊 Ahora las <b>RESPUESTAS</b>, una por línea (de 2 a 4).\n"
-                    "Si va con Sí / No / Ns-Nc, escribí solo: <b>sí/no</b>", parse_mode="HTML")
-                return
-            lineas = [l.strip(" -•\t") for l in text_in.split("\n") if l.strip(" -•\t")]
-            _sn = lineas[0].lower().replace("í", "i").replace(" ", "") if len(lineas) == 1 else ""
-            if _sn in ("si/no", "sino", "si-no"):
-                ops = []
-            elif 2 <= len(lineas) <= 4:
-                ops = lineas
-            else:
-                await update.message.reply_text(
-                    "Necesito entre 2 y 4 respuestas, una por línea, o «sí/no». Reenviá:")
-                return
-            kw = {"pregunta": aw["pregunta"], "opciones": ops}
-        elif aw["tipo"] == "principal":
-            kw = {"principal": text_in.strip()}
-        elif aw["tipo"] == "secundaria":
-            kw = {"secundaria": (int(aw["n"]), text_in.strip())}
-        elif aw["tipo"] == "asunto":
-            kw = {"asunto": text_in.strip()}
-        context.user_data.pop("awaiting_ed", None)
-        msg = await update.message.reply_text("⏳ Reescribiendo el borrador…")
-        E = _ed_mod()
-        try:
-            ok, err, ed = await asyncio.wait_for(
-                asyncio.to_thread(E.ajustar_edicion, aw["cid"], aw["ver"], **kw), timeout=240)
-        except Exception as _e:
-            ok, err, ed = False, "falló el ajuste: %s" % str(_e)[:150], None
-        if not ok:
-            await msg.edit_text("⚠️ " + err, parse_mode="HTML", reply_markup=_ed_kb(
-                [[("↩️ Volver al menú", "h_ed_aj:%s:%s" % (aw["cid"], aw["ver"]))]]))
-            return
-        await msg.edit_text(E.texto_vista_previa(ed), parse_mode="HTML",
-                            reply_markup=_ed_kb(E._botones(ed)), disable_web_page_preview=True)
-        return
-
     # ── /encuesta: pregunta → opciones (2-6) → notas (1-4) → redes/acción ───────
     if context.user_data.get("awaiting_enc_pregunta"):
         context.user_data.pop("awaiting_enc_pregunta")
@@ -6069,131 +6024,6 @@ async def _xcola_callback(update, context, query):
     await query.edit_message_text(X.texto_resultado(res), parse_mode="HTML")
 
 
-def _ed_mod():
-    """El módulo de la edición semanal del harness (agents/eventos.py)."""
-    import sys as _s
-    for _p in ("/opt/me-harness/agents", "/opt/me-harness"):
-        if _p not in _s.path:
-            _s.path.insert(0, _p)
-    from agents import eventos as _e
-    return _e
-
-
-def _ed_kb(filas):
-    return InlineKeyboardMarkup([[InlineKeyboardButton(t, callback_data=d) for t, d in fila]
-                                 for fila in filas])
-
-
-async def _edicion_callback(update, context, query):
-    """Botones de la edición semanal (esquema 14/9/2026). Cada botón lleva campaña y versión;
-    `eventos._validar` rechaza los de otra edición, los de una versión vieja, los de una edición
-    que ya no está en borrador y los vencidos. Nada sale sin OK + Confirmar."""
-    E = _ed_mod()
-    pv = query.data.split(":")
-    act = pv[0][len("h_ed_"):]
-    # Cada toque queda en el log: el 14/9 hubo que reconstruir qué se había apretado por la hora
-    # en que cambió boletin_edicion.json.
-    logger.info("edicion semanal: boton %s (%s)", act, query.data)
-    if len(pv) < 3:
-        await query.edit_message_reply_markup(reply_markup=None)
-        return
-    cid, ver, extra = pv[1], pv[2], pv[3:]
-    base = query.message.text_html if query.message.text else ""
-
-    async def _correr(fn, *a, **kw):
-        return await asyncio.wait_for(asyncio.to_thread(fn, *a, **kw), timeout=240)
-
-    async def _mostrar(par, err):
-        if not par:
-            await query.edit_message_text((base + "\n\n" if base else "") + "⚠️ " + err,
-                                          parse_mode="HTML", disable_web_page_preview=True)
-            return
-        txt, filas = par
-        await query.edit_message_text(txt, parse_mode="HTML", reply_markup=_ed_kb(filas),
-                                      disable_web_page_preview=True)
-
-    try:
-        if act == "ok":
-            await query.edit_message_text("⏳ Contando destinatarios…")
-            await _mostrar(*(await _correr(E.texto_confirmacion, cid, ver)))
-        elif act == "vol":
-            await _mostrar(*(await _correr(E.vista_previa, cid, ver)))
-        elif act == "aj":
-            await _mostrar(*(await _correr(E.menu_ajustar, cid, ver)))
-        elif act == "np":
-            await _mostrar(*(await _correr(E.menu_principal, cid, ver)))
-        elif act == "ns":
-            await _mostrar(*(await _correr(E.menu_secundarias, cid, ver)))
-        elif act == "cs":
-            await _mostrar(*(await _correr(E.menu_cambiar_secundaria, cid, ver, extra[0])))
-        elif act == "no":
-            ed, err = E._validar(cid, ver)
-            if not ed:
-                await _mostrar(None, err)
-                return
-            await query.edit_message_text(
-                "\U0001F6AB <b>¿Esta semana no sale boletín?</b>\nSe borra el borrador #%s." % cid,
-                parse_mode="HTML", reply_markup=_ed_kb([
-                    [("Sí, no sale esta semana", "h_ed_nos:%s:%s" % (cid, ver))],
-                    [("↩️ Volver", "h_ed_vol:%s:%s" % (cid, ver))]]))
-        elif act == "nos":
-            ok, txt = await _correr(E.cancelar_edicion, cid, ver)
-            await query.edit_message_text(txt, parse_mode="HTML")
-        elif act in ("go", "gof"):
-            await query.edit_message_text("⏳ Programando el envío…")
-            ok, txt = await _correr(E.confirmar_edicion, cid, ver, forzar=(act == "gof"))
-            logger.info("edicion semanal: confirmar #%s v%s -> ok=%s %s", cid, ver, ok, str(txt)[:160])
-            if ok:
-                await query.edit_message_text(txt, parse_mode="HTML")
-            else:
-                await query.edit_message_text(txt, parse_mode="HTML", reply_markup=_ed_kb(
-                    [[("↩️ Volver a la vista previa", "h_ed_vol:%s:%s" % (cid, ver))]]))
-        elif act in ("sp", "ss"):
-            if act == "sp":
-                slug = E.candidata(extra[0])
-                kw = {"principal": slug}
-            else:
-                slug = E.candidata(extra[1])
-                kw = {"secundaria": (int(extra[0]), slug)}
-            if not slug:
-                await _mostrar(None, "No encontré esa nota entre las candidatas.")
-                return
-            await query.edit_message_text("⏳ Reescribiendo el borrador…")
-            ok, err, ed = await _correr(E.ajustar_edicion, cid, ver, **kw)
-            if not ok:
-                await query.edit_message_text("⚠️ " + err, parse_mode="HTML", reply_markup=_ed_kb(
-                    [[("↩️ Volver al menú", "h_ed_aj:%s:%s" % (cid, ver))]]))
-                return
-            await query.edit_message_text(E.texto_vista_previa(ed), parse_mode="HTML",
-                                          reply_markup=_ed_kb(E._botones(ed)),
-                                          disable_web_page_preview=True)
-        elif act in ("pq", "pp", "ps", "as"):
-            ed, err = E._validar(cid, ver)
-            if not ed:
-                await _mostrar(None, err)
-                return
-            for _k in ("awaiting_bol_pregunta", "awaiting_bol_opciones", "awaiting_bol_slugs",
-                       "awaiting_bol_hora"):
-                context.user_data.pop(_k, None)
-            tipo = {"pq": "pregunta", "pp": "principal", "ps": "secundaria", "as": "asunto"}[act]
-            aw = {"tipo": tipo, "cid": cid, "ver": ver}
-            if act == "ps":
-                aw["n"] = extra[0]
-            context.user_data["awaiting_ed"] = aw
-            pedido = {
-                "pregunta": "\U0001F5F3 Escribí la <b>PREGUNTA</b> de la encuesta.\nAhora: %s" % E._esc(ed.get("pregunta")),
-                "principal": "⭐ Pegá el <b>slug o la URL</b> de la nota principal.",
-                "secundaria": "\U0001F4F0 Pegá el <b>slug o la URL</b> de la secundaria %s." % (int(extra[0]) + 1 if extra else "?"),
-                "asunto": "✉️ Escribí el <b>ASUNTO</b> del mail.\nAhora: %s" % E._esc(ed.get("asunto")),
-            }[tipo]
-            await query.edit_message_text(pedido, parse_mode="HTML")
-        else:
-            await query.edit_message_reply_markup(reply_markup=None)
-    except Exception as _e:
-        logger.exception("edicion semanal: error en %s: %s", query.data, _e)
-        await query.edit_message_text("❌ Error en la edición semanal: %s" % str(_e)[:200])
-
-
 async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
     try:
@@ -7217,9 +7047,11 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await _xcola_callback(update, context, query)
         return
 
-    # ── Edición semanal (esquema 14/9/2026): vista previa → OK / Ajustar / No sale ──
+    # ── Edición semanal vieja (h_ed_, esquema 14/9/2026): borrada el 30/11/2026 con eventos.edicion_semanal del harness. Sus
+    # botones quedan en mensajes viejos del chat: se dice que ya no hacen nada (sin esto caían al final de handle_button).
     if query.data.startswith("h_ed_"):
-        await _edicion_callback(update, context, query)
+        await query.edit_message_text("Este botón es de la edición semanal vieja del boletín y ya no hace nada. "
+                                      "El boletín de ahora avisa con su propio «⛔ Frenar».")
         return
     # ── Botones que el harness emite y el bot solo despacha (fase 4 v2.0, panel_bot.py): «⛔ Frenar» del boletín v2
     # (h_bv2_ → agents/boletin.callback) y el editor automático (h_ea_ → agents/editor_auto.callback). OJO: h_bol_ es el viejo.
