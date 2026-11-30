@@ -15393,9 +15393,10 @@ async def handle_edito_button(update: Update, context: ContextTypes.DEFAULT_TYPE
 
 async def _post_init(application: Application) -> None:
     from telegram import BotCommand
-    # La lista vive en comandos_menu.MENU (la misma que arma /help y lee el informe de uso).
-    await application.bot.set_my_commands([BotCommand(c, d) for _g, c, d in comandos_menu.MENU])
-    logger.info("BotCommands registrados en Telegram (%d)", len(comandos_menu.MENU))
+    # La lista vive en comandos_menu (la misma que arma /help y lee el informe de uso): MENU, o MENU_V2 con esa bandera (30/11/2026).
+    _menu = comandos_menu.menu_telegram()
+    await application.bot.set_my_commands([BotCommand(c, d) for c, d in _menu])
+    logger.info("BotCommands registrados en Telegram (%d)", len(_menu))
 
 
 async def on_finde_approval_cb(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -18275,6 +18276,14 @@ def main():
     app.add_handler(CommandHandler("STOP", cmd_stop))
     app.add_handler(CommandHandler("RESUME", cmd_resume))
     _panel.registrar(app)   # /estado, /pausa y sus botones pz_ (fase 4 v2.0); antes del handle_button general
+    # Menú de 7 entradas (bot v2, Anexo O, 30/11/2026; bandera MENU_V2, apagada = como siempre): /nota y /propio delegan en
+    # handlers que ya existían (el mapa completo está en menu_v2.py).
+    try:
+        import menu_v2 as _mv2
+        _mv2.registrar(app, publicador=cmd_publicador, link=handle_link, notamanual=cmd_notamanual, evento=cmd_evento,
+                       encuesta=cmd_encuesta)
+    except Exception as _e_mv2:
+        logger.warning(f"menú v2 no registrado: {_e_mv2}")
     app.add_handler(CommandHandler("comandos", cmd_comandos))
     app.add_handler(CommandHandler("help", cmd_comandos))
     app.add_handler(CommandHandler("borrar", cmd_borrar))

@@ -5,7 +5,34 @@ informe de uso (informe_uso.py). Antes el /help era un texto escrito a mano que 
 3/11/2026 (Leo): fuera del menú /stats (solo redirigía a /coladepublicacion), /ciclaje (= /briefing auto),
 /vivo e /input_evento (sin uso), /editor (sin uso desde junio) y /fuentes (pasa a un botón de /rutina).
 Entra /encuesta (se usaba y no estaba). Los que salen del menú siguen funcionando si se escriben.
-19/11/2026 (Leo): entra /pesos (los pesos del 🎯 de las tarjetas del briefing y el piso del editor automático)."""
+19/11/2026 (Leo): entra /pesos (los pesos del 🎯 de las tarjetas del briefing y el piso del editor automático).
+30/11/2026 (plan v2.0, Anexo O): MENU_V2, el menú de 7 entradas. Con la bandera MENU_V2 prendida (en el .env del bot +
+reinicio: el menú se le manda a Telegram al arrancar) el menú pasa a ser MENU_V2 y todo lo demás queda «fuera del menú»,
+andando si se escribe. Apagada (sin variable), el menú es MENU, como siempre. /nota y /propio (menu_v2.py) y /guardados
+(entradas_v2.py) solo aparecen en /help con su bandera prendida."""
+import os
+
+_PRENDIDA = {"1", "on", "si", "sí", "true", "vivo"}
+
+
+def bandera(nombre: str) -> bool:
+    """MENU_V2 / ENTRADAS_V2: prendida con 1, on, si, true o vivo; sin variable, apagada. Nunca lanza."""
+    try:
+        return (os.environ.get(nombre) or "").strip().lower() in _PRENDIDA
+    except Exception:
+        return False
+
+
+# Menú v2 (Anexo O): 7 entradas, cada una sobre un handler que ya existía (el mapa está en menu_v2.py).
+MENU_V2 = [
+    ("briefing", "Briefing: las notas para decidir · /briefing auto = horarios y cantidad"),
+    ("nota", "Una nota: link externo → nota nueva · link o número de una nuestra → links, republicar, borrar"),
+    ("estado", "Tablero: pausa, pipeline, editor automático, colas de X y Meta, gasto e incidentes"),
+    ("propio", "Contenido propio: columna (texto, PDF, audio o video) · /propio evento <nombre> · /propio encuesta"),
+    ("frases", "Placa con una frase: /frases <texto>"),
+    ("agenda", "Plan del día de la reunión de agenda con el Jefe"),
+    ("pausa", "Freno general: bot, publicación, boletín y capa automática · /pausa off la saca"),
+]
 
 # (grupo, comando, descripción). El orden es el del menú.
 MENU = [
@@ -55,19 +82,44 @@ OCULTOS = [
     ("STOP", "Pausar el bot (no procesa links ni programados)"),
     ("RESUME", "Reactivar el bot después de /STOP"),
     ("help", "Este listado (también /comandos y /start)"),
+    ("nota", "/nota &lt;link&gt; — link externo → nota nueva; link o número de una nota nuestra → links, republicar, borrar"),
+    ("propio", "Contenido propio: columna (= /notamanual) · /propio evento &lt;nombre&gt; (= /evento) · /propio encuesta (= /encuesta)"),
+    ("guardados", "Lo que guardaste con 📌 para después (mensajes que el bot no supo encaminar)"),
 ]
+
+# Comandos que solo existen con su bandera prendida: con la bandera apagada no contestan y no se nombran en /help.
+SOLO_CON_BANDERA = {"nota": "MENU_V2", "propio": "MENU_V2", "guardados": "ENTRADAS_V2"}
+
+
+def _existe(cmd: str) -> bool:
+    b = SOLO_CON_BANDERA.get(cmd)
+    return b is None or bandera(b)
+
+
+def menu_telegram() -> list:
+    """[(comando, descripción)] para set_my_commands: MENU_V2 con la bandera prendida; MENU, como siempre, si no."""
+    if bandera("MENU_V2"):
+        return list(MENU_V2)
+    return [(c, d) for _g, c, d in MENU]
 
 
 def texto_ayuda() -> str:
-    """/help en HTML, armado de MENU y OCULTOS (no se desactualiza)."""
+    """/help en HTML, armado de MENU (o MENU_V2) y OCULTOS (no se desactualiza)."""
     out = ["🤖 <b>Bot MundoEmpresarial — comandos</b>", "",
            "📥 <b>Publicar</b>: pegá un link (nota, YouTube, Google News) → scrape + preview + publicación."]
-    grupo = None
-    for g, cmd, desc in MENU:
-        if g != grupo:
-            out += ["", f"<b>{g}</b>"]
-            grupo = g
-        out.append(f"/{cmd} — {desc}")
+    if bandera("MENU_V2"):
+        en_menu = {c for c, _d in MENU_V2}
+        out += ["", "<b>Menú</b>"]
+        out += [f"/{cmd} — {desc.replace('<', '&lt;').replace('>', '&gt;')}" for cmd, desc in MENU_V2]
+        fuera = [(c, d) for _g, c, d in MENU if c not in en_menu] + [(c, d) for c, d in OCULTOS if c not in en_menu]
+    else:
+        grupo = None
+        for g, cmd, desc in MENU:
+            if g != grupo:
+                out += ["", f"<b>{g}</b>"]
+                grupo = g
+            out.append(f"/{cmd} — {desc}")
+        fuera = list(OCULTOS)
     out += ["", "<b>Fuera del menú</b> (se escriben a mano)"]
-    out += [f"/{cmd} — {desc}" for cmd, desc in OCULTOS]
+    out += [f"/{cmd} — {desc}" for cmd, desc in fuera if _existe(cmd)]
     return "\n".join(out)
