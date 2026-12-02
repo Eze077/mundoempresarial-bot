@@ -1610,13 +1610,15 @@ def alert_admin_sync(message: str):
     }
     # Semáforo (2/12, Leo «huecos»): pasa por la misma puerta del silencio que el resto del bot (sin sonido, o con «🔴 IMPORTANTE»
     # si es para atender); si Telegram rechaza con un 400 lo cambiado, sale el original. Sin la puerta: el mismo payload.
-    _enviar = _rtg.puerta_post(_url, _payload) if _rtg is not None else _payload
+    _nota = {}
+    _enviar = _rtg.puerta_post(_url, _payload, _nota) if _rtg is not None else _payload
     try:
         _r = requests.post(_url, json=_enviar, timeout=10)
         if _enviar is not _payload and getattr(_r, "status_code", None) == 400:
             _enviar = _payload
             _r = requests.post(_url, json=_enviar, timeout=10)
         if _rtg is not None:   # Guardia: también lo que sale por acá (solo el token de ME; nunca se guarda)
+            _rtg.confirmar_post(_nota, getattr(_r, "status_code", None) == 200)   # el tope de 1/h cuenta solo lo que salió
             _rtg.anotar_post(_url, _enviar, respuesta=_r)
     except Exception as e:
         if _rtg is not None:
@@ -1668,9 +1670,9 @@ def _check_openai_billing(r: requests.Response, label: str = "OpenAI"):
     elif r.status_code == 401:
         alert_admin_throttled(
             "openai_auth",
-            "⚠️ *OpenAI auth falló*\n"
+            "⚠️ *OpenAI: credencial inválida*\n"            # «credencial»: la regla del semáforo la conoce (va con rojo)
             "La API key fue revocada o no es válida.\n"
-            "Revisar `OPENAI_API_KEY` en Railway.",
+            "Revisar `OPENAI_API_KEY` en el env del bot (VPS).",
         )
 
 

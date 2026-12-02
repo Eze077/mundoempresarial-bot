@@ -102,7 +102,10 @@ def _mandar(llamadas, respuestas=None):
                                                                     "username": "me_bot"}})
         cuerpo = request.content.decode("utf-8", "replace")
         vistos.append((m, cuerpo))
-        if resp and resp.pop(0) == 400:
+        r = resp.pop(0) if resp else 200
+        if r == "caida":
+            raise httpx.ConnectError("prueba: sin red")
+        if r == 400:
             return httpx.Response(400, json={"ok": False, "error_code": 400, "description": "Bad Request: prueba"})
         return httpx.Response(200, json={"ok": True, "result": {"message_id": 5, "date": 0, "chat": {"id": ADMIN, "type": "private"},
                                                                 "text": "x"}})
@@ -138,7 +141,7 @@ def test_inversion_con_la_bandera_en_0_sale_byte_a_byte_igual(harness, monkeypat
     monkeypatch.setattr(tr, "ultimo_leo", time.time() - 5)
     monkeypatch.setenv("JEFE_SILENCIO", "0")
     apagada = _mandar(_dos)
-    monkeypatch.setattr(R, "_cambiado", lambda url, rd: rd)           # el bot de hoy, sin la puerta
+    monkeypatch.setattr(R, "_cambiado", lambda url, rd, *a: rd)           # el bot de hoy, sin la puerta
     hoy = _mandar(_dos)
     assert apagada == hoy and len(hoy) == 3
     assert not any("disable_notification" in c or "IMPORTANTE" in c for _m, c in hoy)
@@ -189,7 +192,7 @@ def test_un_harness_viejo_o_ninguno_sale_como_hoy(harness, monkeypatch):
     tr, _s = harness
     monkeypatch.setattr(tr, "ultimo_leo", time.time() - 3)
     with monkeypatch.context() as m:
-        m.setattr(R, "_cambiado", lambda url, rd: rd)                                  # el bot de hoy
+        m.setattr(R, "_cambiado", lambda url, rd, *a: rd)                                  # el bot de hoy
         hoy = _mandar(_dos)
     import core
     viejo = types.ModuleType("core.silencio")                                         # un harness viejo: sin puerta_bot
@@ -253,7 +256,9 @@ def test_huecos_puerta_post_con_rojo(harness, monkeypatch):
     monkeypatch.setenv("SILENCIO_ROJO", "1")
     monkeypatch.setattr(tr, "ultimo_leo", None)
     urg = {"chat_id": ADMIN, "text": "🚨 *ALERTA*\n\n⚠️ *OpenAI sin crédito*\nRecargar", "parse_mode": "Markdown"}
-    q = R.puerta_post(URL_POST, urg)
+    nota = {}
+    q = R.puerta_post(URL_POST, urg, nota)
+    R.confirmar_post(nota, True)                                                           # Telegram lo aceptó: cuenta
     assert q is not urg and q["text"] == "🔴 IMPORTANTE\n\n" + urg["text"] and "disable_notification" not in q
     assert urg["text"].startswith("🚨")                                                  # no toca el del llamador
     q = R.puerta_post(URL_POST, urg)                                                       # la misma, dentro de la hora
@@ -304,3 +309,90 @@ def test_huecos_alert_admin_sync_sin_registro_sale_como_antes(monkeypatch):
     fn.__globals__["_rtg"] = None
     fn("hola")
     assert posts == [{"chat_id": ADMIN, "text": "🚨 *ALERTA*\n\nhola", "parse_mode": "Markdown"}]
+
+
+# ── revisión 1 (2/12): todas las alertas reales de main.py con el rojo; el tope cuenta solo lo que salió ─────────────────
+
+MUDAS_A_PROPOSITO = ("Twitter rate limit",)          # no hay nada que hacer: esperar (sale sin sonido)
+
+
+def _textos_de_alertas():
+    """Los textos de cada alert_admin_throttled(...) de main.py, como saldrían (las partes con variables quedan en «7»)."""
+    import ast
+    src = open(os.path.join(RAIZ_BOT, "main.py"), encoding="utf-8").read()
+    out = []
+    for n in ast.walk(ast.parse(src)):
+        if isinstance(n, ast.Call) and getattr(n.func, "id", "") == "alert_admin_throttled" and len(n.args) >= 2:
+            a = n.args[1]
+            if isinstance(a, ast.Constant):
+                out.append(a.value)
+            elif isinstance(a, ast.JoinedStr):
+                out.append("".join(v.value if isinstance(v, ast.Constant) else "7" for v in a.values))
+            else:
+                raise AssertionError("una alerta con un texto que la prueba no sabe leer: línea %d" % n.lineno)
+    return out
+
+
+def test_rev1_todas_las_alertas_del_bot_suenan_con_rojo_salvo_las_mudas_a_proposito(harness, monkeypatch):
+    """Revisión 1 (🔴): «OpenAI auth falló» salía mudo y sin rojo (la regla no conocía sus palabras). Cada alerta real de main.py
+    pasa por alert_admin_sync y la puerta: las que piden algo de Leo suenan con el rojo; una alerta nueva que la regla no reconoce
+    hace fallar esta prueba (o se suma a MUDAS_A_PROPOSITO, con su porqué)."""
+    tr, s = harness
+    monkeypatch.setenv("SILENCIO_ROJO", "1")
+    monkeypatch.setattr(tr, "ultimo_leo", None)
+    textos = _textos_de_alertas()
+    assert len(textos) >= 6
+    for texto in textos:
+        s.reiniciar()
+        fn, posts = _alert_admin_sync()
+        fn(texto)
+        pl = posts[0]
+        muda = any(x in texto for x in MUDAS_A_PROPOSITO)
+        if muda:
+            assert pl.get("disable_notification") is True and "IMPORTANTE" not in pl["text"], texto
+        else:
+            assert "disable_notification" not in pl and pl["text"].startswith("🔴 IMPORTANTE\n\n🚨"), texto
+
+
+def test_rev1_alert_admin_sync_si_no_salio_la_siguiente_vuelve_a_sonar(harness, monkeypatch):
+    tr, _s = harness
+    monkeypatch.setenv("SILENCIO_ROJO", "1")
+    monkeypatch.setattr(tr, "ultimo_leo", None)
+    fn, posts = _alert_admin_sync(respuestas=[502, 200, 200])
+    for _ in range(3):
+        fn("⚠️ *OpenAI sin crédito*\nRecargar")
+    assert "disable_notification" not in posts[0]                     # sonó, pero Telegram dio 502: no cuenta
+    assert "disable_notification" not in posts[1]                     # vuelve a sonar
+    assert posts[2]["disable_notification"] is True and posts[2]["text"].startswith("🔴 IMPORTANTE")   # ahora sí, el tope
+
+
+async def _tres_solo_leo(bot):
+    from telegram.error import NetworkError
+    for _ in range(3):
+        try:
+            await bot.send_message(chat_id=ADMIN, text="🔴 el token de LinkedIn está vencido")
+        except NetworkError:
+            pass
+
+
+def test_rev1_ptb_si_no_salio_la_siguiente_vuelve_a_sonar(harness, monkeypatch):
+    tr, _s = harness
+    monkeypatch.setenv("SILENCIO_ROJO", "1")
+    monkeypatch.setattr(tr, "ultimo_leo", None)
+    vistos = _mandar(_tres_solo_leo, respuestas=["caida", 200, 200])
+    js = [_json(c) for _m, c in vistos]
+    assert len(js) >= 3
+    assert "disable_notification" not in js[0] and "disable_notification" not in js[1]   # la caída no cuenta: suena otra vez
+    assert js[-1]["disable_notification"] is True and js[-1]["text"].startswith("🔴 IMPORTANTE")
+
+
+def test_rev1_con_un_harness_sin_nota_la_puerta_sigue(harness, monkeypatch):
+    """Un harness anterior (puerta_bot sin `nota`) no apaga la puerta del bot."""
+    tr, s = harness
+    monkeypatch.setenv("SILENCIO_ROJO", "1")
+    monkeypatch.setattr(tr, "ultimo_leo", None)
+    vieja = s.puerta_bot
+    monkeypatch.setattr(s, "puerta_bot", lambda metodo, token, params, ahora=None: vieja(metodo, token, params, ahora))
+    q = R.puerta_post(URL_POST, {"chat_id": ADMIN, "text": "📝 un dato"}, {})
+    assert q["disable_notification"] is True
+

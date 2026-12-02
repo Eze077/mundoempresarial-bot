@@ -32,7 +32,8 @@ la base desde el event loop (usa solo lo que el harness ya tiene en memoria). Si
 400 el pedido cambiado, sale el original. Con la bandera en 0, o un harness viejo sin core/silencio.puerta_bot, byte a byte
 como antes.
 Semáforo (2/12/2026, Leo: «huecos»): los posts directos al chat de Leo (alert_admin_sync de main.py) pasan por la misma puerta
-(`puerta_post`); con SILENCIO_ROJO, la misma falla «solo Leo» suena como mucho una vez por hora (core/silencio v1.3).
+(`puerta_post`); con SILENCIO_ROJO, la misma falla «solo Leo» suena como mucho una vez por hora (core/silencio v1.3). Cuenta
+recién cuando Telegram aceptó el envío: `do_request` y alert_admin_sync le avisan a la puerta (`confirmar_bot`) con la `nota`.
 """
 import json
 import logging
@@ -44,8 +45,8 @@ from telegram.request import HTTPXRequest
 
 logger = logging.getLogger("registro_tg_bot")
 
-VERSION = "v1.1"
-FECHA_VERSION = "26/11/2026"
+VERSION = "v1.2"
+FECHA_VERSION = "02/12/2026"
 HARNESS_DIR = os.environ.get("HARNESS_DIR", "/opt/me-harness")
 _RE_TOKEN_URL = re.compile(r"/bot([^/]+)/")
 
@@ -123,8 +124,35 @@ def con_cambios(request_data, cambios):
         return None
 
 
-def _cambiado(url, request_data):
-    """El pedido con lo que pide la puerta del silencio (sin sonido o con el rótulo), o el MISMO objeto si sale como hoy."""
+def _puerta(s, metodo, token, params, nota):
+    """silencio.puerta_bot con la `nota` del tope (core/silencio v1.3); con un harness anterior (sin `nota`), sin ella."""
+    try:
+        return s.puerta_bot(metodo, token, params, nota=nota)
+    except TypeError:
+        return s.puerta_bot(metodo, token, params)
+
+
+def _confirmar(nota, ok):
+    """Le avisa a la puerta si Telegram aceptó el envío (el tope de una por hora cuenta solo lo que salió). Nunca lanza."""
+    try:
+        if not nota:
+            return
+        s = _silencio()
+        fn = getattr(s, "confirmar_bot", None) if s is not None else None
+        if callable(fn):
+            fn(nota, ok)
+    except Exception:
+        pass
+
+
+def confirmar_post(nota, ok):
+    """Para alert_admin_sync de main.py: lo mismo que hace do_request después de cada envío. Nunca lanza."""
+    _confirmar(nota, ok)
+
+
+def _cambiado(url, request_data, nota=None):
+    """El pedido con lo que pide la puerta del silencio (sin sonido o con el rótulo), o el MISMO objeto si sale como hoy. `nota`:
+    lo que la puerta deja para `_confirmar` (el tope de 1/h)."""
     try:
         if request_data is None:
             return request_data
@@ -133,7 +161,7 @@ def _cambiado(url, request_data):
             return request_data
         u = str(url or "")
         m = _RE_TOKEN_URL.search(u)
-        cambios = s.puerta_bot(u.rstrip("/").rsplit("/", 1)[-1], m.group(1) if m else "", dict(request_data.parameters))
+        cambios = _puerta(s, u.rstrip("/").rsplit("/", 1)[-1], m.group(1) if m else "", dict(request_data.parameters), nota)
         if not cambios:
             return request_data
         return con_cambios(request_data, cambios) or request_data
@@ -146,7 +174,8 @@ class RequestConRegistro(HTTPXRequest):
     responde a Leo (ver arriba). Con la bandera en 0, el pedido es el mismo."""
 
     async def do_request(self, url, method, request_data=None, **kw):
-        enviar = _cambiado(url, request_data)
+        nota = {}
+        enviar = _cambiado(url, request_data, nota)
         try:
             res = await super().do_request(url, method, request_data=enviar, **kw)
             if enviar is not request_data and res and res[0] == 400:
@@ -155,11 +184,12 @@ class RequestConRegistro(HTTPXRequest):
         except Exception as e:
             _anotar(url, enviar, error=e)
             raise
+        _confirmar(nota, bool(res) and res[0] == 200)       # el tope de 1/h cuenta solo lo que salió
         _anotar(url, enviar, respuesta=res)
         return res
 
 
-def puerta_post(url, payload):
+def puerta_post(url, payload, nota=None):
     """Para los requests.post directos al chat de Leo (alert_admin_sync de main.py; 2/12, Leo «huecos»): el payload con lo que pide
     la puerta del silencio (core/silencio.puerta_bot: sin sonido, o con «🔴 IMPORTANTE» si es para atender) como un dict NUEVO, o el
     MISMO payload si sale como hoy (bandera apagada, harness viejo, otro chat, otro bot, cualquier error). Nunca lanza."""
@@ -171,7 +201,7 @@ def puerta_post(url, payload):
             return payload
         u = str(url or "")
         m = _RE_TOKEN_URL.search(u)
-        cambios = s.puerta_bot(u.rstrip("/").rsplit("/", 1)[-1], m.group(1) if m else "", dict(payload))
+        cambios = _puerta(s, u.rstrip("/").rsplit("/", 1)[-1], m.group(1) if m else "", dict(payload), nota)
         if not cambios:
             return payload
         nuevo = dict(payload)
