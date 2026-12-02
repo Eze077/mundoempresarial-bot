@@ -8,8 +8,9 @@ Uso: informe_uso.py [--dry-run] (imprime sin mandar, y qué haría el semáforo)
 
 Semáforo (2/12/2026, Leo: «ajustá esto»): sale por la misma puerta que alert_admin_sync de main.py (registro_tg_bot.puerta_post,
 core/silencio.puerta_bot del harness): con SILENCIO_ROJO, un informe va sin sonido (no es para atender). El cron nace sin las
-variables del servicio: se cargan del env del bot (como el EnvironmentFile de systemd), sin pisar las que ya están. Sin el
-harness o con las banderas apagadas, sale como siempre."""
+variables del servicio: del env del bot se cargan SOLO las que lee la puerta (SEMAFORO), sin pisar las que ya están; el resto
+(un proxy, un CA) no cambia el envío. Sin el harness o con las banderas apagadas, sale como siempre. --dry-run lee el env del
+bot (en el VPS, como root)."""
 import html
 import os
 import sqlite3
@@ -23,6 +24,8 @@ import comandos_menu as cm  # noqa: E402
 
 DB = os.path.join(AQUI, "uso_bot.db")
 MAX_TG = 4000
+# Lo que lee la puerta del semáforo: las tres banderas (core/silencio, core/entrega) y el bot y el chat de ME (config del harness).
+SEMAFORO = ("GUARDIA", "JEFE_SILENCIO", "SILENCIO_ROJO", "TELEGRAM_TOKEN", "ADMIN_CHAT_ID")
 
 
 def env():
@@ -89,10 +92,12 @@ def armar():
 def _rtg():
     """registro_tg_bot (la puerta del semáforo y la Guardia), o None: entonces sale como siempre."""
     try:
-        import registro_tg_bot
-        return registro_tg_bot
+        import registro_tg_bot as m
+        if all(callable(getattr(m, n, None)) for n in ("puerta_post", "confirmar_post", "anotar_post")):
+            return m
     except Exception:
-        return None
+        pass
+    return None
 
 
 def semaforo(payload, enviar):
@@ -106,8 +111,9 @@ def semaforo(payload, enviar):
 def main():
     msg = armar()
     e = env()
-    for k, v in e.items():   # como el EnvironmentFile del servicio: las banderas del semáforo y el chat y el bot de ME
-        os.environ.setdefault(k, v)
+    for k in SEMAFORO:       # como el EnvironmentFile del servicio, solo lo que mira la puerta
+        if k in e:
+            os.environ.setdefault(k, e[k])
     url = "https://api.telegram.org/bot%s/sendMessage" % e["TELEGRAM_TOKEN"]
     payload = {"chat_id": e["ADMIN_CHAT_ID"], "text": msg, "parse_mode": "HTML", "disable_web_page_preview": True}
     rtg = _rtg()
@@ -122,14 +128,15 @@ def main():
         if enviar is not payload and r.status_code == 400:   # Telegram no aceptó lo cambiado: sale el original, tal cual
             enviar = payload
             r = requests.post(url, json=enviar, timeout=25)
-    except Exception as ex:
+    except Exception as ex:   # sin traceback: el de requests trae la URL, con el token, y esto va a /var/log/informe_uso.log
         if rtg is not None:
             rtg.anotar_post(url, enviar, error=ex)
-        raise
+        print("send ERROR", type(ex).__name__)
+        sys.exit(1)
     if rtg is not None:   # el tope de 1/h cuenta solo lo que salió; la Guardia anota lo que salió (nunca el token)
         rtg.confirmar_post(nota, r.status_code == 200)
         rtg.anotar_post(url, enviar, respuesta=r)
-    print("send", r.status_code, r.json().get("ok"), "· semáforo:", semaforo(payload, enviar))
+    print("send", r.status_code, "· semáforo:", semaforo(payload, enviar))
     if not r.ok:
         sys.exit(1)
 
