@@ -47,7 +47,7 @@ def _posts(monkeypatch, respuestas=()):
         posts.append(dict(json))
         r = resp.pop(0) if resp else 200
         if r == "caida":
-            raise ConnectionError("prueba: sin red")
+            raise ConnectionError("Max retries exceeded with url: /bot%s/sendMessage" % TOKEN)   # como la de requests
         return _Resp(r)
 
     monkeypatch.setattr(I, "requests", types.SimpleNamespace(post=post))
