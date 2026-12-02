@@ -217,3 +217,90 @@ def test_la_ventana_es_por_chat_solo_el_privado_de_leo(harness, monkeypatch):
     async def a_otro(bot):
         await bot.send_message(chat_id=999, text="✅ listo")
     assert not any("disable_notification" in c for _m, c in _mandar(a_otro))         # a otro chat: como hoy
+
+
+# ── 2/12/2026 (Leo: «huecos»): alert_admin_sync pasa por la puerta (puerta_post) ─────────────────────────────────────────
+
+URL_POST = "https://api.telegram.org/bot%s/sendMessage" % TOKEN
+
+
+def _alert_admin_sync(respuestas=()):
+    """La alert_admin_sync REAL de main.py (sacada del fuente con ast), con requests de mentira: devuelve (función, posts)."""
+    import ast
+    src = open(os.path.join(RAIZ_BOT, "main.py"), encoding="utf-8").read()
+    nodo = next(n for n in ast.parse(src).body if isinstance(n, ast.FunctionDef) and n.name == "alert_admin_sync")
+    posts, resp = [], list(respuestas)
+
+    class _Resp:
+        def __init__(self, code):
+            self.status_code = code
+
+        def json(self):
+            return {"ok": self.status_code == 200, "result": {"message_id": 9}}
+
+    def post(url, json=None, timeout=None):
+        posts.append(dict(json))
+        return _Resp(resp.pop(0) if resp else 200)
+
+    ns = {"ADMIN_CHAT_ID": str(ADMIN), "TELEGRAM_TOKEN": TOKEN, "requests": types.SimpleNamespace(post=post), "_rtg": R,
+          "logger": types.SimpleNamespace(warning=lambda *a: None, error=lambda *a: None)}
+    exec(compile(ast.Module(body=[nodo], type_ignores=[]), "main.py", "exec"), ns)
+    return ns["alert_admin_sync"], posts
+
+
+def test_huecos_puerta_post_con_rojo(harness, monkeypatch):
+    tr, _s = harness
+    monkeypatch.setenv("SILENCIO_ROJO", "1")
+    monkeypatch.setattr(tr, "ultimo_leo", None)
+    urg = {"chat_id": ADMIN, "text": "🚨 *ALERTA*\n\n⚠️ *OpenAI sin crédito*\nRecargar", "parse_mode": "Markdown"}
+    q = R.puerta_post(URL_POST, urg)
+    assert q is not urg and q["text"] == "🔴 IMPORTANTE\n\n" + urg["text"] and "disable_notification" not in q
+    assert urg["text"].startswith("🚨")                                                  # no toca el del llamador
+    q = R.puerta_post(URL_POST, urg)                                                       # la misma, dentro de la hora
+    assert q["disable_notification"] is True and q["text"].startswith("🔴 IMPORTANTE")
+    nada = {"chat_id": ADMIN, "text": "🚨 *ALERTA*\n\n⚠️ *Twitter rate limit alcanzado*\nEsperá 15-30 min", "parse_mode": "Markdown"}
+    q = R.puerta_post(URL_POST, nada)
+    assert q["disable_notification"] is True and "IMPORTANTE" not in q["text"]          # no es para atender: muda
+    assert R.puerta_post(URL_POST, dict(urg, chat_id=999)) == dict(urg, chat_id=999)    # otro chat: igual
+    otro = "https://api.telegram.org/bot987654321:OtroTokenDeOtroBot_abcdefghijklmn/sendMessage"
+    assert R.puerta_post(otro, urg) is urg                                                 # otro bot: el mismo
+    assert R.puerta_post(URL_POST, "no es un dict") == "no es un dict"
+
+
+def test_huecos_puerta_post_apagada_o_sin_harness_es_el_mismo(harness, monkeypatch):
+    tr, _s = harness
+    monkeypatch.setattr(tr, "ultimo_leo", None)
+    p = {"chat_id": ADMIN, "text": "🚨 *ALERTA*\n\nalgo"}
+    monkeypatch.delenv("SILENCIO_ROJO", raising=False)
+    assert R.puerta_post(URL_POST, p) is p                                                 # sin rojo y fuera de la ventana
+    monkeypatch.setenv("SILENCIO_ROJO", "1")
+    monkeypatch.setenv("JEFE_SILENCIO", "0")
+    assert R.puerta_post(URL_POST, p) is p
+    monkeypatch.setenv("JEFE_SILENCIO", "1")
+    monkeypatch.setattr(R, "_silencio", lambda: None)                                      # harness viejo o ninguno
+    assert R.puerta_post(URL_POST, p) is p
+
+
+def test_huecos_alert_admin_sync_real_pasa_por_la_puerta_y_el_400_manda_el_original(harness, monkeypatch):
+    tr, _s = harness
+    monkeypatch.setenv("SILENCIO_ROJO", "1")
+    monkeypatch.setattr(tr, "ultimo_leo", None)
+    anotados = []
+    monkeypatch.setattr(R, "anotar_post", lambda url, payload, respuesta=None, error=None: anotados.append(payload))
+    fn, posts = _alert_admin_sync()
+    fn("⚠️ *OpenAI sin crédito*\nRecargar")
+    assert len(posts) == 1 and posts[0]["text"] == "🔴 IMPORTANTE\n\n🚨 *ALERTA*\n\n⚠️ *OpenAI sin crédito*\nRecargar"
+    assert anotados == posts                                                               # se anota lo que salió
+    fn, posts = _alert_admin_sync(respuestas=[400])
+    anotados.clear()
+    fn("⚠️ *Twitter rate limit alcanzado*\nEsperá")
+    assert posts[0]["disable_notification"] is True and "disable_notification" not in posts[1]
+    assert posts[1]["text"] == "🚨 *ALERTA*\n\n⚠️ *Twitter rate limit alcanzado*\nEsperá" and anotados == [posts[1]]
+
+
+def test_huecos_alert_admin_sync_sin_registro_sale_como_antes(monkeypatch):
+    """Sin el registro (registro_tg_bot no cargó): el mismo payload de siempre, un solo post."""
+    fn, posts = _alert_admin_sync()
+    fn.__globals__["_rtg"] = None
+    fn("hola")
+    assert posts == [{"chat_id": ADMIN, "text": "🚨 *ALERTA*\n\nhola", "parse_mode": "Markdown"}]

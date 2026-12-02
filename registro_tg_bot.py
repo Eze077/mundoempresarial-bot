@@ -31,6 +31,8 @@ y vive aislado en `con_cambios`, que se verifica a sí mismo: si algo no da, sal
 la base desde el event loop (usa solo lo que el harness ya tiene en memoria). Si Telegram rechaza con un
 400 el pedido cambiado, sale el original. Con la bandera en 0, o un harness viejo sin core/silencio.puerta_bot, byte a byte
 como antes.
+Semáforo (2/12/2026, Leo: «huecos»): los posts directos al chat de Leo (alert_admin_sync de main.py) pasan por la misma puerta
+(`puerta_post`); con SILENCIO_ROJO, la misma falla «solo Leo» suena como mucho una vez por hora (core/silencio v1.3).
 """
 import json
 import logging
@@ -155,6 +157,28 @@ class RequestConRegistro(HTTPXRequest):
             raise
         _anotar(url, enviar, respuesta=res)
         return res
+
+
+def puerta_post(url, payload):
+    """Para los requests.post directos al chat de Leo (alert_admin_sync de main.py; 2/12, Leo «huecos»): el payload con lo que pide
+    la puerta del silencio (core/silencio.puerta_bot: sin sonido, o con «🔴 IMPORTANTE» si es para atender) como un dict NUEVO, o el
+    MISMO payload si sale como hoy (bandera apagada, harness viejo, otro chat, otro bot, cualquier error). Nunca lanza."""
+    try:
+        if not isinstance(payload, dict):
+            return payload
+        s = _silencio()
+        if s is None:
+            return payload
+        u = str(url or "")
+        m = _RE_TOKEN_URL.search(u)
+        cambios = s.puerta_bot(u.rstrip("/").rsplit("/", 1)[-1], m.group(1) if m else "", dict(payload))
+        if not cambios:
+            return payload
+        nuevo = dict(payload)
+        nuevo.update(cambios)
+        return nuevo
+    except Exception:
+        return payload
 
 
 def anotar_post(url, payload, respuesta=None, error=None):

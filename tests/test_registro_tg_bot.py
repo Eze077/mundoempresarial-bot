@@ -184,5 +184,5 @@ def test_los_posts_directos_al_api_tambien_se_anotan(registro):
                                    None, TOKEN), ("deleteMessage", {"chat_id": 1, "message_id": 3}, None, "TimeoutError", TOKEN)]
     src = open(os.path.join(RAIZ_BOT, "main.py"), encoding="utf-8").read()
     i = src.index("def alert_admin_sync(")
-    assert "_rtg.anotar_post(_url, _payload, respuesta=_r)" in src[i:i + 1200]
+    assert "_rtg.anotar_post(_url, _enviar, respuesta=_r)" in src[i:i + 2000]      # 2/12: lo que de verdad salió (puerta_post)
     assert "_anotar_post(url, payload, respuesta=r)" in open(os.path.join(RAIZ_BOT, "borrado_redes.py"), encoding="utf-8").read()

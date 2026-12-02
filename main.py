@@ -1608,13 +1608,19 @@ def alert_admin_sync(message: str):
         "text":       f"🚨 *ALERTA*\n\n{message}",
         "parse_mode": "Markdown",
     }
+    # Semáforo (2/12, Leo «huecos»): pasa por la misma puerta del silencio que el resto del bot (sin sonido, o con «🔴 IMPORTANTE»
+    # si es para atender); si Telegram rechaza con un 400 lo cambiado, sale el original. Sin la puerta: el mismo payload.
+    _enviar = _rtg.puerta_post(_url, _payload) if _rtg is not None else _payload
     try:
-        _r = requests.post(_url, json=_payload, timeout=10)
+        _r = requests.post(_url, json=_enviar, timeout=10)
+        if _enviar is not _payload and getattr(_r, "status_code", None) == 400:
+            _enviar = _payload
+            _r = requests.post(_url, json=_enviar, timeout=10)
         if _rtg is not None:   # Guardia: también lo que sale por acá (solo el token de ME; nunca se guarda)
-            _rtg.anotar_post(_url, _payload, respuesta=_r)
+            _rtg.anotar_post(_url, _enviar, respuesta=_r)
     except Exception as e:
         if _rtg is not None:
-            _rtg.anotar_post(_url, _payload, error=e)
+            _rtg.anotar_post(_url, _enviar, error=e)
         logger.error(f"alert_admin_sync: {e}")
 
 
