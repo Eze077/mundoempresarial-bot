@@ -341,3 +341,14 @@ def test_el_bloque_muerto_de_etiquetas_en_la_cola_ya_no_esta():
     """awaiting_cola_tags_for: nadie lo ponía (B2.3 lo borró en vez de pasarlo por el broker)."""
     src = open(os.path.join(RAIZ_BOT, "main.py"), encoding="utf-8").read()
     assert "awaiting_cola_tags_for" not in src
+
+
+def test_harness_sin_b23_queda_en_el_log_una_sola_vez(monkeypatch, caplog):
+    """Revisión B2.3, ⚪1: /edito cuenta los subtemas de cada tema de la página; con la bandera prendida y el harness viejo, el
+    aviso salía una vez por tema (y el auditor lee los WARNING del journal). Ahora, una vez por harness cargado."""
+    viejo = types.SimpleNamespace()                      # sin unificar_temas ni finde_approval_cambiar
+    monkeypatch.setenv("NOTAS_HARNESS_3", "1")
+    monkeypatch.setattr(nh, "_BROKER", viejo)
+    with caplog.at_level(logging.WARNING, logger="notas_harness"):
+        assert [nh.broker_3() for _ in range(10)] == [None] * 10
+    assert sum("no tiene B2.3" in r.getMessage() for r in caplog.records) == 1

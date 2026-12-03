@@ -20,8 +20,9 @@ desde un tweet o un evento también pasan por el broker (`cambiar_nota` con `col
 prendida (y un harness que ya tenga B2.2); si no, devuelve None y main.py hace lo de siempre.
 B2.3 (3/12/2026): los temas del /edito (leerlos, nivel, estado, padre, nombre, unificar, alta) y los botones del resumen finde los
 escribe el broker (`broker_3()`). Bandera aparte, `NOTAS_HARNESS_3`, igual de estricta; apagada (o un harness sin B2.3), None y
-main.py hace lo de siempre. Dos reglas nuevas: unificar un tema ya cerrado no le vuelve a sumar las notas al destino, y un botón
-del finde sobre un resumen que ya salió no cambia nada y lo dice.
+main.py hace lo de siempre. Reglas nuevas: unificar un tema ya cerrado no le vuelve a sumar las notas al destino, unificar un
+tema consigo mismo o con uno que no existe no toca nada (antes duplicaba las notas y cerraba el tema, o mandaba los subtemas a un
+id inexistente), y un botón del finde sobre un resumen que ya salió, o de un día sin resumen, no cambia ni inventa nada y lo dice.
 Sin claves ni datos personales: el repo del bot es público.
 """
 import logging
@@ -46,6 +47,7 @@ TERMINALES = ("done", "rejected")
 DESDE_FOTO = ("done", "sin_imagen", "publicacion")
 
 _BROKER = None
+_AVISADO_3 = set()      # id() de los brokers sin B2.3 que ya quedaron en el log (revisión B2.3, ⚪1: /edito lo pediría por tema)
 
 
 def activo(bandera=BANDERA) -> bool:
@@ -82,6 +84,9 @@ def disponible(parte=1) -> bool:
             return False
         b = _broker()
         if getattr(b, "unificar_temas", None) is None or getattr(b, "finde_approval_cambiar", None) is None:
+            if id(b) in _AVISADO_3:      # una vez por harness cargado: el auditor lee los WARNING del journal
+                return False
+            _AVISADO_3.add(id(b))
             logger.warning("%s prendida pero el harness no tiene B2.3 (broker.unificar_temas / finde_approval_cambiar): los "
                            "temas y el finde van por el camino de antes. Hay que bajar el harness y reiniciar el bot.", BANDERA_3)
             return False
