@@ -4782,17 +4782,21 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE):
         job_id = context.user_data.pop("awaiting_brief_title_for")
         import json as _js, sqlite3 as _sq
         try:
-            with _sq.connect("/opt/me-harness/harness.db") as _c:
-                row = _c.execute("SELECT title, content_json FROM jobs WHERE id=?", (job_id,)).fetchone()
-                if row:
-                    cj = _js.loads(row[1] or "{}")
-                    if "original_title" not in cj:
-                        cj["original_title"] = row[0] or ""
-                    cj["title"] = new_title
-                    cj["title_locked"] = True
-                    _c.execute(
-                        "UPDATE jobs SET title=?, content_json=?, updated_at=datetime('now') WHERE id=?",
-                        (new_title, _js.dumps(cj), job_id))
+            _r_nh = _nh.cambiar(job_id, decidir=_nh.fijar_titulo(new_title))   # B2.2: con la guarda de frenado
+            if await _nh.no_se_movio(update.message, _r_nh, job_id):
+                return
+            if _r_nh is None:   # NOTAS_HARNESS_2 apagada: como siempre
+                with _sq.connect("/opt/me-harness/harness.db") as _c:
+                    row = _c.execute("SELECT title, content_json FROM jobs WHERE id=?", (job_id,)).fetchone()
+                    if row:
+                        cj = _js.loads(row[1] or "{}")
+                        if "original_title" not in cj:
+                            cj["original_title"] = row[0] or ""
+                        cj["title"] = new_title
+                        cj["title_locked"] = True
+                        _c.execute(
+                            "UPDATE jobs SET title=?, content_json=?, updated_at=datetime('now') WHERE id=?",
+                            (new_title, _js.dumps(cj), job_id))
             await update.message.reply_text(
                 f"✏️ Título fijado y <b>bloqueado</b> — nota #{job_id}:\n<b>{new_title}</b>\n"
                 f"El redactor lo usa tal cual.", parse_mode="HTML")
@@ -5101,26 +5105,39 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE):
             # Atajo: si arranca con "titulo/título/title", es un TÍTULO → fijar y
             # bloquear (no guardarlo como instrucción de enfoque). Cubre la costumbre de Leo.
             _is_title = bool(_re_inst.match(r'^(t[íi]tulo|title)\b', _txt, _re_inst.IGNORECASE))
-            with _sq.connect("/opt/me-harness/harness.db") as _c:
-                row = _c.execute("SELECT title, content_json FROM jobs WHERE id=?", (job_id,)).fetchone()
-                state = _js.loads(row[1]) if row and row[1] else {}
-                if _is_title:
-                    _new_title = _re_inst.sub(r'^(t[íi]tulo|title)\s*:?\s*', '', _txt,
-                                              flags=_re_inst.IGNORECASE).strip()
-                    if _looks_like_url(_new_title):
-                        await update.message.reply_text(
-                            "⚠️ Eso es un link, no un título. Mandá el título como texto.")
-                        return
-                    if "original_title" not in state:
-                        state["original_title"] = (row[0] or "") if row else ""
-                    state["title"] = _new_title
-                    state["title_locked"] = True
-                    _c.execute("UPDATE jobs SET title=?, content_json=?, updated_at=datetime('now') WHERE id=?",
-                               (_new_title, _js.dumps(state), job_id))
-                else:
-                    state["instructions"] = text_in
-                    _c.execute("UPDATE jobs SET content_json=?, instructions=? WHERE id=?",
-                               (_js.dumps(state), text_in, job_id))
+            # B2.2: con la guarda de frenado. Un título que es un link no se escribe: lo dice el camino de siempre.
+            _r_nh = None
+            if _is_title:
+                _new_title = _re_inst.sub(r'^(t[íi]tulo|title)\s*:?\s*', '', _txt, flags=_re_inst.IGNORECASE).strip()
+                if not _looks_like_url(_new_title):
+                    _r_nh = _nh.cambiar(job_id, decidir=_nh.fijar_titulo(_new_title))
+            else:
+                _r_nh = _nh.cambiar(job_id, patch={"instructions": text_in}, columnas={"instructions": text_in})
+            if await _nh.no_se_movio(update.message, _r_nh, job_id):
+                return
+            if _r_nh is not None:
+                state = _r_nh["content"]
+            else:   # NOTAS_HARNESS_2 apagada: como siempre
+                with _sq.connect("/opt/me-harness/harness.db") as _c:
+                    row = _c.execute("SELECT title, content_json FROM jobs WHERE id=?", (job_id,)).fetchone()
+                    state = _js.loads(row[1]) if row and row[1] else {}
+                    if _is_title:
+                        _new_title = _re_inst.sub(r'^(t[íi]tulo|title)\s*:?\s*', '', _txt,
+                                                  flags=_re_inst.IGNORECASE).strip()
+                        if _looks_like_url(_new_title):
+                            await update.message.reply_text(
+                                "⚠️ Eso es un link, no un título. Mandá el título como texto.")
+                            return
+                        if "original_title" not in state:
+                            state["original_title"] = (row[0] or "") if row else ""
+                        state["title"] = _new_title
+                        state["title_locked"] = True
+                        _c.execute("UPDATE jobs SET title=?, content_json=?, updated_at=datetime('now') WHERE id=?",
+                                   (_new_title, _js.dumps(state), job_id))
+                    else:
+                        state["instructions"] = text_in
+                        _c.execute("UPDATE jobs SET content_json=?, instructions=? WHERE id=?",
+                                   (_js.dumps(state), text_in, job_id))
             # Actualizar tarjeta original
             card_msg_id = state.get("card_msg_id")
             if card_msg_id:
@@ -5476,26 +5493,32 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE):
             import sqlite3 as _sq_ct
             _wp_pid_ct = None
             _stage_ct  = ""
-            with _sq_ct.connect("/opt/me-harness/harness.db") as _c_ct:
-                # Guardar título original antes de cambiar
-                row_ct = _c_ct.execute(
-                    "SELECT title, content_json, wp_post_id, stage FROM jobs WHERE id=?", (job_id,)
-                ).fetchone()
-                if row_ct:
-                    orig_title = row_ct[0] or ""
-                    cj_ct = _js_ct.loads(row_ct[1] or "{}")
-                    _wp_pid_ct = row_ct[2]
-                    _stage_ct  = row_ct[3] or ""
-                    if "original_title" not in cj_ct:  # guardar solo la primera vez
-                        cj_ct["original_title"] = orig_title
-                    # Título de Leo = máxima prioridad: candado para que el redactor NO lo pise,
-                    # y lo dejamos en content_json.title para que viaje con la nota.
-                    cj_ct["title"]        = new_title
-                    cj_ct["title_locked"] = True
-                    _c_ct.execute(
-                        "UPDATE jobs SET title=?, content_json=?, updated_at=datetime('now') WHERE id=?",
-                        (new_title, _js_ct.dumps(cj_ct), job_id)
-                    )
+            _r_nh = _nh.cambiar(job_id, decidir=_nh.fijar_titulo(new_title))   # B2.2: con la guarda de frenado
+            if await _nh.no_se_movio(update.message, _r_nh, job_id):
+                return
+            if _r_nh is not None:
+                _wp_pid_ct, _stage_ct = _r_nh["wp_post_id"], _r_nh["stage"] or ""
+            else:   # NOTAS_HARNESS_2 apagada: como siempre
+                with _sq_ct.connect("/opt/me-harness/harness.db") as _c_ct:
+                    # Guardar título original antes de cambiar
+                    row_ct = _c_ct.execute(
+                        "SELECT title, content_json, wp_post_id, stage FROM jobs WHERE id=?", (job_id,)
+                    ).fetchone()
+                    if row_ct:
+                        orig_title = row_ct[0] or ""
+                        cj_ct = _js_ct.loads(row_ct[1] or "{}")
+                        _wp_pid_ct = row_ct[2]
+                        _stage_ct  = row_ct[3] or ""
+                        if "original_title" not in cj_ct:  # guardar solo la primera vez
+                            cj_ct["original_title"] = orig_title
+                        # Título de Leo = máxima prioridad: candado para que el redactor NO lo pise,
+                        # y lo dejamos en content_json.title para que viaje con la nota.
+                        cj_ct["title"]        = new_title
+                        cj_ct["title_locked"] = True
+                        _c_ct.execute(
+                            "UPDATE jobs SET title=?, content_json=?, updated_at=datetime('now') WHERE id=?",
+                            (new_title, _js_ct.dumps(cj_ct), job_id)
+                        )
             # Si la nota YA está publicada, actualizar el post vivo en WP (sin tocar el slug → URL estable)
             _wp_updated = False
             if _wp_pid_ct and _stage_ct == "done":
@@ -8245,23 +8268,32 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 job_id = int(arg)
                 import sqlite3 as _sq_rt, json as _js_rt
                 try:
-                    with _sq_rt.connect("/opt/me-harness/harness.db") as _c_rt:
-                        row_rt = _c_rt.execute(
-                            "SELECT content_json FROM jobs WHERE id=?", (job_id,)
-                        ).fetchone()
-                        if row_rt:
-                            cj_rt = _js_rt.loads(row_rt[0] or "{}")
-                            orig = cj_rt.pop("original_title", "")
-                            if orig:
-                                _c_rt.execute(
-                                    "UPDATE jobs SET title=?, content_json=?, updated_at=datetime('now') WHERE id=?",
-                                    (orig, _js_rt.dumps(cj_rt), job_id)
-                                )
-                                await query.answer(f"↩ Título restaurado", show_alert=False)
-                            else:
-                                await query.answer("No hay título original guardado", show_alert=True)
+                    _r_nh = _nh.cambiar(job_id, decidir=_nh.restaurar_titulo())   # B2.2: con la guarda de frenado
+                    if _r_nh is not None:
+                        if _r_nh["estado"] == "ok":
+                            await query.answer(f"↩ Título restaurado", show_alert=False)
+                        elif _r_nh["estado"] == "sin_original":
+                            await query.answer("No hay título original guardado", show_alert=True)
                         else:
-                            await query.answer("Job no encontrado", show_alert=True)
+                            await _nh.no_se_movio(query.message, _r_nh, job_id)
+                    else:   # NOTAS_HARNESS_2 apagada: como siempre
+                        with _sq_rt.connect("/opt/me-harness/harness.db") as _c_rt:
+                            row_rt = _c_rt.execute(
+                                "SELECT content_json FROM jobs WHERE id=?", (job_id,)
+                            ).fetchone()
+                            if row_rt:
+                                cj_rt = _js_rt.loads(row_rt[0] or "{}")
+                                orig = cj_rt.pop("original_title", "")
+                                if orig:
+                                    _c_rt.execute(
+                                        "UPDATE jobs SET title=?, content_json=?, updated_at=datetime('now') WHERE id=?",
+                                        (orig, _js_rt.dumps(cj_rt), job_id)
+                                    )
+                                    await query.answer(f"↩ Título restaurado", show_alert=False)
+                                else:
+                                    await query.answer("No hay título original guardado", show_alert=True)
+                            else:
+                                await query.answer("Job no encontrado", show_alert=True)
                 except Exception as _e_rt:
                     await query.answer(f"Error: {_e_rt}", show_alert=True)
 
@@ -10031,22 +10063,30 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 job_id  = int(parts[1])
                 capa_id = int(parts[2])
                 state   = _load_state(job_id)
-                _r_nh = None
-                if _nh.disponible():
-                    # B2.1: primero el content con la guarda; la columna hilo (grupo G, B2.2) solo si la nota no está frenada
-                    _r_nh = _save_state(job_id, state, {"hilo": None if state.get("hilo") == capa_id else capa_id})
+                _nuevo_hilo = None if state.get("hilo") == capa_id else capa_id
+                # B2.2: el content y la columna hilo juntos, en una transacción con la guarda de frenado
+                _r_nh = _nh.cambiar(job_id, patch={"hilo": _nuevo_hilo}, columnas={"hilo": _nuevo_hilo})
+                if _r_nh is not None:
                     if await _nh.no_se_movio(query.message, _r_nh, job_id):
                         return
-                if state.get("hilo") == capa_id:
-                    state["hilo"] = None
-                    with _sq.connect(_HDB) as _c:
-                        _c.execute("UPDATE jobs SET hilo=NULL WHERE id=?", (job_id,))
-                else:
-                    state["hilo"] = capa_id
-                    with _sq.connect(_HDB) as _c:
-                        _c.execute("UPDATE jobs SET hilo=? WHERE id=?", (capa_id, job_id))
-                if _r_nh is None:   # NOTAS_HARNESS apagada (o harness sin cambiar_nota): como siempre
-                    _save_state(job_id, state)
+                    state = _r_nh["content"]
+                else:   # NOTAS_HARNESS_2 apagada: lo de B2.1 (o lo de siempre)
+                    _r_nh = None
+                    if _nh.disponible():
+                        # B2.1: primero el content con la guarda; la columna hilo (grupo G, B2.2) solo si la nota no está frenada
+                        _r_nh = _save_state(job_id, state, {"hilo": None if state.get("hilo") == capa_id else capa_id})
+                        if await _nh.no_se_movio(query.message, _r_nh, job_id):
+                            return
+                    if state.get("hilo") == capa_id:
+                        state["hilo"] = None
+                        with _sq.connect(_HDB) as _c:
+                            _c.execute("UPDATE jobs SET hilo=NULL WHERE id=?", (job_id,))
+                    else:
+                        state["hilo"] = capa_id
+                        with _sq.connect(_HDB) as _c:
+                            _c.execute("UPDATE jobs SET hilo=? WHERE id=?", (capa_id, job_id))
+                    if _r_nh is None:   # NOTAS_HARNESS apagada (o harness sin cambiar_nota): como siempre
+                        _save_state(job_id, state)
                 keyboard = _cur.build_card_keyboard(job_id, state)
                 await query.edit_message_reply_markup(reply_markup=keyboard)
                 _capa_names = {1: "Informarse es respetarse", 2: "Mundo empresarial",
@@ -15901,27 +15941,47 @@ async def _titulo_orto_revisar(update, job_id, titulo: str) -> bool:
         return False
 
 
+_ORTO_NO = {"no_existe": "No encontré la nota.", "sin_sugerencia": "Esa sugerencia ya no está (¿ya la aplicaste?).",
+            "cambio": "El título cambió después de la sugerencia: no apliqué nada."}
+
+
+def _orto_decidir(fila):
+    """B2.2: lo que decide `_titulo_orto_aplicar`, dentro de la transacción del broker (sobre la fila de ahora). Corto y sin red."""
+    sug = fila["content"].get("orto_titulo") or {}
+    if not sug.get("a"):
+        return "sin_sugerencia"
+    if (fila["title"] or "") != sug.get("de"):
+        return "cambio"
+    return {"patch": {"title": sug["a"], "title_locked": True}, "quitar": ("orto_titulo",), "columnas": {"title": sug["a"]}}
+
+
 def _titulo_orto_aplicar(job_id: int):
     """Botón «✅ Aplicar corrección»: aplica la sugerencia guardada por `_titulo_orto_revisar` SOLO si el título de la nota sigue
     siendo el que Leo escribió (si lo cambió después, la sugerencia ya no vale y no se toca nada). Si la nota ya salió, también
     en la web: título y título SEO, sin tocar el slug (URL estable, ya está en redes). Devuelve (ok, texto en HTML)."""
     import html as _h, json as _js, sqlite3 as _sq
-    with _sq.connect(_HDB) as _c:
-        row = _c.execute("SELECT title, content_json, wp_post_id, stage FROM jobs WHERE id=?", (int(job_id),)).fetchone()
-        if not row:
-            return False, "No encontré la nota."
-        cj = _js.loads(row[1] or "{}")
-        sug = cj.get("orto_titulo") or {}
-        if not sug.get("a"):
-            return False, "Esa sugerencia ya no está (¿ya la aplicaste?)."
-        if (row[0] or "") != sug.get("de"):
-            return False, "El título cambió después de la sugerencia: no apliqué nada."
-        nuevo = sug["a"]
-        cj["title"], cj["title_locked"] = nuevo, True
-        cj.pop("orto_titulo", None)
-        _c.execute("UPDATE jobs SET title=?, content_json=?, updated_at=datetime('now') WHERE id=?",
-                   (nuevo, _js.dumps(cj), int(job_id)))
-        wp_pid, stage = row[2], row[3] or ""
+    _r_nh = _nh.cambiar(int(job_id), decidir=_orto_decidir)   # B2.2: con la guarda de frenado, sobre la fila de ahora
+    if _r_nh is not None:
+        if _r_nh["estado"] != "ok":
+            return False, _ORTO_NO.get(_r_nh["estado"]) or _h.escape(_nh.texto(_r_nh, job_id))
+        nuevo, wp_pid, stage = _r_nh["title"], _r_nh["wp_post_id"], _r_nh["stage"] or ""
+    else:   # NOTAS_HARNESS_2 apagada: como siempre
+        with _sq.connect(_HDB) as _c:
+            row = _c.execute("SELECT title, content_json, wp_post_id, stage FROM jobs WHERE id=?", (int(job_id),)).fetchone()
+            if not row:
+                return False, "No encontré la nota."
+            cj = _js.loads(row[1] or "{}")
+            sug = cj.get("orto_titulo") or {}
+            if not sug.get("a"):
+                return False, "Esa sugerencia ya no está (¿ya la aplicaste?)."
+            if (row[0] or "") != sug.get("de"):
+                return False, "El título cambió después de la sugerencia: no apliqué nada."
+            nuevo = sug["a"]
+            cj["title"], cj["title_locked"] = nuevo, True
+            cj.pop("orto_titulo", None)
+            _c.execute("UPDATE jobs SET title=?, content_json=?, updated_at=datetime('now') WHERE id=?",
+                       (nuevo, _js.dumps(cj), int(job_id)))
+            wp_pid, stage = row[2], row[3] or ""
     web = ""
     if wp_pid and stage == "done":
         web = ("\n🌐 Corregido también en la web." if update_post(int(wp_pid), {"title": nuevo, "meta": {"rank_math_title": _meta_safe(nuevo)}})
@@ -16191,10 +16251,18 @@ def _publicar_nota_manual_directo(job_id: int, state: dict) -> str:
     if override == "hoy_portada":
         state["portada"] = True
     # Mover a publicación con el contenido ya editado en el card (formato, portada, foto, título)
-    _br.update_stage(job_id, "publicacion", content=state)
-    if instr:
-        with _sq.connect(HDB) as conn:
-            conn.execute("UPDATE jobs SET instructions=? WHERE id=?", (instr, job_id))
+    # B2.2: etapa, content e instrucción en una transacción con la guarda de frenado (antes, sobre una nota frenada,
+    # update_stage no tocaba nada pero la instrucción se escribía igual y el bot decía «programada»)
+    _r_nh = _nh.cambiar(job_id, stage="publicacion", patch=state, desde=("curado",),
+                        columnas={"instructions": instr} if instr else {})
+    if _r_nh is not None:
+        if _r_nh["estado"] != "ok":
+            return _nh.texto(_r_nh, job_id)
+    else:   # NOTAS_HARNESS_2 apagada: como siempre
+        _br.update_stage(job_id, "publicacion", content=state)
+        if instr:
+            with _sq.connect(HDB) as conn:
+                conn.execute("UPDATE jobs SET instructions=? WHERE id=?", (instr, job_id))
     _tit = (state.get("title") or "")[:60]
     if instr:
         return f"🗓️ «{_tit}» programada para {cuando}."
@@ -16990,6 +17058,9 @@ def _enqueue_tweet_nota(tw: dict, directiva: str, img_desc: str, media_id) -> in
     cj = {"title": "", "excerpt": "", "source_name": tw["author_name"],
           "text": text, "image_id_override": media_id,
           "manual_submission": True, "fuente_propia": True}
+    _id = _nh.alta("curado", tw["url"], "", cj, 8.0, 3, base_instr)   # B2.2: el esquema lo escribe el broker
+    if _id is not None:
+        return _id
     with _sq.connect("/opt/me-harness/harness.db") as conn:
         cur = conn.execute(
             "INSERT INTO jobs (stage, source_url, title, content_json, score, hilo, instructions, updated_at) "
@@ -17078,6 +17149,9 @@ def _enqueue_evento(ev: dict, modo: str) -> list:
             "images": extra_imgs,
             "matched_kw": [], "fuente_propia_evento": True, "manual_submission": True,
         }
+        _id = _nh.alta("curado", f"evento://{src_slug}", title, cj, 9.0, 3, base_instr)   # B2.2: lo escribe el broker
+        if _id is not None:
+            return _id
         with _sq.connect("/opt/me-harness/harness.db") as conn:
             cur = conn.execute(
                 "INSERT INTO jobs (stage, source_url, title, content_json, score, hilo, instructions, updated_at) "

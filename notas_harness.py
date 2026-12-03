@@ -14,6 +14,10 @@ Bandera `NOTAS_HARNESS` (en /etc/mundoempresarial-bot.env + reinicio del bot), A
 sí explícito (1, true, on, si, sí, yes), como en core/flags del harness. Apagada, `cambiar` devuelve None y cada lugar de main.py
 hace lo de siempre, byte a byte. Si el harness instalado todavía no tiene `cambiar_nota` (el bot se actualiza solo por webhook y
 el harness se baja a mano), también devuelve None (el camino de siempre) y lo anota en el log.
+B2.2 (3/12/2026): el título (fijarlo, restaurarlo, la corrección ortográfica), la instrucción, la capa y las altas de notas
+desde un tweet o un evento también pasan por el broker (`cambiar_nota` con `columnas`/`decidir`, y `alta_nota`). Bandera aparte,
+`NOTAS_HARNESS_2`, igual de estricta: una llamada con `columnas` o `decidir`, o un `alta`, solo va por el broker con ella
+prendida (y un harness que ya tenga B2.2); si no, devuelve None y main.py hace lo de siempre.
 Sin claves ni datos personales: el repo del bot es público.
 """
 import logging
@@ -24,6 +28,7 @@ logger = logging.getLogger("notas_harness")
 
 HARNESS_DIR = os.environ.get("HARNESS_DIR", "/opt/me-harness")
 BANDERA = "NOTAS_HARNESS"
+BANDERA_2 = "NOTAS_HARNESS_2"
 FRENADA = "Está frenada (⛔). Si querés que salga, mandame de nuevo el link"
 _SI = {"1", "true", "on", "si", "sí", "yes"}
 # Para `excepto`: un botón viejo (una lista o una tarjeta de antes) no mueve una nota que ya salió o ya se descartó. Revisión 2
@@ -38,10 +43,10 @@ DESDE_FOTO = ("done", "sin_imagen", "publicacion")
 _BROKER = None
 
 
-def activo() -> bool:
-    """NOTAS_HARNESS prendida (solo con un sí explícito; sin variable, apagada). Se lee en el momento de usar. Nunca lanza."""
+def activo(bandera=BANDERA) -> bool:
+    """La bandera prendida (solo con un sí explícito; sin variable, apagada). Se lee en el momento de usar. Nunca lanza."""
     try:
-        return (os.environ.get(BANDERA) or "").strip().lower() in _SI
+        return (os.environ.get(bandera) or "").strip().lower() in _SI
     except Exception:
         return False
 
@@ -62,9 +67,19 @@ def set_broker(b):
     _BROKER = b
 
 
-def disponible() -> bool:
+def disponible(parte=1) -> bool:
     """¿Va la API nueva? Bandera prendida Y el harness cargado tiene `cambiar_nota`. Si la bandera está prendida y el harness
-    no la tiene (o el bot no se reinició después de bajarlo), lo anota en el log y devuelve False: el camino de antes."""
+    no la tiene (o el bot no se reinició después de bajarlo), lo anota en el log y devuelve False: el camino de antes.
+    parte=2 (B2.2): NOTAS_HARNESS_2 prendida y un harness con `alta_nota` y las columnas de `cambiar_nota`."""
+    if parte == 2:
+        if not activo(BANDERA_2):
+            return False
+        b = _broker()
+        if getattr(b, "alta_nota", None) is None or "title" not in getattr(b, "COLUMNAS_NOTA", ()):
+            logger.warning("%s prendida pero el harness no tiene B2.2 (broker.alta_nota / COLUMNAS_NOTA): la escritura va "
+                           "por el camino de antes. Hay que bajar el harness y reiniciar el bot.", BANDERA_2)
+            return False
+        return True
     if not activo():
         return False
     if getattr(_broker(), "cambiar_nota", None) is None:
@@ -74,13 +89,48 @@ def disponible() -> bool:
     return True
 
 
-def cambiar(job_id, *, stage=None, patch=None, quitar=(), desde=None, excepto=None):
+def cambiar(job_id, *, stage=None, patch=None, quitar=(), desde=None, excepto=None, columnas=None, decidir=None):
     """Con la API nueva disponible: `broker.cambiar_nota` (ver ahí) y su resultado, {'estado': 'ok'|'frenada'|'no_existe'|
-    'otra_etapa', 'stage', 'content'}. Con la bandera apagada, o un harness sin cambiar_nota: None, y el que llama hace lo de
-    siempre. Los errores de la base suben (no se cae al camino viejo: ese saltea la guarda)."""
-    if not disponible():
+    'otra_etapa'|el texto de `decidir`, 'stage', 'content', 'title', 'wp_post_id'}. Con la bandera apagada, o un harness sin
+    la API: None, y el que llama hace lo de siempre. Con `columnas` o `decidir` es una llamada de B2.2 (NOTAS_HARNESS_2); sin
+    ellos, de B2.1 (NOTAS_HARNESS). Los errores de la base suben (no se cae al camino viejo: ese saltea la guarda)."""
+    b22 = columnas is not None or decidir is not None
+    if not disponible(2 if b22 else 1):
         return None
-    return _broker().cambiar_nota(int(job_id), stage=stage, patch=patch, quitar=quitar, desde=desde, excepto=excepto)
+    kw = {"stage": stage, "patch": patch, "quitar": quitar, "desde": desde, "excepto": excepto}
+    if b22:
+        kw.update(columnas=columnas, decidir=decidir)
+    return _broker().cambiar_nota(int(job_id), **kw)
+
+
+def alta(stage, source_url, title, content, score, hilo, instructions):
+    """B2.2: `broker.alta_nota` (una nota nueva, sin dedup, como el INSERT de antes) y su id. Con NOTAS_HARNESS_2 apagada, o un
+    harness sin B2.2: None, y el que llama hace el INSERT de siempre."""
+    if not disponible(2):
+        return None
+    return _broker().alta_nota(stage, source_url, title, content, score, hilo, instructions)
+
+
+def fijar_titulo(nuevo):
+    """`decidir` para el título que escribe Leo: la columna y content.title, con candado (el redactor lo usa tal cual), y el
+    título que había guardado como original la primera vez (para «↩ Restaurar original»). Lee la fila de ahora."""
+    def _d(fila):
+        p = {"title": nuevo, "title_locked": True}
+        if "original_title" not in fila["content"]:
+            p["original_title"] = fila["title"] or ""
+        return {"patch": p, "columnas": {"title": nuevo}}
+    return _d
+
+
+def restaurar_titulo():
+    """`decidir` para «↩ Restaurar original»: la columna vuelve al título guardado y se borra el guardado (content.title y el
+    candado quedan, como hacía el bot). Sin original guardado: 'sin_original' y no toca nada."""
+    def _d(fila):
+        orig = fila["content"].get("original_title", "")
+        if not orig:
+            return "sin_original"
+        return {"quitar": ("original_title",), "columnas": {"title": orig}}
+    return _d
 
 
 def sumar_a_lista(clave, nuevas):
