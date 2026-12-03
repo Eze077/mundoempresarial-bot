@@ -29,6 +29,7 @@ import fase1_robustez as _f1  # manejador de errores y días de los jobs
 import fuentes_extra as _fuentes_extra  # /fuentes escribe acá lo que lee la ingesta del harness
 import borrado_redes as _borrado  # /publicador → Borrar: todas las redes, con verificación (17/11/2026)
 import panel_bot as _panel  # /estado, /pausa (freno general) y botones h_bv2_/h_ea_ del harness (fase 4 v2.0)
+import notas_harness as _nh  # B2.1 (3/12/2026): los botones que mueven una nota pasan por la guarda de frenado (NOTAS_HARNESS)
 try:   # Guardia (22/11/2026): lo que el bot manda y lo que le escribe el operador, a tg_registro del harness (GUARDIA apagada: nada)
     import registro_tg_bot as _rtg
 except Exception:  # pragma: no cover — sin el módulo el bot arranca igual, sin registrar
@@ -4826,12 +4827,16 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     "⚠️ No entendí la fecha. Usá: <code>30/05 18:30</code>", parse_mode="HTML")
                 return
             pub_date_str = pub_dt.strftime("%Y-%m-%dT%H:%M:00")
-            with _sq.connect("/opt/me-harness/harness.db") as _c:
-                row = _c.execute("SELECT content_json FROM jobs WHERE id=?", (job_id,)).fetchone()
-                st = _js.loads(row[0]) if row and row[0] else {}
-                st["pub_dest_override"] = "fecha"
-                st["pub_date_override"] = pub_date_str
-                _c.execute("UPDATE jobs SET content_json=? WHERE id=?", (_js.dumps(st), job_id))
+            _r_nh = _nh.cambiar(job_id, patch={"pub_dest_override": "fecha", "pub_date_override": pub_date_str})
+            if _r_nh is None:   # NOTAS_HARNESS apagada (o harness sin cambiar_nota): como siempre
+                with _sq.connect("/opt/me-harness/harness.db") as _c:
+                    row = _c.execute("SELECT content_json FROM jobs WHERE id=?", (job_id,)).fetchone()
+                    st = _js.loads(row[0]) if row and row[0] else {}
+                    st["pub_dest_override"] = "fecha"
+                    st["pub_date_override"] = pub_date_str
+                    _c.execute("UPDATE jobs SET content_json=? WHERE id=?", (_js.dumps(st), job_id))
+            elif await _nh.no_se_movio(update.message, _r_nh, job_id):
+                return
             await update.message.reply_text(
                 f"🗓 Programada para <b>{pub_dt.strftime('%d/%m %H:%M')}</b> — nota #{job_id}.\n"
                 f"Aprobala con ✅ Publicar y sale en esa fecha.", parse_mode="HTML")
@@ -4899,17 +4904,25 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE):
             kws = [k.strip().lower() for k in _re.split(r'[,.]| - ', text_in)
                    if k.strip() and len(k.strip()) > 1]
             if kws:
-                with _sq.connect("/opt/me-harness/harness.db") as _c:
-                    row = _c.execute("SELECT content_json FROM jobs WHERE id=?", (job_id,)).fetchone()
-                    state = _js.loads(row[0]) if row and row[0] else {}
-                    current_kw = state.get("matched_kw", [])
+                _r_nh = _nh.cambiar(job_id, patch=_nh.sumar_a_lista("matched_kw", kws))
+                if _r_nh is None:   # NOTAS_HARNESS apagada (o harness sin cambiar_nota): como siempre
+                    with _sq.connect("/opt/me-harness/harness.db") as _c:
+                        row = _c.execute("SELECT content_json FROM jobs WHERE id=?", (job_id,)).fetchone()
+                        state = _js.loads(row[0]) if row and row[0] else {}
+                        current_kw = state.get("matched_kw", [])
+                        for kw in kws:
+                            if kw not in current_kw:
+                                current_kw.append(kw)
+                            _br_ckw.update_keyword_weight(kw, +0.5)
+                        state["matched_kw"] = current_kw
+                        _c.execute("UPDATE jobs SET content_json=? WHERE id=?",
+                                   (_js.dumps(state), job_id))
+                elif await _nh.no_se_movio(update.message, _r_nh, job_id):
+                    return
+                else:
+                    current_kw = _r_nh["content"].get("matched_kw", [])
                     for kw in kws:
-                        if kw not in current_kw:
-                            current_kw.append(kw)
                         _br_ckw.update_keyword_weight(kw, +0.5)
-                    state["matched_kw"] = current_kw
-                    _c.execute("UPDATE jobs SET content_json=? WHERE id=?",
-                               (_js.dumps(state), job_id))
                 # Borrar el prompt
                 if prompt_msg_id:
                     try:
@@ -4982,17 +4995,25 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE):
             kws = [k.strip().lower() for k in _re.split(r'[,.]| - ', text_in)
                    if k.strip() and len(k.strip()) > 1]
             if kws:
-                with _sq.connect("/opt/me-harness/harness.db") as _c:
-                    row = _c.execute("SELECT content_json FROM jobs WHERE id=?", (job_id,)).fetchone()
-                    state = _js.loads(row[0]) if row and row[0] else {}
-                    current_kw = state.get("matched_kw", [])
+                _r_nh = _nh.cambiar(job_id, patch=_nh.sumar_a_lista("matched_kw", kws))
+                if _r_nh is None:   # NOTAS_HARNESS apagada (o harness sin cambiar_nota): como siempre
+                    with _sq.connect("/opt/me-harness/harness.db") as _c:
+                        row = _c.execute("SELECT content_json FROM jobs WHERE id=?", (job_id,)).fetchone()
+                        state = _js.loads(row[0]) if row and row[0] else {}
+                        current_kw = state.get("matched_kw", [])
+                        for kw in kws:
+                            if kw not in current_kw:
+                                current_kw.append(kw)
+                            _br_kw.update_keyword_weight(kw, +0.5)
+                        state["matched_kw"] = current_kw
+                        _c.execute("UPDATE jobs SET content_json=? WHERE id=?",
+                                   (_js.dumps(state), job_id))
+                elif await _nh.no_se_movio(update.message, _r_nh, job_id):
+                    return
+                else:
+                    current_kw = _r_nh["content"].get("matched_kw", [])
                     for kw in kws:
-                        if kw not in current_kw:
-                            current_kw.append(kw)
                         _br_kw.update_keyword_weight(kw, +0.5)
-                    state["matched_kw"] = current_kw
-                    _c.execute("UPDATE jobs SET content_json=? WHERE id=?",
-                               (_js.dumps(state), job_id))
                 # Borrar el prompt
                 if prompt_msg_id:
                     try:
@@ -5039,11 +5060,17 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE):
             from agents import curador as _cur
             import re as _re
             tags = [t.strip() for t in _re.split(r'[,.]| - ', text_in) if t.strip()]
-            with _sq.connect("/opt/me-harness/harness.db") as _c:
-                row = _c.execute("SELECT content_json FROM jobs WHERE id=?", (job_id,)).fetchone()
-                state = _js.loads(row[0]) if row and row[0] else {}
-                state["tags"] = tags
-                _c.execute("UPDATE jobs SET content_json=? WHERE id=?", (_js.dumps(state), job_id))
+            _r_nh = _nh.cambiar(job_id, patch={"tags": tags})
+            if _r_nh is None:   # NOTAS_HARNESS apagada (o harness sin cambiar_nota): como siempre
+                with _sq.connect("/opt/me-harness/harness.db") as _c:
+                    row = _c.execute("SELECT content_json FROM jobs WHERE id=?", (job_id,)).fetchone()
+                    state = _js.loads(row[0]) if row and row[0] else {}
+                    state["tags"] = tags
+                    _c.execute("UPDATE jobs SET content_json=? WHERE id=?", (_js.dumps(state), job_id))
+            elif await _nh.no_se_movio(update.message, _r_nh, job_id):
+                return
+            else:
+                state = _r_nh["content"]
             # Actualizar tarjeta original
             card_msg_id = state.get("card_msg_id")
             if card_msg_id:
@@ -5359,9 +5386,14 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if not mid:
             await msg.edit_text("❌ No pude subir esa imagen. Probá otra URL o enviá la foto.")
             return
-        _cj["image_id_override"] = mid
-        with _sq_wu.connect("/opt/me-harness/harness.db") as _c_wu:
-            _c_wu.execute("UPDATE jobs SET content_json=? WHERE id=?", (_js_wu.dumps(_cj), _wmf_job))
+        # B2.1: con NOTAS_HARNESS el id va sobre el content de AHORA (si Leo frenó durante la subida, no se toca nada)
+        _r_nh = _nh.cambiar(_wmf_job, patch={"image_id_override": mid})
+        if _r_nh is None:   # NOTAS_HARNESS apagada (o harness sin cambiar_nota): como siempre
+            _cj["image_id_override"] = mid
+            with _sq_wu.connect("/opt/me-harness/harness.db") as _c_wu:
+                _c_wu.execute("UPDATE jobs SET content_json=? WHERE id=?", (_js_wu.dumps(_cj), _wmf_job))
+        elif await _nh.no_se_movio(msg, _r_nh, _wmf_job, editar=True):
+            return
         await msg.edit_text(f"✅ Foto cargada (#{mid}) para la nota #{_wmf_job}" + (" con watermark." if _wmon else " sin watermark."))
         return
 
@@ -5388,7 +5420,6 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 reply_markup={"inline_keyboard": [
                     [{"text": "🔗 Probar otra URL",  "callback_data": f"h_img_url:{job_id_iv}"},
                      {"text": "🔍 Buscar en ME.ar",  "callback_data": f"h_img_search:{job_id_iv}"}],
-                    [{"text": "⏭ Publicar sin foto", "callback_data": f"h_img_skip:{job_id_iv}"}],
                 ]}
             )
         return
@@ -5671,7 +5702,9 @@ def _foto_guardar_original(job_id: int, data: bytes):
 
 def _foto_rehacer(job_id: int, con_marca: bool):
     """Vuelve a subir la foto del job desde el original, con o sin marca de agua. Devuelve el
-    media_id nuevo, o None si no hay original guardado. Borra la versión anterior."""
+    media_id nuevo, o None si no hay original guardado. Borra la versión anterior.
+    B2.1: con NOTAS_HARNESS, si Leo frenó la nota durante la subida no se toca nada (ni se borra la foto vieja) y devuelve
+    el resultado de notas_harness (un dict) para que el que llama lo diga."""
     ruta = os.path.join(_FOTOS_ORIG, "%d.bin" % job_id)
     if not os.path.exists(ruta):
         return None
@@ -5689,9 +5722,14 @@ def _foto_rehacer(job_id: int, con_marca: bool):
     if not mid:
         return None
     viejo = cj.get("image_id_override")
-    cj["image_id_override"] = mid
-    with _q.connect("/opt/me-harness/harness.db") as c:
-        c.execute("UPDATE jobs SET content_json=? WHERE id=?", (_j.dumps(cj, ensure_ascii=False), job_id))
+    _r_nh = _nh.cambiar(job_id, patch={"image_id_override": mid})
+    if _r_nh is None:   # NOTAS_HARNESS apagada (o harness sin cambiar_nota): como siempre
+        cj["image_id_override"] = mid
+        with _q.connect("/opt/me-harness/harness.db") as c:
+            c.execute("UPDATE jobs SET content_json=? WHERE id=?", (_j.dumps(cj, ensure_ascii=False), job_id))
+    elif _nh.no_cambio(_r_nh):
+        logger.info("foto rehecha de la nota #%s: no se guardó (%s)", job_id, _r_nh.get("estado"))
+        return _r_nh
     if viejo and viejo != mid:
         try:
             requests.delete("%s/wp-json/wp/v2/media/%s?force=true" % (WP_URL, viejo),
@@ -6084,7 +6122,6 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     reply_markup={"inline_keyboard": [
                         [{"text": "🔍 Buscar en ME.ar", "callback_data": f"h_img_search:{_si_pip_id}"},
                          {"text": "🔗 Agregar URL",     "callback_data": f"h_img_url:{_si_pip_id}"}],
-                        [{"text": "➖ Publicar sin foto", "callback_data": f"h_img_skip:{_si_pip_id}"}],
                         [{"text": "↩ Volver",            "callback_data": "pip_close"}],
                     ]}
                 )
@@ -7324,23 +7361,31 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
             import broker as _brn
             from agents import curador as _curn
             def _volver(_j=_jidn):
+                # B2.1: con NOTAS_HARNESS, sacar el destino y volver a 'curado' es UNA escritura con la guarda: sobre una
+                # frenada no se toca nada, ni se aprende, ni sale la tarjeta
+                _r_nh = _nh.cambiar(_j, stage="curado", quitar=("living_note_id",))
+                if _nh.no_cambio(_r_nh):
+                    return _r_nh
                 try:
                     _brn.add_ruteo_ejemplo_desde_job(_j, "briefing")
                 except Exception as _e_ej:
                     logger.debug(f"ejemplo negativo: {_e_ej}")
-                _job = _brn.get_job(_j) or {}
-                try:
-                    _st = json.loads(_job.get("content_json") or "{}")
-                    _st.pop("living_note_id", None)
-                    import sqlite3 as _sqn
-                    with _sqn.connect("/opt/me-harness/harness.db") as _cn:
-                        _cn.execute("UPDATE jobs SET content_json=? WHERE id=?",
-                                    (json.dumps(_st, ensure_ascii=False), _j))
-                except Exception:
-                    pass
-                _brn.update_stage(_j, "curado")
+                if _r_nh is None:   # NOTAS_HARNESS apagada (o harness sin cambiar_nota): como siempre
+                    _job = _brn.get_job(_j) or {}
+                    try:
+                        _st = json.loads(_job.get("content_json") or "{}")
+                        _st.pop("living_note_id", None)
+                        import sqlite3 as _sqn
+                        with _sqn.connect("/opt/me-harness/harness.db") as _cn:
+                            _cn.execute("UPDATE jobs SET content_json=? WHERE id=?",
+                                        (json.dumps(_st, ensure_ascii=False), _j))
+                    except Exception:
+                        pass
+                    _brn.update_stage(_j, "curado")
                 _curn.run_briefing_single(_j)
-            await asyncio.wait_for(asyncio.to_thread(_volver), timeout=90)
+            _r_vol = await asyncio.wait_for(asyncio.to_thread(_volver), timeout=90)
+            if await _nh.no_se_movio(query.message, _r_vol, _jidn):
+                return
             await query.answer("↩️ Devuelta al briefing (el router toma nota)", show_alert=False)
         except Exception as _e_nb:
             logger.warning(f"h_nut_rebrief: {_e_nb}")
@@ -7586,10 +7631,14 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     pass
                 portada = not cj.get("portada", False)
                 cj["portada"] = portada
-                import sqlite3 as _sq3
-                with _sq3.connect("/opt/me-harness/harness.db") as _c3:
-                    _c3.execute("UPDATE jobs SET content_json=? WHERE id=?",
-                                (_js.dumps(cj), job_id))
+                _r_nh = _nh.cambiar(job_id, patch={"portada": portada})
+                if _r_nh is None:   # NOTAS_HARNESS apagada (o harness sin cambiar_nota): como siempre
+                    import sqlite3 as _sq3
+                    with _sq3.connect("/opt/me-harness/harness.db") as _c3:
+                        _c3.execute("UPDATE jobs SET content_json=? WHERE id=?",
+                                    (_js.dumps(cj), job_id))
+                elif await _nh.no_se_movio(query.message, _r_nh, job_id):
+                    return
                 # Si se activa portada → pub_dest=hoy_portada
                 if portada:
                     _sugerir_cola_leo(_br_cola, job_id, pub_dest="hoy_portada",
@@ -7643,10 +7692,14 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 fmt_actual = cj.get("formato", "desplegable")
                 fmt_nuevo  = "continua" if fmt_actual == "desplegable" else "desplegable"
                 cj["formato"] = fmt_nuevo
-                import sqlite3 as _sq4
-                with _sq4.connect("/opt/me-harness/harness.db") as _c4:
-                    _c4.execute("UPDATE jobs SET content_json=? WHERE id=?",
-                                (_js.dumps(cj), job_id))
+                _r_nh = _nh.cambiar(job_id, patch={"formato": fmt_nuevo})
+                if _r_nh is None:   # NOTAS_HARNESS apagada (o harness sin cambiar_nota): como siempre
+                    import sqlite3 as _sq4
+                    with _sq4.connect("/opt/me-harness/harness.db") as _c4:
+                        _c4.execute("UPDATE jobs SET content_json=? WHERE id=?",
+                                    (_js.dumps(cj), job_id))
+                elif await _nh.no_se_movio(query.message, _r_nh, job_id):
+                    return
                 await query.answer(f"☑️ Formato: {fmt_nuevo}", show_alert=False)
                 portada2 = cj.get("portada", False)
                 tags3    = cj.get("matched_kw") or []
@@ -7866,10 +7919,14 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 else:
                     cat_ids.append(cat_id)
                 cj["category_ids"] = cat_ids
-                import sqlite3 as _sq3
-                with _sq3.connect("/opt/me-harness/harness.db") as _c3:
-                    _c3.execute("UPDATE jobs SET content_json=? WHERE id=?",
-                                (_js.dumps(cj), job_id))
+                _r_nh = _nh.cambiar(job_id, patch={"category_ids": cat_ids})
+                if _r_nh is None:   # NOTAS_HARNESS apagada (o harness sin cambiar_nota): como siempre
+                    import sqlite3 as _sq3
+                    with _sq3.connect("/opt/me-harness/harness.db") as _c3:
+                        _c3.execute("UPDATE jobs SET content_json=? WHERE id=?",
+                                    (_js.dumps(cj), job_id))
+                elif await _nh.no_se_movio(query.message, _r_nh, job_id):
+                    return
                 # Refrescar el multi-select
                 _CAT_MAP = {
                     94: "Economia", 87: "Politica", 96: "Empresas", 97: "Internacional",
@@ -8070,17 +8127,21 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     _br_cola.update_keyword_weight(kw, -0.3)
                 elif action in ("h_cola_kw_rm", "h_cola_kw_del"):
                     # Quitar de matched_kw del job
-                    _j_rm = _br_cola.get_job(job_id)
-                    if _j_rm:
-                        try:
-                            _cj_rm = _js.loads(_j_rm.get("content_json") or "{}")
-                            _kws_rm = [k for k in _cj_rm.get("matched_kw", []) if k != kw]
-                            _cj_rm["matched_kw"] = _kws_rm
-                            with _sq.connect(_HDB) as _c_rm:
-                                _c_rm.execute("UPDATE jobs SET content_json=? WHERE id=?",
-                                              (_js.dumps(_cj_rm), job_id))
-                        except Exception:
-                            pass
+                    _r_nh = _nh.cambiar(job_id, patch=_nh.sacar_de_lista("matched_kw", kw))
+                    if _r_nh is None:   # NOTAS_HARNESS apagada (o harness sin cambiar_nota): como siempre
+                        _j_rm = _br_cola.get_job(job_id)
+                        if _j_rm:
+                            try:
+                                _cj_rm = _js.loads(_j_rm.get("content_json") or "{}")
+                                _kws_rm = [k for k in _cj_rm.get("matched_kw", []) if k != kw]
+                                _cj_rm["matched_kw"] = _kws_rm
+                                with _sq.connect(_HDB) as _c_rm:
+                                    _c_rm.execute("UPDATE jobs SET content_json=? WHERE id=?",
+                                                  (_js.dumps(_cj_rm), job_id))
+                            except Exception:
+                                pass
+                    elif await _nh.no_se_movio(query.message, _r_nh, job_id):
+                        return
                     # ✖️ = solo de esta nota; 🗑 = descalificada del diario para siempre
                     if action == "h_cola_kw_del":
                         _br_cola.blacklist_keyword(kw)
@@ -8496,7 +8557,6 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
                         reply_markup={"inline_keyboard": [
                             [{"text": "🔍 Buscar en ME.ar", "callback_data": f"h_img_search:{_si_id}"},
                              {"text": "🔗 Agregar URL",      "callback_data": f"h_img_url:{_si_id}"}],
-                            [{"text": "➖ Publicar sin foto","callback_data": f"h_img_skip:{_si_id}"}],
                         ]}
                     )
 
@@ -8581,7 +8641,6 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
                         reply_markup={"inline_keyboard": [
                             [{"text": "🔍 Buscar en ME.ar", "callback_data": f"h_img_search:{_si_id2}"},
                              {"text": "🔗 Agregar URL",      "callback_data": f"h_img_url:{_si_id2}"}],
-                            [{"text": "➖ Publicar sin foto","callback_data": f"h_img_skip:{_si_id2}"}],
                         ]}
                     )
 
@@ -8744,11 +8803,15 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
             # ── Cancelar job individual desde pendientes ──────────────────────
             elif action == "h_cola_cancel_job" and arg:
                 job_id = int(arg)
-                with _sq.connect(_HDB) as _c_cj:
-                    _c_cj.execute(
-                        "UPDATE jobs SET stage='rejected', updated_at=datetime('now') WHERE id=?",
-                        (job_id,)
-                    )
+                _r_nh = _nh.cambiar(job_id, stage="rejected")
+                if _r_nh is None:   # NOTAS_HARNESS apagada (o harness sin cambiar_nota): como siempre
+                    with _sq.connect(_HDB) as _c_cj:
+                        _c_cj.execute(
+                            "UPDATE jobs SET stage='rejected', updated_at=datetime('now') WHERE id=?",
+                            (job_id,)
+                        )
+                elif await _nh.no_se_movio(query.message, _r_nh, job_id):
+                    return
                 await query.answer(f"❌ Job #{job_id} cancelado", show_alert=False)
                 # Refrescar el listado de pendientes
                 _STAGE_EMOJI2 = {"redaccion": "✍️", "publicacion": "📤", "sin_imagen": "🖼"}
@@ -8804,11 +8867,19 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     except Exception:
                         pass
                 # Mover jobs en publicacion de vuelta a cola
-                with _sq.connect(_HDB) as _c3:
-                    _c3.execute(
-                        "UPDATE jobs SET stage='cola', updated_at=datetime('now') "
-                        "WHERE stage='publicacion'"
-                    )
+                if _nh.disponible():
+                    # B2.1: de a una, con la guarda y solo si sigue en 'publicacion' (una que salió o que Leo frenó entre
+                    # la lista y la escritura no se toca). Una frenada nunca está en 'publicacion': no hay nada que avisar.
+                    with _sq.connect(_HDB) as _c3:
+                        _ids_pub = [r[0] for r in _c3.execute("SELECT id FROM jobs WHERE stage='publicacion'").fetchall()]
+                    for _j_pub in _ids_pub:
+                        _nh.cambiar(_j_pub, stage="cola", desde=("publicacion",))
+                else:   # NOTAS_HARNESS apagada (o harness sin cambiar_nota): como siempre
+                    with _sq.connect(_HDB) as _c3:
+                        _c3.execute(
+                            "UPDATE jobs SET stage='cola', updated_at=datetime('now') "
+                            "WHERE stage='publicacion'"
+                        )
                 await query.answer("🛑 Cancelado", show_alert=False)
 
             # ── Volver al card original ───────────────────────────────────────
@@ -8996,14 +9067,18 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
             elif action_img == "h_img_wpid" and len(parts_img) >= 3:
                 # Leo eligió una imagen de la media library por su WP ID
                 wp_media_id = int(parts_img[2])
-                job_i = _br_img.get_job(job_id_img)
-                cj_i = {}
-                try: cj_i = _js_img.loads(job_i.get("content_json") or "{}")
-                except Exception: pass
-                cj_i["image_id_override"] = wp_media_id
-                with _sq_img.connect("/opt/me-harness/harness.db") as _c_img:
-                    _c_img.execute("UPDATE jobs SET stage='publicacion', content_json=?, updated_at=datetime('now') WHERE id=?",
-                                   (_js_img.dumps(cj_i), job_id_img))
+                _r_nh = _nh.cambiar(job_id_img, stage="publicacion", patch={"image_id_override": wp_media_id})
+                if _r_nh is None:   # NOTAS_HARNESS apagada (o harness sin cambiar_nota): como siempre
+                    job_i = _br_img.get_job(job_id_img)
+                    cj_i = {}
+                    try: cj_i = _js_img.loads(job_i.get("content_json") or "{}")
+                    except Exception: pass
+                    cj_i["image_id_override"] = wp_media_id
+                    with _sq_img.connect("/opt/me-harness/harness.db") as _c_img:
+                        _c_img.execute("UPDATE jobs SET stage='publicacion', content_json=?, updated_at=datetime('now') WHERE id=?",
+                                       (_js_img.dumps(cj_i), job_id_img))
+                elif await _nh.no_se_movio(query.message, _r_nh, job_id_img):
+                    return
                 await query.answer("✅ Imagen seleccionada — reintentando publicación", show_alert=False)
                 try:
                     await query.edit_message_text(
@@ -9042,14 +9117,19 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     except Exception:
                         pass
                 else:
-                    job_i = _br_img.get_job(job_id_img)
-                    cj_i = {}
-                    try: cj_i = _js_img.loads(job_i.get("content_json") or "{}")
-                    except Exception: pass
-                    cj_i["image_id_override"] = media_id
-                    with _sq_img.connect("/opt/me-harness/harness.db") as _c_img:
-                        _c_img.execute("UPDATE jobs SET stage='publicacion', content_json=?, updated_at=datetime('now') WHERE id=?",
-                                       (_js_img.dumps(cj_i), job_id_img))
+                    # B2.1: con NOTAS_HARNESS el id va sobre el content de AHORA (si Leo frenó durante la subida, nada)
+                    _r_nh = _nh.cambiar(job_id_img, stage="publicacion", patch={"image_id_override": media_id})
+                    if _r_nh is None:   # NOTAS_HARNESS apagada (o harness sin cambiar_nota): como siempre
+                        job_i = _br_img.get_job(job_id_img)
+                        cj_i = {}
+                        try: cj_i = _js_img.loads(job_i.get("content_json") or "{}")
+                        except Exception: pass
+                        cj_i["image_id_override"] = media_id
+                        with _sq_img.connect("/opt/me-harness/harness.db") as _c_img:
+                            _c_img.execute("UPDATE jobs SET stage='publicacion', content_json=?, updated_at=datetime('now') WHERE id=?",
+                                           (_js_img.dumps(cj_i), job_id_img))
+                    elif await _nh.no_se_movio(query.message, _r_nh, job_id_img):
+                        return
                     try:
                         await query.edit_message_text(
                             f"🟢 <b>Imagen subida — publicando nota #{job_id_img}</b>",
@@ -9057,22 +9137,6 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
                         )
                     except Exception:
                         pass
-
-            elif action_img == "h_img_skip":
-                # Publicar sin imagen (Leo lo acepta explícitamente)
-                job_i = _br_img.get_job(job_id_img)
-                cj_i = {}
-                try: cj_i = _js_img.loads(job_i.get("content_json") or "{}")
-                except Exception: pass
-                cj_i["skip_image"] = True
-                with _sq_img.connect("/opt/me-harness/harness.db") as _c_img:
-                    _c_img.execute("UPDATE jobs SET stage='publicacion', content_json=?, updated_at=datetime('now') WHERE id=?",
-                                   (_js_img.dumps(cj_i), job_id_img))
-                await query.answer("⏭ Publicando sin foto")
-                try:
-                    await query.edit_message_text(f"⏭ Nota #{job_id_img} → publicando sin imagen.", parse_mode="HTML")
-                except Exception:
-                    pass
 
         except Exception as _e_img:
             logger.exception(f"h_img_ error: {_e_img}")
@@ -9095,10 +9159,16 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     row = _c.execute("SELECT content_json FROM jobs WHERE id=?", (jid,)).fetchone()
                     return _js.loads(row[0]) if row and row[0] else {}
 
-            def _save_state(jid, state):
-                with _sq.connect(_HDB) as _c:
-                    _c.execute("UPDATE jobs SET content_json=? WHERE id=?",
-                               (_js.dumps(state), jid))
+            def _save_state(jid, state, cambios=None, quitar=()):
+                """Guarda la tarjeta. B2.1: con NOTAS_HARNESS solo `cambios` y `quitar` (lo que tocó este botón), sobre el
+                content de AHORA y con la guarda de frenado, y devuelve el resultado (el que llama mira `_nh.no_se_movio`).
+                Apagada (o harness sin cambiar_nota): reescribe `state` entero, como siempre, y devuelve None."""
+                _r = _nh.cambiar(jid, patch=cambios, quitar=quitar)
+                if _r is None:
+                    with _sq.connect(_HDB) as _c:
+                        _c.execute("UPDATE jobs SET content_json=? WHERE id=?",
+                                   (_js.dumps(state), jid))
+                return _r
 
             async def _update_card(jid, state, chat_id):
                 """Edita el keyboard de la tarjeta original si tenemos su message_id."""
@@ -9431,12 +9501,16 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     if dest == "auto":
                         state.pop("pub_dest_override", None)
                         state.pop("pub_date_override", None)
-                        _save_state(job_id, state)
+                        if await _nh.no_se_movio(query.message, _save_state(
+                                job_id, state, quitar=("pub_dest_override", "pub_date_override")), job_id):
+                            return
                         _msg = "🤖 Decide el agente"
                     elif dest != "back":
                         state["pub_dest_override"] = dest
                         state.pop("pub_date_override", None)
-                        _save_state(job_id, state)
+                        if await _nh.no_se_movio(query.message, _save_state(
+                                job_id, state, {"pub_dest_override": dest}, ("pub_date_override",)), job_id):
+                            return
                         _msg = f"✅ {_DEST_SHORT.get(dest, dest)}"
                     await query.answer(_msg) if _msg else await query.answer()
                 # Redibujar la tarjeta (el botón Programar muestra el override)
@@ -9451,6 +9525,7 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 job_id      = int(arg)
                 state       = _load_state(job_id)
                 similar_ids = state.get("similar_job_ids", [])
+                _api_nh = _nh.disponible()
                 # Recopilar URLs de fuentes secundarias
                 multi_urls = []
                 with _sq.connect(_HDB) as _c:
@@ -9460,8 +9535,10 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
                         ).fetchone()
                         if row and row[0]:
                             multi_urls.append(row[0])
-                    # Rechazar los jobs secundarios para que no reaparezcan
-                    if similar_ids:
+                    # Rechazar los jobs secundarios para que no reaparezcan. B2.1: con NOTAS_HARNESS no se hace acá:
+                    # _cur.approve (abajo) ya los rechaza uno por uno con broker.reject_job (guarda de frenado y motivo
+                    # eco_de:<id>); esto lo duplicaba sin guarda y sin motivo.
+                    if similar_ids and not _api_nh:
                         _c.execute(
                             f"UPDATE jobs SET stage='rejected', updated_at=datetime('now') "
                             f"WHERE id IN ({','.join('?'*len(similar_ids))})",
@@ -9472,7 +9549,9 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 # solo (pre_briefing 07:15/11:15/17:15) y un '=' las borraba (fix 2026-07-21).
                 _ya = state.get("multi_source_urls") or []
                 state["multi_source_urls"] = _ya + [u for u in multi_urls if u not in _ya]
-                _save_state(job_id, state)
+                if await _nh.no_se_movio(query.message, _save_state(
+                        job_id, state, _nh.sumar_a_lista("multi_source_urls", multi_urls)), job_id):
+                    return
                 # Aprobar el job primario → va a cola
                 inst = state.get("instructions", "")
                 _cur.approve(job_id, instructions=inst)
@@ -9540,7 +9619,8 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 job_id = int(arg)
                 state  = _load_state(job_id)
                 state["liked"] = True if state.get("liked") is not True else None
-                _save_state(job_id, state)
+                if await _nh.no_se_movio(query.message, _save_state(job_id, state, {"liked": state["liked"]}), job_id):
+                    return
                 keyboard = _cur.build_card_keyboard(job_id, state)
                 await query.edit_message_reply_markup(reply_markup=keyboard)
                 await query.answer(
@@ -9553,7 +9633,8 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 job_id = int(arg)
                 state  = _load_state(job_id)
                 state["liked"] = False if state.get("liked") is not False else None
-                _save_state(job_id, state)
+                if await _nh.no_se_movio(query.message, _save_state(job_id, state, {"liked": state["liked"]}), job_id):
+                    return
                 keyboard = _cur.build_card_keyboard(job_id, state)
                 await query.edit_message_reply_markup(reply_markup=keyboard)
                 await query.answer(
@@ -9567,7 +9648,8 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 job_id = int(arg)
                 state = _load_state(job_id)
                 state["portada"] = not state.get("portada", False)
-                _save_state(job_id, state)
+                if await _nh.no_se_movio(query.message, _save_state(job_id, state, {"portada": state["portada"]}), job_id):
+                    return
                 await _update_card(job_id, state, query.message.chat_id)
                 label = "Portada activada" if state["portada"] else "Portada desactivada"
                 await query.answer(label, show_alert=False)
@@ -9577,7 +9659,8 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 state = _load_state(job_id)
                 _cf = state.get("formato") or ("desplegable" if state.get("hilo") == 1 else "continua")
                 state["formato"] = "continua" if _cf == "desplegable" else "desplegable"
-                _save_state(job_id, state)
+                if await _nh.no_se_movio(query.message, _save_state(job_id, state, {"formato": state["formato"]}), job_id):
+                    return
                 await _update_card(job_id, state, query.message.chat_id)
                 await query.answer(f"Formato: {state['formato']}", show_alert=False)
 
@@ -9726,7 +9809,9 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     # desvío automático (process_nutrir la procesa en ≤15 min).
                     _asset = _dest_raw[4:]
                     state = _load_state(job_id); state["living_note_id"] = f"cot:{_asset}"
-                    _save_state(job_id, state)
+                    if await _nh.no_se_movio(query.message, _save_state(
+                            job_id, state, {"living_note_id": f"cot:{_asset}"}), job_id):
+                        return
                     _br.update_stage(job_id, "nutrir")
                     await asyncio.to_thread(_registrar_ejemplo, job_id, f"cot:{_asset}")
                     _nom = next((t["nombre"] for t in _br.get_living_topics()
@@ -9737,7 +9822,9 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
                         f"router aprenda. Vela en /nutricion.</i>", parse_mode="HTML")
                     return
                 ln_id = int(_dest_raw)
-                state = _load_state(job_id); state["living_note_id"] = ln_id; _save_state(job_id, state)
+                state = _load_state(job_id); state["living_note_id"] = ln_id
+                if await _nh.no_se_movio(query.message, _save_state(job_id, state, {"living_note_id": ln_id}), job_id):
+                    return
                 await asyncio.to_thread(_registrar_ejemplo, job_id, str(ln_id))
                 _fs_txt = ""
                 try:
@@ -9927,6 +10014,12 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 job_id  = int(parts[1])
                 capa_id = int(parts[2])
                 state   = _load_state(job_id)
+                _r_nh = None
+                if _nh.disponible():
+                    # B2.1: primero el content con la guarda; la columna hilo (grupo G, B2.2) solo si la nota no está frenada
+                    _r_nh = _save_state(job_id, state, {"hilo": None if state.get("hilo") == capa_id else capa_id})
+                    if await _nh.no_se_movio(query.message, _r_nh, job_id):
+                        return
                 if state.get("hilo") == capa_id:
                     state["hilo"] = None
                     with _sq.connect(_HDB) as _c:
@@ -9935,7 +10028,8 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     state["hilo"] = capa_id
                     with _sq.connect(_HDB) as _c:
                         _c.execute("UPDATE jobs SET hilo=? WHERE id=?", (capa_id, job_id))
-                _save_state(job_id, state)
+                if _r_nh is None:   # NOTAS_HARNESS apagada (o harness sin cambiar_nota): como siempre
+                    _save_state(job_id, state)
                 keyboard = _cur.build_card_keyboard(job_id, state)
                 await query.edit_message_reply_markup(reply_markup=keyboard)
                 _capa_names = {1: "Informarse es respetarse", 2: "Mundo empresarial",
@@ -9949,13 +10043,18 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 job_id = int(parts[1])
                 state  = _load_state(job_id)
                 state["sin_watermark"] = not state.get("sin_watermark", False)
-                _save_state(job_id, state)
+                if await _nh.no_se_movio(query.message, _save_state(
+                        job_id, state, {"sin_watermark": state["sin_watermark"]}), job_id):
+                    return
                 # La marca se quema al subir la foto: si ya había una cargada, se rehace desde
                 # el original con el ajuste nuevo (26/9/2026, nota #51563 salió marcada).
                 rehecha = None
                 if state.get("image_id_override"):
                     rehecha = await asyncio.to_thread(_foto_rehacer, job_id,
                                                       not state["sin_watermark"])
+                    # B2.1: un dict = Leo la frenó mientras se rehacía la foto (no se guardó nada)
+                    if await _nh.no_se_movio(query.message, rehecha if isinstance(rehecha, dict) else None, job_id):
+                        return
                     if rehecha:
                         state = _load_state(job_id)
                 await query.edit_message_reply_markup(reply_markup=_cur.build_card_keyboard(job_id, state))
@@ -10023,7 +10122,8 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     cat_ids.append(cat_id)
                     label = "Categoria agregada"
                 state["category_ids"] = cat_ids
-                _save_state(job_id, state)
+                if await _nh.no_se_movio(query.message, _save_state(job_id, state, {"category_ids": cat_ids}), job_id):
+                    return
                 # Actualizar el sub-menu de categorias (mantener abierto)
                 _CAT_NAMES_LOCAL = {
                     94: "Economia", 87: "Politica", 96: "Empresas", 97: "Internacional",
@@ -10095,7 +10195,8 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 fmt    = parts[2]  # "continua" | "desplegable"
                 state  = _load_state(job_id)
                 state["formato"] = fmt
-                _save_state(job_id, state)
+                if await _nh.no_se_movio(query.message, _save_state(job_id, state, {"formato": fmt}), job_id):
+                    return
                 keyboard = _cur.build_card_keyboard(job_id, state)
                 await query.edit_message_reply_markup(reply_markup=keyboard)
                 await query.answer(
@@ -10173,16 +10274,28 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     if kw in matched_kw:
                         matched_kw.remove(kw)
                     state["matched_kw"] = matched_kw
-                    _save_state(job_id, state)
+                    _r_nh = _save_state(job_id, state, _nh.sacar_de_lista("matched_kw", kw))
+                    if await _nh.no_se_movio(query.message, _r_nh, job_id):
+                        return
+                    if _r_nh is not None:
+                        matched_kw = list(_r_nh["content"].get("matched_kw") or [])
                     await query.answer(f"✖️ {kw} quitada de esta nota", show_alert=False)
 
                 elif action == "h_cur_kw_del":
                     # Descalificar para siempre + quitar de esta nota
-                    _br.blacklist_keyword(kw)
-                    if kw in matched_kw:
-                        matched_kw.remove(kw)
-                    state["matched_kw"] = matched_kw
-                    _save_state(job_id, state)
+                    if _nh.disponible():
+                        # B2.1: primero la nota con la guarda; sobre una frenada no se descalifica nada
+                        _r_nh = _save_state(job_id, state, _nh.sacar_de_lista("matched_kw", kw))
+                        if await _nh.no_se_movio(query.message, _r_nh, job_id):
+                            return
+                        _br.blacklist_keyword(kw)
+                        matched_kw = list(_r_nh["content"].get("matched_kw") or [])
+                    else:   # NOTAS_HARNESS apagada (o harness sin cambiar_nota): como siempre
+                        _br.blacklist_keyword(kw)
+                        if kw in matched_kw:
+                            matched_kw.remove(kw)
+                        state["matched_kw"] = matched_kw
+                        _save_state(job_id, state)
                     await query.answer(f"🗑 {kw} descalificada para siempre", show_alert=False)
 
                 # Refrescar teclado con la lista actualizada
@@ -12071,9 +12184,14 @@ async def handle_photo_message(update: Update, context: ContextTypes.DEFAULT_TYP
         if not mid:
             await msg.edit_text("❌ No pude subir la foto. Reintentá.")
             return
-        _cj["image_id_override"] = mid
-        with _sq_wf.connect("/opt/me-harness/harness.db") as _c_wf:
-            _c_wf.execute("UPDATE jobs SET content_json=? WHERE id=?", (_js_wf.dumps(_cj), _wmf_job))
+        # B2.1: con NOTAS_HARNESS el id va sobre el content de AHORA (si Leo frenó durante la subida, no se toca nada)
+        _r_nh = _nh.cambiar(_wmf_job, patch={"image_id_override": mid})
+        if _r_nh is None:   # NOTAS_HARNESS apagada (o harness sin cambiar_nota): como siempre
+            _cj["image_id_override"] = mid
+            with _sq_wf.connect("/opt/me-harness/harness.db") as _c_wf:
+                _c_wf.execute("UPDATE jobs SET content_json=? WHERE id=?", (_js_wf.dumps(_cj), _wmf_job))
+        elif await _nh.no_se_movio(msg, _r_nh, _wmf_job, editar=True):
+            return
         await msg.edit_text(f"✅ Foto cargada (#{mid}) para la nota #{_wmf_job}" + (" con watermark." if _wmon else " sin watermark."))
         return
 
@@ -12093,19 +12211,23 @@ async def handle_photo_message(update: Update, context: ContextTypes.DEFAULT_TYP
             img_bytes = _dl.content
             media_id  = await asyncio.to_thread(upload_image_bytes, img_bytes, "jpg")
             if media_id:
-                import sys as _sys_ph, json as _js_ph, sqlite3 as _sq_ph
-                _sys_ph.path.insert(0, "/opt/me-harness")
-                import broker as _br_ph
-                job_i = _br_ph.get_job(job_id_photo)
-                cj_i = {}
-                try: cj_i = _js_ph.loads(job_i.get("content_json") or "{}")
-                except Exception: pass
-                cj_i["image_id_override"] = media_id
-                with _sq_ph.connect("/opt/me-harness/harness.db") as _c_ph:
-                    _c_ph.execute(
-                        "UPDATE jobs SET stage='publicacion', content_json=?, updated_at=datetime('now') WHERE id=?",
-                        (_js_ph.dumps(cj_i), job_id_photo)
-                    )
+                _r_nh = _nh.cambiar(job_id_photo, stage="publicacion", patch={"image_id_override": media_id})
+                if _r_nh is None:   # NOTAS_HARNESS apagada (o harness sin cambiar_nota): como siempre
+                    import sys as _sys_ph, json as _js_ph, sqlite3 as _sq_ph
+                    _sys_ph.path.insert(0, "/opt/me-harness")
+                    import broker as _br_ph
+                    job_i = _br_ph.get_job(job_id_photo)
+                    cj_i = {}
+                    try: cj_i = _js_ph.loads(job_i.get("content_json") or "{}")
+                    except Exception: pass
+                    cj_i["image_id_override"] = media_id
+                    with _sq_ph.connect("/opt/me-harness/harness.db") as _c_ph:
+                        _c_ph.execute(
+                            "UPDATE jobs SET stage='publicacion', content_json=?, updated_at=datetime('now') WHERE id=?",
+                            (_js_ph.dumps(cj_i), job_id_photo)
+                        )
+                elif await _nh.no_se_movio(msg, _r_nh, job_id_photo, editar=True):
+                    return
                 await msg.edit_text(
                     f"✅ <b>Foto subida a WP (#{media_id})</b>\nNota #{job_id_photo} vuelve a publicación.",
                     parse_mode="HTML"
@@ -12115,7 +12237,6 @@ async def handle_photo_message(update: Update, context: ContextTypes.DEFAULT_TYP
                     "❌ No pude subir la foto a WP.",
                     reply_markup={"inline_keyboard": [[
                         {"text": "🔗 Agregar URL",      "callback_data": f"h_img_url:{job_id_photo}"},
-                        {"text": "➖ Publicar sin foto", "callback_data": f"h_img_skip:{job_id_photo}"},
                     ]]}
                 )
         except Exception as e:
@@ -14251,27 +14372,37 @@ def _edito_get_descubrimientos(limit: int = 30):
 
 
 def _edito_promote_disc(job_id: int):
-    import sqlite3 as _sq
-    with _sq.connect(_EDITO_DB) as conn:
-        conn.execute(
-            "UPDATE jobs SET stage='curado', updated_at=datetime('now') WHERE id=?",
-            (job_id,)
-        )
+    """B2.1: con NOTAS_HARNESS pasa por la guarda (una frenada no vuelve a 'curado') y devuelve el resultado; apagada (o
+    harness sin cambiar_nota), como siempre y devuelve None."""
+    _r = _nh.cambiar(job_id, stage="curado")
+    if _r is None:
+        import sqlite3 as _sq
+        with _sq.connect(_EDITO_DB) as conn:
+            conn.execute(
+                "UPDATE jobs SET stage='curado', updated_at=datetime('now') WHERE id=?",
+                (job_id,)
+            )
+    return _r
 
 
 def _edito_reject_disc(job_id: int):
-    import sqlite3 as _sq, json as _js
-    with _sq.connect(_EDITO_DB) as conn:
-        row = conn.execute("SELECT content_json FROM jobs WHERE id=?", (job_id,)).fetchone()
-        cj = {}
-        if row and row[0]:
-            try: cj = _js.loads(row[0])
-            except Exception: pass
-        cj["rejected_reason"] = "descartado_leo"
-        conn.execute(
-            "UPDATE jobs SET stage='rejected', content_json=?, updated_at=datetime('now') WHERE id=?",
-            (_js.dumps(cj), job_id)
-        )
+    """B2.1: con NOTAS_HARNESS pasa por la guarda (no le pisa a una frenada el motivo «frenado_por_leo») y devuelve el
+    resultado; apagada (o harness sin cambiar_nota), como siempre y devuelve None."""
+    _r = _nh.cambiar(job_id, stage="rejected", patch={"rejected_reason": "descartado_leo"})
+    if _r is None:
+        import sqlite3 as _sq, json as _js
+        with _sq.connect(_EDITO_DB) as conn:
+            row = conn.execute("SELECT content_json FROM jobs WHERE id=?", (job_id,)).fetchone()
+            cj = {}
+            if row and row[0]:
+                try: cj = _js.loads(row[0])
+                except Exception: pass
+            cj["rejected_reason"] = "descartado_leo"
+            conn.execute(
+                "UPDATE jobs SET stage='rejected', content_json=?, updated_at=datetime('now') WHERE id=?",
+                (_js.dumps(cj), job_id)
+            )
+    return _r
 
 
 def _edito_get_notas_tema(tema_id: int, limit: int = 20) -> list:
@@ -15234,12 +15365,15 @@ async def handle_edito_button(update: Update, context: ContextTypes.DEFAULT_TYPE
         parts   = d.split("_")
         job_id  = int(parts[2])
         pos     = int(parts[3])
+        # B2.1: si la nota está frenada no se movió; se le dice a Leo y la lista se refresca igual (ya no está en descubrimiento)
         if is_ok:
-            await asyncio.to_thread(_edito_promote_disc, job_id)
-            await _edito_toast(query, "✅ Enviado a briefing", show_alert=False)
+            _r_disc = await asyncio.to_thread(_edito_promote_disc, job_id)
+            if not await _nh.no_se_movio(query.message, _r_disc, job_id):
+                await _edito_toast(query, "✅ Enviado a briefing", show_alert=False)
         else:
-            await asyncio.to_thread(_edito_reject_disc, job_id)
-            await _edito_toast(query, "🗑 Descartado", show_alert=False)
+            _r_disc = await asyncio.to_thread(_edito_reject_disc, job_id)
+            if not await _nh.no_se_movio(query.message, _r_disc, job_id):
+                await _edito_toast(query, "🗑 Descartado", show_alert=False)
         discs = await asyncio.to_thread(_edito_get_descubrimientos)
         if not discs:
             temas = await asyncio.to_thread(_edito_get_temas)
@@ -15723,13 +15857,19 @@ async def _titulo_orto_revisar(update, job_id, titulo: str) -> bool:
         nuevo = _ortografia_aplicar(titulo, cambios) if cambios else titulo
         if not cambios or nuevo == titulo:
             return False
-        with _sq.connect(_HDB) as _c:
-            row = _c.execute("SELECT content_json FROM jobs WHERE id=?", (int(job_id),)).fetchone()
-            if not row:
-                return False
-            cj = _js.loads(row[0] or "{}")
-            cj["orto_titulo"] = {"de": titulo, "a": nuevo}
-            _c.execute("UPDATE jobs SET content_json=? WHERE id=?", (_js.dumps(cj), int(job_id)))
+        _r_nh = _nh.cambiar(int(job_id), patch={"orto_titulo": {"de": titulo, "a": nuevo}})
+        if _r_nh is None:   # NOTAS_HARNESS apagada (o harness sin cambiar_nota): como siempre
+            with _sq.connect(_HDB) as _c:
+                row = _c.execute("SELECT content_json FROM jobs WHERE id=?", (int(job_id),)).fetchone()
+                if not row:
+                    return False
+                cj = _js.loads(row[0] or "{}")
+                cj["orto_titulo"] = {"de": titulo, "a": nuevo}
+                _c.execute("UPDATE jobs SET content_json=? WHERE id=?", (_js.dumps(cj), int(job_id)))
+        elif _r_nh.get("estado") == "no_existe":     # como antes: sin la nota no se dice nada
+            return False
+        elif await _nh.no_se_movio(update.message, _r_nh, job_id):
+            return False
         await update.message.reply_text(
             "💡 Lo dejé tal cual lo escribiste. El corrector sugiere:\n" + _h.escape(_ortografia_resumen(cambios))
             + f"\n\nQuedaría: <b>{_h.escape(nuevo)}</b>", parse_mode="HTML",

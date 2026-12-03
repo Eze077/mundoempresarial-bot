@@ -1,0 +1,127 @@
+# -*- coding: utf-8 -*-
+"""Las escrituras del bot que mueven una nota del harness, con la guarda de frenado (B2.1, decisión de Leo del 3/12/2026).
+
+Una nota «frenada por Leo» (⛔ Frenar del aviso del link directo: stage='rejected' + rejected_reason='frenado_por_leo') NO se
+mueve con ningún botón del bot. Antes el bot escribía a mano sobre harness.db y salteaba la guarda del harness: los botones de
+foto la devolvían a 'publicacion', «✅ Enviar a briefing» del /edito la pasaba a 'curado', el descarte del /edito le pisaba el
+motivo, y al reescribir content_json desde una copia leída antes (con una subida de foto por red en el medio) se borraba la marca
+si Leo frenaba justo entonces. Ahora esas escrituras pasan por `broker.cambiar_nota` del harness: una transacción que lee la nota
+adentro y, si está frenada, no escribe nada.
+
+Lo único que destraba una frenada es que Leo mande de nuevo el link (enqueue force=True). «✅ Publicar igual» no: exige 'revision'.
+
+Bandera `NOTAS_HARNESS` (en /etc/mundoempresarial-bot.env + reinicio del bot), APAGADA por defecto y estricta: solo la prende un
+sí explícito (1, true, on, si, sí, yes), como en core/flags del harness. Apagada, `cambiar` devuelve None y cada lugar de main.py
+hace lo de siempre, byte a byte. Si el harness instalado todavía no tiene `cambiar_nota` (el bot se actualiza solo por webhook y
+el harness se baja a mano), también devuelve None (el camino de siempre) y lo anota en el log.
+Sin claves ni datos personales: el repo del bot es público.
+"""
+import logging
+import os
+import sys
+
+logger = logging.getLogger("notas_harness")
+
+HARNESS_DIR = os.environ.get("HARNESS_DIR", "/opt/me-harness")
+BANDERA = "NOTAS_HARNESS"
+FRENADA = "Está frenada (⛔). Si querés que salga, mandame de nuevo el link"
+_SI = {"1", "true", "on", "si", "sí", "yes"}
+
+_BROKER = None
+
+
+def activo() -> bool:
+    """NOTAS_HARNESS prendida (solo con un sí explícito; sin variable, apagada). Se lee en el momento de usar. Nunca lanza."""
+    try:
+        return (os.environ.get(BANDERA) or "").strip().lower() in _SI
+    except Exception:
+        return False
+
+
+def _broker():
+    global _BROKER
+    if _BROKER is None:
+        if HARNESS_DIR not in sys.path:
+            sys.path.insert(0, HARNESS_DIR)
+        import broker
+        _BROKER = broker
+    return _BROKER
+
+
+def set_broker(b):
+    """Para las pruebas: reemplaza el broker del harness (None = volver a cargarlo)."""
+    global _BROKER
+    _BROKER = b
+
+
+def disponible() -> bool:
+    """¿Va la API nueva? Bandera prendida Y el harness cargado tiene `cambiar_nota`. Si la bandera está prendida y el harness
+    no la tiene (o el bot no se reinició después de bajarlo), lo anota en el log y devuelve False: el camino de antes."""
+    if not activo():
+        return False
+    if getattr(_broker(), "cambiar_nota", None) is None:
+        logger.warning("%s prendida pero el harness no tiene broker.cambiar_nota: la escritura va por el camino de antes "
+                       "(sin la guarda de frenado). Hay que bajar el harness y reiniciar el bot.", BANDERA)
+        return False
+    return True
+
+
+def cambiar(job_id, *, stage=None, patch=None, quitar=(), desde=None):
+    """Con la API nueva disponible: `broker.cambiar_nota` (ver ahí) y su resultado, {'estado': 'ok'|'frenada'|'no_existe'|
+    'otra_etapa', 'stage', 'content'}. Con la bandera apagada, o un harness sin cambiar_nota: None, y el que llama hace lo de
+    siempre. Los errores de la base suben (no se cae al camino viejo: ese saltea la guarda)."""
+    if not disponible():
+        return None
+    return _broker().cambiar_nota(int(job_id), stage=stage, patch=patch, quitar=quitar, desde=desde)
+
+
+def sumar_a_lista(clave, nuevas):
+    """Patch (función) que suma `nuevas` a la lista `clave` del content ACTUAL, en orden y sin repetir."""
+    nuevas = list(nuevas)
+
+    def _patch(c):
+        lista = list(c.get(clave) or [])
+        for x in nuevas:
+            if x not in lista:
+                lista.append(x)
+        return {clave: lista}
+    return _patch
+
+
+def sacar_de_lista(clave, valor):
+    """Patch (función) que saca `valor` de la lista `clave` del content ACTUAL."""
+    def _patch(c):
+        return {clave: [x for x in (c.get(clave) or []) if x != valor]}
+    return _patch
+
+
+def no_cambio(r) -> bool:
+    """True si la API nueva corrió y NO tocó la nota (frenada, no existe o ya estaba en otra etapa)."""
+    return r is not None and r.get("estado") != "ok"
+
+
+def texto(r, job_id=None) -> str:
+    """Lo que se le dice a Leo cuando la nota no se movió. Texto plano (sin Markdown ni HTML)."""
+    estado = (r or {}).get("estado")
+    if estado == "frenada":
+        return FRENADA
+    if estado == "no_existe":
+        return "No encontré la nota #%s." % job_id
+    return "La nota #%s ya cambió de etapa: no toqué nada." % job_id
+
+
+async def no_se_movio(mensaje, r, job_id=None, editar=False) -> bool:
+    """Si la nota no se movió, se lo dice a Leo con un MENSAJE (`reply_text`, o `edit_text` con editar=True) y devuelve True.
+    No va por query.answer: handle_button y handle_edito_button ya contestaron el callback al entrar y Telegram acepta una sola
+    respuesta por botón. Si se movió, o la bandera está apagada (r None): False y no dice nada."""
+    if not no_cambio(r):
+        return False
+    t = texto(r, job_id)
+    try:
+        if editar:
+            await mensaje.edit_text(t)
+        else:
+            await mensaje.reply_text(t)
+    except Exception as e:
+        logger.warning("nota #%s: no pude avisar que no se movió (%s): %s", job_id, (r or {}).get("estado"), e)
+    return True
