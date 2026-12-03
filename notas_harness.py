@@ -26,9 +26,10 @@ HARNESS_DIR = os.environ.get("HARNESS_DIR", "/opt/me-harness")
 BANDERA = "NOTAS_HARNESS"
 FRENADA = "Está frenada (⛔). Si querés que salga, mandame de nuevo el link"
 _SI = {"1", "true", "on", "si", "sí", "yes"}
-# Las etapas en que una nota todavía anda (config.STAGES del harness + 'revision' y 'sin_imagen'); 'done' y 'rejected' no.
-# Para `desde`: un botón viejo (una lista o una tarjeta de antes) no mueve una nota que ya salió o ya se descartó.
-VIVAS = ("ingesta", "descubrimiento", "curado", "nutrir", "cola", "redaccion", "revision", "publicacion", "sin_imagen")
+# Para `excepto`: un botón viejo (una lista o una tarjeta de antes) no mueve una nota que ya salió o ya se descartó. Revisión 2
+# de B2.1: «❌ Cancelar» se ofrece en «Notas programadas» sobre todo lo que no es 'done' ni 'rejected' (también 'rechazada' del
+# gate PRE y 'publinota'); una lista de etapas vivas dejaba afuera las que no están en config.STAGES.
+TERMINALES = ("done", "rejected")
 # Los botones de foto (h_img_wpid, h_img_use y la foto que llega después de h_img_url) mandan la nota a 'publicacion': solo
 # desde el aviso «Publicada con el logo de ME» ('done') o una nota esperando foto. Una que volvió al circuito (Leo reenvió el
 # link) y está en 'curado' o 'cola' no salta a publicación sin pasar por el redactor ni por el Lector.
@@ -73,13 +74,13 @@ def disponible() -> bool:
     return True
 
 
-def cambiar(job_id, *, stage=None, patch=None, quitar=(), desde=None):
+def cambiar(job_id, *, stage=None, patch=None, quitar=(), desde=None, excepto=None):
     """Con la API nueva disponible: `broker.cambiar_nota` (ver ahí) y su resultado, {'estado': 'ok'|'frenada'|'no_existe'|
     'otra_etapa', 'stage', 'content'}. Con la bandera apagada, o un harness sin cambiar_nota: None, y el que llama hace lo de
     siempre. Los errores de la base suben (no se cae al camino viejo: ese saltea la guarda)."""
     if not disponible():
         return None
-    return _broker().cambiar_nota(int(job_id), stage=stage, patch=patch, quitar=quitar, desde=desde)
+    return _broker().cambiar_nota(int(job_id), stage=stage, patch=patch, quitar=quitar, desde=desde, excepto=excepto)
 
 
 def sumar_a_lista(clave, nuevas):

@@ -702,3 +702,28 @@ def test_consolidar_rechaza_los_ecos_que_approve_no_pudo_rechazar(bot):
     assert r.fila["stage"] == "cola" and ("approve", r.jid) in r.mundo.llamadas
     assert bot.h.fila(e1)["stage"] == "rejected" and bot.h.content(e1)["rejected_reason"] == "eco_de:%d" % r.jid
     assert bot.h.broker.fue_frenado(e2) is True
+
+
+# ── Revisión 2 de B2.1: «❌ Cancelar» de «Notas programadas» sobre 'rechazada' (gate PRE) y 'publinota' ──────────────────
+def _programada(h, jid, mundo):
+    """Leo la programó para una fecha (pub_date) y después la nota quedó en otra etapa (gate PRE → 'rechazada', o publinota)."""
+    c = sqlite3.connect(h.db)
+    with c:
+        c.execute("UPDATE jobs SET pub_date='2026-12-24T10:00:00' WHERE id=?", (jid,))
+    c.close()
+
+
+@pytest.mark.parametrize("etapa", ["rechazada", "publinota"])
+def test_programadas_lista_la_nota_con_cancelar(bot, etapa):
+    caso = Caso("ver_programadas_" + etapa, etapa, boton("h_cola_ver_programadas"), None, antes=_programada)
+    r = _correr(bot, caso, prendida=True)
+    assert any(("·  %s" % etapa) in str(t) for t in r.mundo.salida), r.mundo.salida
+
+
+@pytest.mark.parametrize("etapa", ["rechazada", "publinota"])
+def test_cancelar_una_programada_en_esa_etapa_hace_lo_mismo_que_apagada(bot, etapa):
+    caso = Caso("cancel_" + etapa, etapa, boton("h_cola_cancel_job:{j}"), None, antes=_programada)
+    apagada = _correr(bot, caso, prendida=False)
+    prendida = _correr(bot, caso, prendida=True)
+    assert apagada.fila["stage"] == "rejected"
+    assert prendida.fila["stage"] == "rejected", "prendida: %r y el bot dijo %r" % (prendida.fila["stage"], prendida.mundo.salida)

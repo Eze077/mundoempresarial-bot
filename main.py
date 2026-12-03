@@ -8803,7 +8803,7 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
             # ── Cancelar job individual desde pendientes ──────────────────────
             elif action == "h_cola_cancel_job" and arg:
                 job_id = int(arg)
-                _r_nh = _nh.cambiar(job_id, stage="rejected", desde=_nh.VIVAS)   # un botón viejo no cancela una que ya salió
+                _r_nh = _nh.cambiar(job_id, stage="rejected", excepto=_nh.TERMINALES)   # un botón viejo no cancela una que ya salió
                 if _r_nh is None:   # NOTAS_HARNESS apagada (o harness sin cambiar_nota): como siempre
                     with _sq.connect(_HDB) as _c_cj:
                         _c_cj.execute(

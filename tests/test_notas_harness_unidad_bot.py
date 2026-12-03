@@ -39,10 +39,10 @@ def test_los_botones_que_mueven_la_etapa_miran_desde_donde():
     circuito porque Leo reenvió el link). Cada uno dice desde qué etapas puede mover la nota."""
     src = open(os.path.join(RAIZ_BOT, "main.py"), encoding="utf-8").read()
     assert src.count('desde=("descubrimiento",)') == 2                  # /edito: promover y descartar
-    assert src.count("desde=_nh.VIVAS") == 1                            # cancelar un pendiente
+    assert src.count("excepto=_nh.TERMINALES") == 1                     # cancelar un pendiente o una programada
     assert src.count("desde=_nh.DESDE_FOTO") == 3                       # h_img_wpid, h_img_use y la foto después de h_img_url
     assert src.count('desde=("curado",)') == 2                          # 🔀 Consolidar: la nota y los ecos que quedaron
-    assert "done" not in nh.VIVAS and "rejected" not in nh.VIVAS
+    assert nh.TERMINALES == ("done", "rejected") and not hasattr(nh, "VIVAS")
     assert set(nh.DESDE_FOTO) == {"done", "sin_imagen", "publicacion"}
     assert "curado" not in nh.DESDE_FOTO and "cola" not in nh.DESDE_FOTO
 
