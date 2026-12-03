@@ -9,7 +9,12 @@ ningún socket hacia afuera. Por cada lugar tocado:
   (b) no frenada: prendida hace lo mismo que apagada (y lo que se espera de ese botón);
   (c) apagada: byte a byte lo mismo que el main.py de antes de B2.1 (git show de la base; sin la historia, se saltea);
   (d) un harness sin cambiar_nota (no se bajó todavía): el camino de antes, y queda anotado en el log.
-Más la carrera del grupo E (Leo frena mientras se sube una foto: `rejected_reason` se conserva) y «⏹ Cancelar publicador»."""
+Más la carrera del grupo E (Leo frena mientras se sube una foto: `rejected_reason` se conserva), «⏹ Cancelar publicador» y
+los botones viejos sobre una nota que ya salió (revisión de B2.1: `desde`).
+
+Necesita una copia del harness con broker.cambiar_nota (HARNESS_DIR_PRUEBA). En el CI del bot no hay (bajarla pide un secreto
+nuevo en GitHub, lo decide Leo): el módulo entero se saltea con UN aviso a la vista (`pytest -rs`). Lo de notas_harness que no
+necesita el harness está en test_notas_harness_unidad_bot.py y sí corre en el CI."""
 import asyncio
 import importlib.util
 import json
@@ -30,6 +35,29 @@ RAIZ_BOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, RAIZ_BOT)
 
 import notas_harness as nh  # noqa: E402
+
+
+def _sin_harness():
+    """Por qué este módulo no puede correr acá (None si puede). Usa la misma búsqueda que el fixture harness_real (conftest), cargado
+    por su ruta: con otro conftest delante (el de una revisión) el nombre «conftest» puede ser otro."""
+    spec = importlib.util.spec_from_file_location("_conftest_notas_harness", os.path.join(RAIZ_BOT, "tests", "conftest.py"))
+    cf = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(cf)
+    d = cf.copia_del_harness()
+    if not d:
+        return ("B2.1 · las pruebas de la guarda de frenado NO corrieron: necesitan una copia del harness (HARNESS_DIR_PRUEBA) y "
+                "acá no hay (en el CI del bot no la hay: bajarla pide un secreto nuevo en GitHub). Correrlas antes de desplegar: "
+                "HARNESS_DIR_PRUEBA=<harness con B2.1> python -m pytest tests/test_notas_harness_bot.py -rs")
+    with open(os.path.join(d, "broker.py"), encoding="utf-8") as f:
+        if "def cambiar_nota(" not in f.read():
+            return ("B2.1 · las pruebas de la guarda de frenado NO corrieron: la copia del harness (%s) todavía no tiene "
+                    "broker.cambiar_nota. Apuntá HARNESS_DIR_PRUEBA a un harness con B2.1." % d)
+    return None
+
+
+_MOTIVO = _sin_harness()
+if _MOTIVO:
+    pytest.skip(_MOTIVO, allow_module_level=True)
 
 BASE_B21 = "a4cebf7"          # main.py de antes de B2.1
 MAL = "Diputados tratará la ley fe emergencia pyme"
@@ -116,6 +144,7 @@ class Mundo:
         self.salida, self.teclados, self.respuestas, self.borrados = [], [], [], []
         self.red, self.llamadas = [], []
         self.subidas, self.al_subir, self.devuelto = 0, None, None
+        self.approve_no_rechaza = False
         self.fotos = fotos
         self.user_data = {}
         self.ctx = types.SimpleNamespace(user_data=self.user_data, bot=Bot(self), bot_data={})
@@ -157,6 +186,8 @@ def _agentes(mundo):
         b = sys.modules["broker"]
         mundo.llamadas.append(("approve", job_id))
         b.update_stage(job_id, "cola", approved_by="leo")
+        if mundo.approve_no_rechaza:      # el try de approve se tragó el rechazo (base ocupada): sigue y devuelve True
+            return True
         for eid in b.get_content(b.get_job(job_id)).get("similar_job_ids") or []:
             b.reject_job(int(eid), "eco_de:%d" % job_id)
         return True
@@ -215,8 +246,6 @@ def main_antes(main_mod, monkeypatch):
 
 @pytest.fixture
 def bot(main_mod, harness_real, monkeypatch, tmp_path):
-    if not hasattr(harness_real.broker, "cambiar_nota"):
-        pytest.skip("la copia del harness (%s) todavía no tiene broker.cambiar_nota (B2.1)" % harness_real.dir)
     return types.SimpleNamespace(m=main_mod, h=harness_real, mp=monkeypatch, tmp=tmp_path, n=[0])
 
 
@@ -583,81 +612,93 @@ def test_consolidar_no_destraba_un_eco_frenado(bot):
     assert bot.h.broker.fue_frenado(e2) is True
 
 
-# ── lo que se borró ─────────────────────────────────────────────────────────────────────────────────────────────────────
+# ── revisión de B2.1 (🟡1): un botón viejo no mueve una nota que ya salió ──────────────────────────────────────────────
 
-def test_el_boton_publicar_sin_foto_ya_no_existe():
-    src = open(os.path.join(RAIZ_BOT, "main.py"), encoding="utf-8").read()
-    for viejo in ("h_img_skip", "skip_image", "Publicar sin foto", "publicando sin imagen"):
-        assert viejo not in src, viejo
-    for queda in ('action_img == "h_img_search"', 'action_img == "h_img_url"', 'action_img == "h_img_wpid"',
-                  'action_img == "h_img_use"'):
-        assert queda in src, queda
+YA_CAMBIO = "ya cambió de etapa: no toqué nada"
 
 
-def test_cada_escritura_de_etapa_o_content_de_los_grupos_A_B_C_E_pasa_por_notas_harness():
-    """Las 13 escrituras viejas siguen (bandera apagada), pero cada una detrás de un `_nh.cambiar`/`_save_state` que corre antes."""
-    src = open(os.path.join(RAIZ_BOT, "main.py"), encoding="utf-8").read()
-    assert src.count("_nh.cambiar(") >= 20 and src.count("_nh.no_se_movio(") >= 30
-    assert "import notas_harness as _nh" in src
+def _publicada(h, jid, mundo):
+    """La nota ya salió: 'done' con su post en WordPress."""
+    c = sqlite3.connect(h.db)
+    with c:
+        c.execute("UPDATE jobs SET wp_post_id=4242, wp_url='https://ejemplo.com.ar/publicada' WHERE id=?", (jid,))
+    c.close()
 
 
-# ── notas_harness por dentro ────────────────────────────────────────────────────────────────────────────────────────────
-
-@pytest.mark.parametrize("valor,esperado", [(None, False), ("", False), ("0", False), ("dry", False), ("apagado", False),
-                                            ("cualquiera", False), ("1", True), ("true", True), ("ON", True), ("sí", True),
-                                            ("si", True), ("yes", True), (" 1 ", True)])
-def test_la_bandera_es_estricta(monkeypatch, valor, esperado):
-    if valor is None:
-        monkeypatch.delenv("NOTAS_HARNESS", raising=False)
-    else:
-        monkeypatch.setenv("NOTAS_HARNESS", valor)
-    assert nh.activo() is esperado
+def _publicada_con_ecos(h, jid, mundo):
+    _publicada(h, jid, mundo)
+    e1 = h.nota("curado", {"title": "Eco uno"}, url="https://otro.com.ar/eco-uno")
+    h.broker.guardar_en_content(jid, "similar_job_ids", [e1])
 
 
-def test_apagada_no_toca_el_harness(monkeypatch):
-    monkeypatch.delenv("NOTAS_HARNESS", raising=False)
-
-    class Explota:
-        def __getattr__(self, k):
-            raise AssertionError("apagada no se mira el harness")
-    monkeypatch.setattr(nh, "_BROKER", Explota())
-    assert nh.cambiar(1, stage="curado") is None and nh.disponible() is False
-
-
-def test_los_textos():
-    assert nh.texto({"estado": "frenada"}, 7) == nh.FRENADA
-    assert nh.texto({"estado": "no_existe"}, 7) == "No encontré la nota #7."
-    assert nh.texto({"estado": "otra_etapa"}, 7) == "La nota #7 ya cambió de etapa: no toqué nada."
-    for t in (nh.FRENADA, nh.texto({"estado": "no_existe"}, 7)):
-        assert "_" not in t and "*" not in t                             # texto plano: sin Markdown que se rompa
+# un botón de una lista vieja de /edito, de pendientes o de una tarjeta del briefing, sobre una nota que YA salió
+VIEJOS = [
+    (Caso("edito_discok_sobre_done", "done", edito("edito_discok_{j}_0"), None, antes=_publicada), YA_CAMBIO),
+    (Caso("edito_discdel_sobre_done", "done", edito("edito_discdel_{j}_0"), None, antes=_publicada), YA_CAMBIO),
+    (Caso("cola_cancel_job_sobre_done", "done", boton("h_cola_cancel_job:{j}"), None, antes=_publicada), YA_CAMBIO),
+    (Caso("cur_consolidar_sobre_done", "done", boton("h_cur_consolidar:{j}"), None, antes=_publicada_con_ecos),
+     "La nota #%d ya no está en curado (done)."),
+]
 
 
-def test_no_se_movio(caplog):
-    class M:
-        def __init__(self, falla=False):
-            self.dichos, self.falla = [], falla
-
-        async def reply_text(self, t, **kw):
-            if self.falla:
-                raise RuntimeError("Telegram caído")
-            self.dichos.append(("reply", t, kw))
-
-        async def edit_text(self, t, **kw):
-            self.dichos.append(("edit", t, kw))
-    m = M()
-    assert asyncio.run(nh.no_se_movio(m, None, 1)) is False and m.dichos == []
-    assert asyncio.run(nh.no_se_movio(m, {"estado": "ok"}, 1)) is False and m.dichos == []
-    assert asyncio.run(nh.no_se_movio(m, {"estado": "frenada"}, 1)) is True
-    assert asyncio.run(nh.no_se_movio(m, {"estado": "frenada"}, 1, editar=True)) is True
-    assert m.dichos == [("reply", nh.FRENADA, {}), ("edit", nh.FRENADA, {})]  # sin parse_mode
-    roto = M(falla=True)
-    with caplog.at_level(logging.WARNING, logger="notas_harness"):
-        assert asyncio.run(nh.no_se_movio(roto, {"estado": "frenada"}, 1)) is True
-    assert any("no pude avisar" in x.getMessage() for x in caplog.records)
+@pytest.mark.parametrize("caso,dice", VIEJOS, ids=[c.nombre for c, _ in VIEJOS])
+def test_un_boton_viejo_no_mueve_una_nota_que_ya_salio(bot, caso, dice):
+    r = _correr(bot, caso, prendida=True)
+    assert r.fila["stage"] == "done", "%s movió una nota publicada a %r" % (caso.nombre, r.fila["stage"])
+    assert r.despues == r.antes                                          # ni la nota ni sus ecos
+    dice = dice % r.jid if "%d" in dice else dice
+    assert any(dice in str(t) for t in r.mundo.salida), r.mundo.salida
+    assert ("approve", r.jid) not in r.mundo.llamadas
 
 
-def test_los_patch_de_listas_van_sobre_lo_que_hay():
-    assert nh.sumar_a_lista("k", ["b", "c", "b"])({"k": ["a", "b"]}) == {"k": ["a", "b", "c"]}
-    assert nh.sumar_a_lista("k", ["x"])({}) == {"k": ["x"]}
-    assert nh.sacar_de_lista("k", "a")({"k": ["a", "b", "a"]}) == {"k": ["b"]}
-    assert nh.sacar_de_lista("k", "a")({"k": None}) == {"k": []}
+# ── revisión de B2.1 (🟡4): los botones de foto solo mandan a publicación desde done / sin_imagen / publicacion ─────────
+
+FOTO = [c for c in CASOS if c.nombre in ("img_wpid", "img_use", "img_url_foto")]
+
+
+@pytest.mark.parametrize("etapa", ["curado", "cola"])
+@pytest.mark.parametrize("caso", FOTO, ids=repr)
+def test_un_boton_de_foto_viejo_no_salta_a_publicacion_una_nota_que_volvio_al_circuito(bot, caso, etapa):
+    """Leo reenvió el link de una nota que tenía un aviso de foto viejo: la nota está en 'curado' o 'cola'. El botón (o la foto
+    que llega después de «🔗 Agregar URL») no la manda a 'publicacion' sin pasar por el redactor ni por el Lector."""
+    r = _correr(bot, Caso("%s_en_%s" % (caso.nombre, etapa), etapa, caso.correr, None), prendida=True)
+    assert r.fila["stage"] == etapa and "image_id_override" not in r.content
+    assert r.despues == r.antes
+    assert any(YA_CAMBIO in str(t) for t in r.mundo.salida), r.mundo.salida
+
+
+@pytest.mark.parametrize("caso", FOTO, ids=repr)
+def test_un_boton_de_foto_sobre_una_publicada_con_el_logo_la_vuelve_a_publicar(bot, caso):
+    """El aviso «Publicada con el logo de ME» ofrece estos botones para una nota en 'done': ahí sí vuelve a 'publicacion'."""
+    r = _correr(bot, Caso(caso.nombre + "_en_done", "done", caso.correr, None, antes=_publicada), prendida=True)
+    assert r.fila["stage"] == "publicacion" and r.content["image_id_override"] in (77, 9001)
+    assert nh.FRENADA not in r.mundo.salida and not any(YA_CAMBIO in str(t) for t in r.mundo.salida)
+
+
+NUEVOS = [c for c, _ in VIEJOS] + [Caso(c.nombre + "_en_curado", "curado", c.correr, None) for c in FOTO]
+
+
+@pytest.mark.parametrize("caso", NUEVOS, ids=repr)
+def test_los_botones_viejos_con_la_bandera_apagada_hacen_lo_de_antes(main_antes, bot, caso):
+    antes = _correr(bot, caso, prendida=False, m=main_antes)
+    ahora = _correr(bot, caso, prendida=False)
+    assert _byte_a_byte(ahora.despues) == _byte_a_byte(antes.despues)
+    assert ahora.mundo.estado() == antes.mundo.estado()
+
+
+# ── revisión de B2.1 (🟡2): 🔀 Consolidar no deja ecos vivos si approve no pudo rechazarlos ─────────────────────────────
+
+def test_consolidar_rechaza_los_ecos_que_approve_no_pudo_rechazar(bot):
+    """approve rechaza los ecos adentro de un try: si no puede (base ocupada), lo anota en el log y devuelve True igual. Con
+    NOTAS_HARNESS el bot ya no los rechaza antes a mano: los que siguen en 'curado' los rechaza después, con la guarda y el
+    mismo motivo. Un eco frenado sigue frenado."""
+    def _ecos_y_approve_no_rechaza(h, jid, mundo):
+        _ecos(h, jid, mundo)
+        h.frenar(h.content(jid)["similar_job_ids"][1])
+        mundo.approve_no_rechaza = True
+    caso = Caso("consolidar_approve_no_rechaza", "curado", boton("h_cur_consolidar:{j}"), None, antes=_ecos_y_approve_no_rechaza)
+    r = _correr(bot, caso, prendida=True)
+    e1, e2 = r.content["similar_job_ids"]
+    assert r.fila["stage"] == "cola" and ("approve", r.jid) in r.mundo.llamadas
+    assert bot.h.fila(e1)["stage"] == "rejected" and bot.h.content(e1)["rejected_reason"] == "eco_de:%d" % r.jid
+    assert bot.h.broker.fue_frenado(e2) is True

@@ -26,6 +26,13 @@ HARNESS_DIR = os.environ.get("HARNESS_DIR", "/opt/me-harness")
 BANDERA = "NOTAS_HARNESS"
 FRENADA = "Está frenada (⛔). Si querés que salga, mandame de nuevo el link"
 _SI = {"1", "true", "on", "si", "sí", "yes"}
+# Las etapas en que una nota todavía anda (config.STAGES del harness + 'revision' y 'sin_imagen'); 'done' y 'rejected' no.
+# Para `desde`: un botón viejo (una lista o una tarjeta de antes) no mueve una nota que ya salió o ya se descartó.
+VIVAS = ("ingesta", "descubrimiento", "curado", "nutrir", "cola", "redaccion", "revision", "publicacion", "sin_imagen")
+# Los botones de foto (h_img_wpid, h_img_use y la foto que llega después de h_img_url) mandan la nota a 'publicacion': solo
+# desde el aviso «Publicada con el logo de ME» ('done') o una nota esperando foto. Una que volvió al circuito (Leo reenvió el
+# link) y está en 'curado' o 'cola' no salta a publicación sin pasar por el redactor ni por el Lector.
+DESDE_FOTO = ("done", "sin_imagen", "publicacion")
 
 _BROKER = None
 

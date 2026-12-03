@@ -8803,7 +8803,7 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
             # ── Cancelar job individual desde pendientes ──────────────────────
             elif action == "h_cola_cancel_job" and arg:
                 job_id = int(arg)
-                _r_nh = _nh.cambiar(job_id, stage="rejected")
+                _r_nh = _nh.cambiar(job_id, stage="rejected", desde=_nh.VIVAS)   # un botón viejo no cancela una que ya salió
                 if _r_nh is None:   # NOTAS_HARNESS apagada (o harness sin cambiar_nota): como siempre
                     with _sq.connect(_HDB) as _c_cj:
                         _c_cj.execute(
@@ -9067,7 +9067,8 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
             elif action_img == "h_img_wpid" and len(parts_img) >= 3:
                 # Leo eligió una imagen de la media library por su WP ID
                 wp_media_id = int(parts_img[2])
-                _r_nh = _nh.cambiar(job_id_img, stage="publicacion", patch={"image_id_override": wp_media_id})
+                _r_nh = _nh.cambiar(job_id_img, stage="publicacion", patch={"image_id_override": wp_media_id},
+                                    desde=_nh.DESDE_FOTO)
                 if _r_nh is None:   # NOTAS_HARNESS apagada (o harness sin cambiar_nota): como siempre
                     job_i = _br_img.get_job(job_id_img)
                     cj_i = {}
@@ -9118,7 +9119,8 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
                         pass
                 else:
                     # B2.1: con NOTAS_HARNESS el id va sobre el content de AHORA (si Leo frenó durante la subida, nada)
-                    _r_nh = _nh.cambiar(job_id_img, stage="publicacion", patch={"image_id_override": media_id})
+                    _r_nh = _nh.cambiar(job_id_img, stage="publicacion", patch={"image_id_override": media_id},
+                                        desde=_nh.DESDE_FOTO)
                     if _r_nh is None:   # NOTAS_HARNESS apagada (o harness sin cambiar_nota): como siempre
                         job_i = _br_img.get_job(job_id_img)
                         cj_i = {}
@@ -9159,11 +9161,12 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     row = _c.execute("SELECT content_json FROM jobs WHERE id=?", (jid,)).fetchone()
                     return _js.loads(row[0]) if row and row[0] else {}
 
-            def _save_state(jid, state, cambios=None, quitar=()):
+            def _save_state(jid, state, cambios=None, quitar=(), desde=None):
                 """Guarda la tarjeta. B2.1: con NOTAS_HARNESS solo `cambios` y `quitar` (lo que tocó este botón), sobre el
-                content de AHORA y con la guarda de frenado, y devuelve el resultado (el que llama mira `_nh.no_se_movio`).
-                Apagada (o harness sin cambiar_nota): reescribe `state` entero, como siempre, y devuelve None."""
-                _r = _nh.cambiar(jid, patch=cambios, quitar=quitar)
+                content de AHORA y con la guarda de frenado (y, con `desde`, solo si la nota sigue en esas etapas), y devuelve
+                el resultado (el que llama mira `_nh.no_se_movio`). Apagada (o harness sin cambiar_nota): reescribe `state`
+                entero, como siempre, y devuelve None."""
+                _r = _nh.cambiar(jid, patch=cambios, quitar=quitar, desde=desde)
                 if _r is None:
                     with _sq.connect(_HDB) as _c:
                         _c.execute("UPDATE jobs SET content_json=? WHERE id=?",
@@ -9549,12 +9552,26 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 # solo (pre_briefing 07:15/11:15/17:15) y un '=' las borraba (fix 2026-07-21).
                 _ya = state.get("multi_source_urls") or []
                 state["multi_source_urls"] = _ya + [u for u in multi_urls if u not in _ya]
-                if await _nh.no_se_movio(query.message, _save_state(
-                        job_id, state, _nh.sumar_a_lista("multi_source_urls", multi_urls)), job_id):
+                _r_cons = _save_state(job_id, state, _nh.sumar_a_lista("multi_source_urls", multi_urls), desde=("curado",))
+                if _r_cons is not None and _r_cons.get("estado") == "otra_etapa":
+                    # B2.1 (rev.): una tarjeta vieja sobre una nota que ya no está en el briefing (p. ej. ya salió) no la
+                    # aprueba otra vez. Lo mismo que dice ✅ Aprobar; por mensaje, porque el botón ya se contestó al entrar.
+                    await query.message.reply_text(f"La nota #{job_id} ya no está en curado ({_r_cons.get('stage')}).")
+                    return
+                if await _nh.no_se_movio(query.message, _r_cons, job_id):
                     return
                 # Aprobar el job primario → va a cola
                 inst = state.get("instructions", "")
                 _cur.approve(job_id, instructions=inst)
+                if _api_nh:
+                    # B2.1 (rev.): approve rechaza los ecos adentro de un try (si no puede, lo anota en el log y sigue). Los que
+                    # sigan en 'curado' se rechazan acá: con la guarda, el mismo motivo y solo si siguen en 'curado'.
+                    for _sid in similar_ids:
+                        try:
+                            _nh.cambiar(int(_sid), stage="rejected", patch={"rejected_reason": f"eco_de:{job_id}"},
+                                        desde=("curado",))
+                        except Exception as _e_eco:
+                            logger.warning(f"h_cur_consolidar #{job_id}: no pude rechazar el eco #{_sid}: {_e_eco}")
                 await query.message.delete()
                 await context.bot.send_message(
                     chat_id=query.message.chat_id,
@@ -12211,7 +12228,8 @@ async def handle_photo_message(update: Update, context: ContextTypes.DEFAULT_TYP
             img_bytes = _dl.content
             media_id  = await asyncio.to_thread(upload_image_bytes, img_bytes, "jpg")
             if media_id:
-                _r_nh = _nh.cambiar(job_id_photo, stage="publicacion", patch={"image_id_override": media_id})
+                _r_nh = _nh.cambiar(job_id_photo, stage="publicacion", patch={"image_id_override": media_id},
+                                    desde=_nh.DESDE_FOTO)
                 if _r_nh is None:   # NOTAS_HARNESS apagada (o harness sin cambiar_nota): como siempre
                     import sys as _sys_ph, json as _js_ph, sqlite3 as _sq_ph
                     _sys_ph.path.insert(0, "/opt/me-harness")
@@ -14372,9 +14390,10 @@ def _edito_get_descubrimientos(limit: int = 30):
 
 
 def _edito_promote_disc(job_id: int):
-    """B2.1: con NOTAS_HARNESS pasa por la guarda (una frenada no vuelve a 'curado') y devuelve el resultado; apagada (o
-    harness sin cambiar_nota), como siempre y devuelve None."""
-    _r = _nh.cambiar(job_id, stage="curado")
+    """B2.1: con NOTAS_HARNESS pasa por la guarda (una frenada no vuelve a 'curado') y solo si sigue en 'descubrimiento' (un
+    botón de una lista vieja no devuelve al briefing una nota que ya salió); devuelve el resultado. Apagada (o harness sin
+    cambiar_nota), como siempre y devuelve None."""
+    _r = _nh.cambiar(job_id, stage="curado", desde=("descubrimiento",))
     if _r is None:
         import sqlite3 as _sq
         with _sq.connect(_EDITO_DB) as conn:
@@ -14386,9 +14405,10 @@ def _edito_promote_disc(job_id: int):
 
 
 def _edito_reject_disc(job_id: int):
-    """B2.1: con NOTAS_HARNESS pasa por la guarda (no le pisa a una frenada el motivo «frenado_por_leo») y devuelve el
-    resultado; apagada (o harness sin cambiar_nota), como siempre y devuelve None."""
-    _r = _nh.cambiar(job_id, stage="rejected", patch={"rejected_reason": "descartado_leo"})
+    """B2.1: con NOTAS_HARNESS pasa por la guarda (no le pisa a una frenada el motivo «frenado_por_leo») y solo si sigue en
+    'descubrimiento' (un botón viejo no descarta una nota que ya salió); devuelve el resultado. Apagada (o harness sin
+    cambiar_nota), como siempre y devuelve None."""
+    _r = _nh.cambiar(job_id, stage="rejected", patch={"rejected_reason": "descartado_leo"}, desde=("descubrimiento",))
     if _r is None:
         import sqlite3 as _sq, json as _js
         with _sq.connect(_EDITO_DB) as conn:
