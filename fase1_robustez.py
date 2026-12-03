@@ -111,6 +111,9 @@ def huella_error(exc):
     tb = getattr(exc, "__traceback__", None)
     lugar = ultimo = None
     while tb is not None:
+        if tb.tb_frame.f_code in _CODIGOS_MEDICION:      # el envoltorio de B3 no es el lugar del error (revisión 3)
+            tb = tb.tb_next
+            continue
         c = tb.tb_frame.f_code.co_filename
         ultimo = f"{os.path.basename(c)}:{tb.tb_lineno}"
         if _es_del_bot(c):
@@ -193,6 +196,9 @@ def crear_manejador_errores(admin_id_getter, logger=None, avisos=None):
 # botón (nunca el resto del callback_data, que puede traer ids), si era alerta o texto, y si Telegram la aceptó o la rechazó.
 # No cambia nada: llama a la respuesta original y devuelve o relanza lo mismo. Se busca con `grep "B3: segunda respuesta"`.
 _B3_MAX_TOQUES = 1000
+# El código del envoltorio de `answer`: `huella_error` lo saltea, así el aviso de un error sigue diciendo la línea de main.py
+# (y dos botones distintos no comparten la huella ni el cupo de avisos). Revisión 3 de B3, 🟡2.
+_CODIGOS_MEDICION = set()
 
 
 def _prefijo_toque(data):
@@ -210,27 +216,35 @@ def instalar_medicion_respuestas(clase=None, logger=None):
     log = logger or logging.getLogger("fase1_robustez")
     vistos = {}                                   # id del toque → respuestas (orden de inserción: se poda lo más viejo)
 
+    # En INFO (revisión 3, 🟡1): el auditor del harness lee los WARNING del journal del bot y el «timeout» del texto de Telegram
+    # le parecía un timeout de red (gasto en GPT y un aviso falso a Leo). En INFO queda en el journal para el grep y nadie avisa.
     async def answer(self, *args, **kwargs):
-        qid = getattr(self, "id", None)
-        n = vistos.pop(qid, 0) + 1
-        vistos[qid] = n
-        while len(vistos) > _B3_MAX_TOQUES:
-            vistos.pop(next(iter(vistos)))
+        n = 1
+        try:                                      # medir nunca cambia lo que hace el bot
+            qid = getattr(self, "id", None)
+            n = vistos.pop(qid, 0) + 1
+            vistos[qid] = n
+            while len(vistos) > _B3_MAX_TOQUES:
+                vistos.pop(next(iter(vistos)))
+            if n > 1:
+                donde = _prefijo_toque(getattr(self, "data", None))
+                alerta = bool(kwargs.get("show_alert") or (len(args) > 1 and args[1]))
+                texto = bool(kwargs.get("text") or (args and args[0]))
+        except Exception:
+            n = 1
         if n == 1:
             return await original(self, *args, **kwargs)
-        donde = _prefijo_toque(getattr(self, "data", None))
-        alerta = bool(kwargs.get("show_alert") or (len(args) > 1 and args[1]))
-        texto = bool(kwargs.get("text") or (args and args[0]))
         try:
             r = await original(self, *args, **kwargs)
         except Exception as e:
-            log.warning("B3: segunda respuesta al mismo toque en callback:%s (n=%d, alerta=%s, texto=%s): RECHAZADA %s: %s",
-                        donde, n, alerta, texto, type(e).__name__, str(e)[:80])
+            log.info("B3: segunda respuesta al mismo toque en callback:%s (n=%d, alerta=%s, texto=%s): RECHAZADA %s: %s",
+                     donde, n, alerta, texto, type(e).__name__, str(e)[:80])
             raise
-        log.warning("B3: segunda respuesta al mismo toque en callback:%s (n=%d, alerta=%s, texto=%s): aceptada",
-                    donde, n, alerta, texto)
+        log.info("B3: segunda respuesta al mismo toque en callback:%s (n=%d, alerta=%s, texto=%s): aceptada",
+                 donde, n, alerta, texto)
         return r
 
+    _CODIGOS_MEDICION.add(answer.__code__)
     answer._b3_medido = True
     clase.answer = answer
     return True
