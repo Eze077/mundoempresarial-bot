@@ -184,3 +184,53 @@ def crear_manejador_errores(admin_id_getter, logger=None, avisos=None):
                 pass
 
     return _on_error
+
+
+# ── B3, paso 0: medir las respuestas repetidas a un mismo toque (3/12/2026) ───────────────────────────────────────────
+# Telegram acepta UNA respuesta por toque (answerCallbackQuery). handle_button contesta al entrar, así que una alerta o un
+# aviso que un handler manda después con query.answer(...) probablemente nunca le llega a Leo. Antes de arreglarlo (B3 del
+# plan v2.0), se mide con uso real: cada SEGUNDA respuesta al mismo toque deja una línea en el journal con el prefijo del
+# botón (nunca el resto del callback_data, que puede traer ids), si era alerta o texto, y si Telegram la aceptó o la rechazó.
+# No cambia nada: llama a la respuesta original y devuelve o relanza lo mismo. Se busca con `grep "B3: segunda respuesta"`.
+_B3_MAX_TOQUES = 1000
+
+
+def _prefijo_toque(data):
+    m_ = re.match(r"[a-z_]+", data or "")
+    return (m_.group(0).rstrip("_")[:40]) if m_ else "?"
+
+
+def instalar_medicion_respuestas(clase=None, logger=None):
+    """Envuelve `clase.answer` (por defecto telegram.CallbackQuery) para anotar las respuestas repetidas. Idempotente."""
+    if clase is None:
+        from telegram import CallbackQuery as clase
+    if getattr(clase.answer, "_b3_medido", False):
+        return False
+    original = clase.answer
+    log = logger or logging.getLogger("fase1_robustez")
+    vistos = {}                                   # id del toque → respuestas (orden de inserción: se poda lo más viejo)
+
+    async def answer(self, *args, **kwargs):
+        qid = getattr(self, "id", None)
+        n = vistos.pop(qid, 0) + 1
+        vistos[qid] = n
+        while len(vistos) > _B3_MAX_TOQUES:
+            vistos.pop(next(iter(vistos)))
+        if n == 1:
+            return await original(self, *args, **kwargs)
+        donde = _prefijo_toque(getattr(self, "data", None))
+        alerta = bool(kwargs.get("show_alert") or (len(args) > 1 and args[1]))
+        texto = bool(kwargs.get("text") or (args and args[0]))
+        try:
+            r = await original(self, *args, **kwargs)
+        except Exception as e:
+            log.warning("B3: segunda respuesta al mismo toque en callback:%s (n=%d, alerta=%s, texto=%s): RECHAZADA %s: %s",
+                        donde, n, alerta, texto, type(e).__name__, str(e)[:80])
+            raise
+        log.warning("B3: segunda respuesta al mismo toque en callback:%s (n=%d, alerta=%s, texto=%s): aceptada",
+                    donde, n, alerta, texto)
+        return r
+
+    answer._b3_medido = True
+    clase.answer = answer
+    return True

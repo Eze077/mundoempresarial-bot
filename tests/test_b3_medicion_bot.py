@@ -1,0 +1,103 @@
+# -*- coding: utf-8 -*-
+"""B3 paso 0 (3/12/2026): la medición de las respuestas repetidas a un mismo toque. Sin red, sin token."""
+import asyncio
+import logging
+import os
+import sys
+
+import pytest
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+import fase1_robustez as f1  # noqa: E402
+
+
+def _clase(falla_desde=None):
+    """Una CallbackQuery de juguete: `answer` anota las llamadas y, desde la respuesta N, falla como Telegram."""
+    class Q:
+        llamadas = []
+
+        def __init__(self, qid, data):
+            self.id, self.data = qid, data
+
+        async def answer(self, text=None, show_alert=None, **kw):
+            Q.llamadas.append((self.id, text, show_alert))
+            if falla_desde and sum(1 for c in Q.llamadas if c[0] == self.id) >= falla_desde:
+                raise RuntimeError("Query is too old and response timeout expired or query id is invalid")
+            return True
+    return Q
+
+
+def _log(caplog):
+    return [r.getMessage() for r in caplog.records if "B3:" in r.getMessage()]
+
+
+def test_la_primera_respuesta_no_anota_nada_y_pasa_igual(caplog):
+    Q = _clase()
+    assert f1.instalar_medicion_respuestas(Q, logging.getLogger("t_b3"))
+    with caplog.at_level(logging.WARNING):
+        assert asyncio.run(Q("1", "h_cur_approve_123").answer()) is True
+    assert Q.llamadas == [("1", None, None)] and _log(caplog) == []
+
+
+def test_la_segunda_respuesta_aceptada_se_anota_con_el_prefijo_y_sin_el_id(caplog):
+    Q = _clase()
+    f1.instalar_medicion_respuestas(Q, logging.getLogger("t_b3"))
+    q = Q("7", "h_cur_approve_23710")
+
+    async def toque():
+        await q.answer()
+        return await q.answer("La nota ya no está en curado", show_alert=True)
+    with caplog.at_level(logging.WARNING):
+        assert asyncio.run(toque()) is True
+    (linea,) = _log(caplog)
+    assert "callback:h_cur_approve" in linea and "alerta=True" in linea and "texto=True" in linea and "aceptada" in linea
+    assert "23710" not in linea                                 # nunca el resto del callback_data
+
+
+def test_la_segunda_respuesta_rechazada_se_anota_y_se_relanza_igual(caplog):
+    Q = _clase(falla_desde=2)
+    f1.instalar_medicion_respuestas(Q, logging.getLogger("t_b3"))
+    q = Q("9", "pip_close")
+
+    async def toque():
+        await q.answer()
+        await q.answer()
+    with caplog.at_level(logging.WARNING), pytest.raises(RuntimeError):
+        asyncio.run(toque())
+    (linea,) = _log(caplog)
+    assert "callback:pip_close" in linea and "RECHAZADA RuntimeError" in linea and "alerta=False" in linea
+
+
+def test_es_idempotente_y_toques_distintos_no_se_mezclan(caplog):
+    Q = _clase()
+    assert f1.instalar_medicion_respuestas(Q) is True
+    assert f1.instalar_medicion_respuestas(Q) is False          # no se envuelve dos veces
+    with caplog.at_level(logging.WARNING):
+        asyncio.run(Q("a", "x").answer())
+        asyncio.run(Q("b", "x").answer())
+    assert _log(caplog) == []
+
+
+def test_la_memoria_de_toques_tiene_tope(monkeypatch):
+    monkeypatch.setattr(f1, "_B3_MAX_TOQUES", 5)
+    Q = _clase()
+    f1.instalar_medicion_respuestas(Q)
+    for i in range(50):
+        asyncio.run(Q(str(i), "x").answer())
+    viejo = Q.answer.__closure__                                   # el dict de toques vive en el cierre
+    vistos = [c.cell_contents for c in viejo if isinstance(c.cell_contents, dict)][0]
+    assert len(vistos) == 5
+
+
+def test_main_instala_la_medicion_despues_del_manejador_de_errores():
+    src = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "main.py"), encoding="utf-8").read()
+    i = src.index("app.add_error_handler(_f1.crear_manejador_errores(")
+    assert src.index("_f1.instalar_medicion_respuestas(logger=logger)") > i
+
+
+def test_con_la_clase_real_de_telegram_envuelve_y_restaura(monkeypatch):
+    from telegram import CallbackQuery
+    monkeypatch.setattr(CallbackQuery, "answer", CallbackQuery.answer)   # monkeypatch la restaura al final
+    assert f1.instalar_medicion_respuestas() is True
+    assert getattr(CallbackQuery.answer, "_b3_medido", False)
