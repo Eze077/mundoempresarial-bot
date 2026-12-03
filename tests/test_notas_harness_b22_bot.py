@@ -338,3 +338,11 @@ def test_las_altas_con_un_harness_sin_b22_van_por_el_insert_de_antes(main_b21, b
         _, _, foto_ahora = _altas(bot, True, broker_nh=_broker_b21(bot.h))
     assert _byte_a_byte(foto_ahora) == _byte_a_byte(foto_antes)
     assert any("no tiene B2.2" in x.getMessage() for x in caplog.records if x.name == "notas_harness")
+
+
+def test_titulo_en_la_cola_sobre_una_frenada_borra_el_mensaje_que_lo_pedia(bot):
+    """Revisión B2.2 (⚪4): el aviso «Está frenada» sale y el mensaje que pedía el título no queda en el chat."""
+    caso = Caso("cola_title_prompt", "cola", texto("awaiting_cola_title_for", LEO, {"awaiting_cola_title_prompt_id": 71}), None)
+    r = _correr(bot, caso, b21=True, b22=True, frenar=True)
+    assert r.despues == r.antes and 71 in r.mundo.borrados
+    assert any(nh.FRENADA in str(t) for t in r.mundo.salida)

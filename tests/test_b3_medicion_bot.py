@@ -203,3 +203,24 @@ def test_si_medir_falla_el_boton_contesta_igual(caplog):
     q = Q("1", "x")
     q.id = ["no", "hasheable"]
     assert asyncio.run(q.answer("hola")) is True and Q.llamadas == [(["no", "hasheable"], "hola", None)]
+
+
+@pytest.mark.parametrize("donde_falla", ["prefijo", "poda"])
+def test_si_medir_falla_en_la_segunda_respuesta_el_boton_contesta_una_vez(clase_real, monkeypatch, caplog, donde_falla):
+    """Revisión 4 de B3 (⚪): n>1 y algo de lo que mide falla a mitad de camino: sin NameError, una sola llamada a Telegram."""
+    f1.instalar_medicion_respuestas(logger=logging.getLogger("t_b3"))
+    bot = BotFalso()
+    q = _query("pip_close", bot)
+
+    async def toque():
+        a = await q.answer()
+        if donde_falla == "prefijo":
+            monkeypatch.setattr(f1, "_prefijo_toque", lambda d: 1 / 0)
+        else:
+            monkeypatch.setattr(f1, "_B3_MAX_TOQUES", "x")          # len(vistos) > "x": TypeError en la poda
+        b = await q.answer("hola", True)
+        return a, b
+    with caplog.at_level(logging.DEBUG):
+        assert asyncio.run(toque()) == (True, True)
+    assert len(bot.llamadas) == 2 and bot.llamadas[1]["text"] == "hola" and bot.llamadas[1]["show_alert"] is True
+    assert not [r for r in caplog.records if "B3:" in r.getMessage()]

@@ -5495,6 +5495,9 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE):
             _stage_ct  = ""
             _r_nh = _nh.cambiar(job_id, decidir=_nh.fijar_titulo(new_title))   # B2.2: con la guarda de frenado
             if await _nh.no_se_movio(update.message, _r_nh, job_id):
+                if prompt_id:   # el mensaje que pedía el título no queda en el chat (revisión B2.2, ⚪4)
+                    try: await context.bot.delete_message(update.message.chat_id, prompt_id)
+                    except Exception: pass
                 return
             if _r_nh is not None:
                 _wp_pid_ct, _stage_ct = _r_nh["wp_post_id"], _r_nh["stage"] or ""
