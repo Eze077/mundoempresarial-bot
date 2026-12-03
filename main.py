@@ -4470,9 +4470,16 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE):
         _fdate = context.user_data.pop("awaiting_finde_corr")
         import sqlite3 as _sqf
         from datetime import datetime as _dtf
-        with _sqf.connect("/opt/me-harness/harness.db") as _c:
-            _c.execute("UPDATE finde_approval SET status='corregir', feedback=?, updated_at=? WHERE date=?",
-                       (text_in, _dtf.utcnow().isoformat(), _fdate))
+        _b3 = _nh.broker_3()   # B2.3: con NOTAS_HARNESS_3 lo hace el broker (mismo SQL); apagada, lo de siempre
+        if _b3 is not None:
+            _r_f = _b3.finde_approval_cambiar(_fdate, status="corregir", feedback=text_in)
+            if _r_f != "ok":   # ya salió (o no hay resumen de ese día): no cambió nada
+                await update.message.reply_text(_nh.texto_finde(_r_f))
+                return
+        else:
+            with _sqf.connect("/opt/me-harness/harness.db") as _c:
+                _c.execute("UPDATE finde_approval SET status='corregir', feedback=?, updated_at=? WHERE date=?",
+                           (text_in, _dtf.utcnow().isoformat(), _fdate))
         await update.message.reply_text("✏️ Listo, rehago el texto con tus indicaciones y te lo reenvío para revisar.")
         return
     if context.user_data.get("awaiting_finde_reprog"):
@@ -4485,9 +4492,16 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await update.message.reply_text("Hora inválida. Escribila como HH:MM (ej: 10:30):")
             return
         hh, mm = int(m.group(1)), int(m.group(2))
-        with _sqf.connect("/opt/me-harness/harness.db") as _c:
-            _c.execute("UPDATE finde_approval SET publish_at=?, updated_at=? WHERE date=?",
-                       (f"{_fdate}T{hh:02d}:{mm:02d}:00", _dtf.utcnow().isoformat(), _fdate))
+        _b3 = _nh.broker_3()   # B2.3: con NOTAS_HARNESS_3 lo hace el broker (mismo SQL); apagada, lo de siempre
+        if _b3 is not None:
+            _r_f = _b3.finde_approval_cambiar(_fdate, publish_at=f"{_fdate}T{hh:02d}:{mm:02d}:00")
+            if _r_f != "ok":   # ya salió (o no hay resumen de ese día): no cambió nada
+                await update.message.reply_text(_nh.texto_finde(_r_f))
+                return
+        else:
+            with _sqf.connect("/opt/me-harness/harness.db") as _c:
+                _c.execute("UPDATE finde_approval SET publish_at=?, updated_at=? WHERE date=?",
+                           (f"{_fdate}T{hh:02d}:{mm:02d}:00", _dtf.utcnow().isoformat(), _fdate))
         await update.message.reply_text(f"🕘 Reprogramado: el resumen sale a las {hh:02d}:{mm:02d}.")
         return
 
@@ -4961,27 +4975,6 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE):
                         pass
             else:
                 await update.message.reply_text("⚠️ No se reconoció ninguna etiqueta.")
-        except Exception as _e:
-            await update.message.reply_text(f"❌ Error: {_e}")
-        return
-
-    # ── Harness: esperando etiquetas para nota en cola de publicación ──────
-    if context.user_data.get("awaiting_cola_tags_for"):
-        job_id = context.user_data.pop("awaiting_cola_tags_for")
-        import sys as _sys, sqlite3 as _sq, json as _js, re as _re
-        _sys.path.insert(0, "/opt/me-harness")
-        try:
-            tags = [t.strip().lower() for t in _re.split(r'[,.]| - ', text_in)
-                    if t.strip() and len(t.strip()) > 1]
-            with _sq.connect("/opt/me-harness/harness.db") as _c:
-                row = _c.execute("SELECT content_json FROM jobs WHERE id=?", (job_id,)).fetchone()
-                state = _js.loads(row[0]) if row and row[0] else {}
-                state["matched_kw"] = tags
-                _c.execute("UPDATE jobs SET content_json=? WHERE id=?", (_js.dumps(state), job_id))
-            await update.message.reply_text(
-                f"🏷 Etiquetas guardadas: <code>{', '.join(t.title() for t in tags)}</code>",
-                parse_mode="HTML"
-            )
         except Exception as _e:
             await update.message.reply_text(f"❌ Error: {_e}")
         return
@@ -14291,6 +14284,9 @@ def _edito_get_temas():
     """Retorna temas raíz (sin padre) activos."""
     import sqlite3 as _sq
     try:
+        _b3 = _nh.broker_3()   # B2.3: con NOTAS_HARNESS_3 lo hace el broker (mismo SQL); apagada, lo de siempre
+        if _b3 is not None:
+            return _b3.get_temas_raiz()
         with _sq.connect(_EDITO_DB) as conn:
             conn.row_factory = _sq.Row
             rows = conn.execute(
@@ -14308,6 +14304,9 @@ def _edito_get_negras():
     """Temas en lista negra: no aparecen en la lista de temas, se ven (y se sacan) desde acá."""
     import sqlite3 as _sq
     try:
+        _b3 = _nh.broker_3()   # B2.3: con NOTAS_HARNESS_3 lo hace el broker (mismo SQL); apagada, lo de siempre
+        if _b3 is not None:
+            return _b3.get_temas_lista_negra()
         with _sq.connect(_EDITO_DB) as conn:
             conn.row_factory = _sq.Row
             rows = conn.execute(
@@ -14322,6 +14321,9 @@ def _edito_get_negras():
 def _edito_get_subtemas(parent_id: int):
     import sqlite3 as _sq
     try:
+        _b3 = _nh.broker_3()   # B2.3: con NOTAS_HARNESS_3 lo hace el broker (mismo SQL); apagada, lo de siempre
+        if _b3 is not None:
+            return _b3.get_subtemas(parent_id)
         with _sq.connect(_EDITO_DB) as conn:
             conn.row_factory = _sq.Row
             rows = conn.execute(
@@ -14337,6 +14339,9 @@ def _edito_get_subtemas(parent_id: int):
 def _edito_count_subtemas(parent_id: int) -> int:
     import sqlite3 as _sq
     try:
+        _b3 = _nh.broker_3()   # B2.3: con NOTAS_HARNESS_3 lo hace el broker (mismo SQL); apagada, lo de siempre
+        if _b3 is not None:
+            return _b3.contar_subtemas(parent_id)
         with _sq.connect(_EDITO_DB) as conn:
             row = conn.execute(
                 "SELECT COUNT(*) FROM temas WHERE parent_id=?", (parent_id,)
@@ -14348,6 +14353,9 @@ def _edito_count_subtemas(parent_id: int) -> int:
 
 def _edito_set_parent(subtema_id: int, parent_id):
     import sqlite3 as _sq
+    _b3 = _nh.broker_3()   # B2.3: con NOTAS_HARNESS_3 lo hace el broker (mismo SQL); apagada, lo de siempre
+    if _b3 is not None:
+        return _b3.set_tema_parent(subtema_id, parent_id)
     with _sq.connect(_EDITO_DB) as conn:
         conn.execute("UPDATE temas SET parent_id=? WHERE id=?", (parent_id, subtema_id))
 
@@ -14357,8 +14365,12 @@ def _edito_make_independent(subtema_id: int):
 
 
 def _edito_unificar(src_id: int, dst_id: int):
-    """Fusiona src en dst: suma n_notas, mueve subtemas de src a dst, cierra src."""
+    """Fusiona src en dst: suma n_notas, mueve subtemas de src a dst, cierra src. B2.3: con NOTAS_HARNESS_3 devuelve el estado
+    de broker.unificar_temas ('ok', o 'ya_cerrado' / 'mismo' / 'no_existe' sin tocar nada); apagada, None."""
     import sqlite3 as _sq
+    _b3 = _nh.broker_3()   # B2.3: con NOTAS_HARNESS_3 lo hace el broker (mismo SQL); apagada, lo de siempre
+    if _b3 is not None:
+        return _b3.unificar_temas(src_id, dst_id)
     with _sq.connect(_EDITO_DB) as conn:
         src = conn.execute("SELECT n_notas FROM temas WHERE id=?", (src_id,)).fetchone()
         if src:
@@ -14370,6 +14382,9 @@ def _edito_unificar(src_id: int, dst_id: int):
 def _edito_get_tema(tema_id: int):
     import sqlite3 as _sq
     try:
+        _b3 = _nh.broker_3()   # B2.3: con NOTAS_HARNESS_3 lo hace el broker (mismo SQL); apagada, lo de siempre
+        if _b3 is not None:
+            return _b3.get_tema(tema_id)
         with _sq.connect(_EDITO_DB) as conn:
             conn.row_factory = _sq.Row
             row = conn.execute("SELECT * FROM temas WHERE id=?", (tema_id,)).fetchone()
@@ -14380,18 +14395,27 @@ def _edito_get_tema(tema_id: int):
 
 def _edito_set_tema_estado(tema_id: int, estado: str):
     import sqlite3 as _sq
+    _b3 = _nh.broker_3()   # B2.3: con NOTAS_HARNESS_3 lo hace el broker (mismo SQL); apagada, lo de siempre
+    if _b3 is not None:
+        return _b3.set_tema_estado(tema_id, estado)
     with _sq.connect(_EDITO_DB) as conn:
         conn.execute("UPDATE temas SET estado=? WHERE id=?", (estado, tema_id))
 
 
 def _edito_set_tema_nivel(tema_id: int, nivel: str):
     import sqlite3 as _sq
+    _b3 = _nh.broker_3()   # B2.3: con NOTAS_HARNESS_3 lo hace el broker (mismo SQL); apagada, lo de siempre
+    if _b3 is not None:
+        return _b3.set_tema_nivel(tema_id, nivel)
     with _sq.connect(_EDITO_DB) as conn:
         conn.execute("UPDATE temas SET nivel=? WHERE id=?", (nivel, tema_id))
 
 
 def _edito_rename_tema(tema_id: int, nuevo_nombre: str):
     import sqlite3 as _sq
+    _b3 = _nh.broker_3()   # B2.3: con NOTAS_HARNESS_3 lo hace el broker (mismo SQL); apagada, lo de siempre
+    if _b3 is not None:
+        return _b3.renombrar_tema(tema_id, nuevo_nombre)
     with _sq.connect(_EDITO_DB) as conn:
         conn.execute("UPDATE temas SET nombre=? WHERE id=?", (nuevo_nombre.strip(), tema_id))
 
@@ -14399,6 +14423,9 @@ def _edito_rename_tema(tema_id: int, nuevo_nombre: str):
 def _edito_upsert_tema(nombre: str, nivel: str, parent_id=None):
     import sqlite3 as _sq
     from datetime import datetime as _dt
+    _b3 = _nh.broker_3()   # B2.3: con NOTAS_HARNESS_3 lo hace el broker (mismo SQL); apagada, lo de siempre
+    if _b3 is not None:
+        return _b3.alta_tema_leo(nombre, nivel, parent_id)
     now = _dt.utcnow().isoformat()
     with _sq.connect(_EDITO_DB) as conn:
         row = conn.execute("SELECT id FROM temas WHERE nombre=?", (nombre,)).fetchone()
@@ -15541,7 +15568,13 @@ async def handle_edito_button(update: Update, context: ContextTypes.DEFAULT_TYPE
         parts  = d.split("_")
         src_id = int(parts[2])
         dst_id = int(parts[3])
-        await asyncio.to_thread(_edito_unificar, src_id, dst_id)
+        _r_unif = await asyncio.to_thread(_edito_unificar, src_id, dst_id)
+        if _r_unif not in (None, "ok"):   # B2.3: no se tocó nada (ya cerrado, el mismo o no existe)
+            await query.edit_message_text(
+                _nh.texto_tema(_r_unif),
+                reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("↩ Temas", callback_data="edito_main")]]),
+            )
+            return
         dst = await asyncio.to_thread(_edito_get_tema, dst_id)
         dname = dst["nombre"] if dst else f"#{dst_id}"
         await _edito_toast(query, f"✅ Unificado en «{dname}»", show_alert=False)
@@ -15617,8 +15650,12 @@ async def on_finde_approval_cb(update: Update, context: ContextTypes.DEFAULT_TYP
         return
     action = action[len("fap_"):]
     HDB = "/opt/me-harness/harness.db"
+    _b3 = _nh.broker_3()   # B2.3: con NOTAS_HARNESS_3 lo hace el broker (mismo SQL); apagada, lo de siempre
 
     def _set(**fields):
+        """Con NOTAS_HARNESS_3, el estado de broker.finde_approval_cambiar ('ok', 'ya_salio' o 'no_existe'); apagada, None."""
+        if _b3 is not None:
+            return _b3.finde_approval_cambiar(fdate, **fields)
         fields["updated_at"] = _dtf.utcnow().isoformat()
         with _sqf.connect(HDB) as conn:
             ex = conn.execute("SELECT 1 FROM finde_approval WHERE date=?", (fdate,)).fetchone()
@@ -15632,22 +15669,42 @@ async def on_finde_approval_cb(update: Update, context: ContextTypes.DEFAULT_TYP
                     (fdate, *fields.values()))
 
     def _hora():
+        if _b3 is not None:
+            r = _b3.finde_approval_get(fdate) or {}
+            return ((r.get("publish_at") or "") or "")[11:16] or "09:00"
         with _sqf.connect(HDB) as conn:
             r = conn.execute("SELECT publish_at FROM finde_approval WHERE date=?", (fdate,)).fetchone()
         return ((r[0] if r and r[0] else "") or "")[11:16] or "09:00"
 
+    async def _no_cambio(r) -> bool:
+        """B2.3: si el botón no cambió nada (el resumen ya salió o no está), saca los botones, lo dice y devuelve True."""
+        if r in (None, "ok"):
+            return False
+        try: await query.edit_message_reply_markup(reply_markup=None)
+        except Exception: pass
+        await query.message.reply_text(_nh.texto_finde(r))
+        return True
+
+    if _b3 is not None and action in ("corregir", "reprog"):   # B2.3: no pedirle un texto o una hora que no se van a usar
+        _rec = _b3.finde_approval_get(fdate)
+        if await _no_cambio("no_existe" if not _rec else "ya_salio" if _rec.get("status") == "posted" else "ok"):
+            return
+
     if action == "aprobar":
-        _set(status="aprobado")
+        if await _no_cambio(_set(status="aprobado")):
+            return
         try: await query.edit_message_reply_markup(reply_markup=None)
         except Exception: pass
         await query.message.reply_text(f"✅ Aprobado — el resumen sale al canal a las {_hora()}.")
     elif action == "nopub":
-        _set(status="no_publicar")
+        if await _no_cambio(_set(status="no_publicar")):
+            return
         try: await query.edit_message_reply_markup(reply_markup=None)
         except Exception: pass
         await query.message.reply_text("🚫 Listo, el resumen NO se publica en el canal.")
     elif action == "cancel":
-        _set(status="cancelado")
+        if await _no_cambio(_set(status="cancelado")):
+            return
         try: await query.edit_message_reply_markup(reply_markup=None)
         except Exception: pass
         await query.message.reply_text(f"✖️ Cerrado. Sigue todo igual: sale a las {_hora()}.")

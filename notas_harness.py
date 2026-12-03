@@ -18,6 +18,10 @@ B2.2 (3/12/2026): el título (fijarlo, restaurarlo, la corrección ortográfica)
 desde un tweet o un evento también pasan por el broker (`cambiar_nota` con `columnas`/`decidir`, y `alta_nota`). Bandera aparte,
 `NOTAS_HARNESS_2`, igual de estricta: una llamada con `columnas` o `decidir`, o un `alta`, solo va por el broker con ella
 prendida (y un harness que ya tenga B2.2); si no, devuelve None y main.py hace lo de siempre.
+B2.3 (3/12/2026): los temas del /edito (leerlos, nivel, estado, padre, nombre, unificar, alta) y los botones del resumen finde los
+escribe el broker (`broker_3()`). Bandera aparte, `NOTAS_HARNESS_3`, igual de estricta; apagada (o un harness sin B2.3), None y
+main.py hace lo de siempre. Dos reglas nuevas: unificar un tema ya cerrado no le vuelve a sumar las notas al destino, y un botón
+del finde sobre un resumen que ya salió no cambia nada y lo dice.
 Sin claves ni datos personales: el repo del bot es público.
 """
 import logging
@@ -29,6 +33,7 @@ logger = logging.getLogger("notas_harness")
 HARNESS_DIR = os.environ.get("HARNESS_DIR", "/opt/me-harness")
 BANDERA = "NOTAS_HARNESS"
 BANDERA_2 = "NOTAS_HARNESS_2"
+BANDERA_3 = "NOTAS_HARNESS_3"
 FRENADA = "Está frenada (⛔). Si querés que salga, mandame de nuevo el link"
 _SI = {"1", "true", "on", "si", "sí", "yes"}
 # Para `excepto`: un botón viejo (una lista o una tarjeta de antes) no mueve una nota que ya salió o ya se descartó. Revisión 2
@@ -70,7 +75,17 @@ def set_broker(b):
 def disponible(parte=1) -> bool:
     """¿Va la API nueva? Bandera prendida Y el harness cargado tiene `cambiar_nota`. Si la bandera está prendida y el harness
     no la tiene (o el bot no se reinició después de bajarlo), lo anota en el log y devuelve False: el camino de antes.
-    parte=2 (B2.2): NOTAS_HARNESS_2 prendida y un harness con `alta_nota` y las columnas de `cambiar_nota`."""
+    parte=2 (B2.2): NOTAS_HARNESS_2 prendida y un harness con `alta_nota` y las columnas de `cambiar_nota`.
+    parte=3 (B2.3): NOTAS_HARNESS_3 prendida y un harness con `unificar_temas` y `finde_approval_cambiar`."""
+    if parte == 3:
+        if not activo(BANDERA_3):
+            return False
+        b = _broker()
+        if getattr(b, "unificar_temas", None) is None or getattr(b, "finde_approval_cambiar", None) is None:
+            logger.warning("%s prendida pero el harness no tiene B2.3 (broker.unificar_temas / finde_approval_cambiar): los "
+                           "temas y el finde van por el camino de antes. Hay que bajar el harness y reiniciar el bot.", BANDERA_3)
+            return False
+        return True
     if parte == 2:
         if not activo(BANDERA_2):
             return False
@@ -109,6 +124,25 @@ def alta(stage, source_url, title, content, score, hilo, instructions):
     if not disponible(2):
         return None
     return _broker().alta_nota(stage, source_url, title, content, score, hilo, instructions)
+
+
+def broker_3():
+    """B2.3: el broker del harness si NOTAS_HARNESS_3 está prendida y el harness tiene B2.3; si no, None y el que llama hace lo
+    de siempre. Los errores de la base suben, como en `cambiar`."""
+    return _broker() if disponible(3) else None
+
+
+def texto_tema(estado) -> str:
+    """Lo que se le dice a Leo cuando «Unificar» no tocó nada. Texto plano."""
+    return {"ya_cerrado": "Ese tema ya estaba cerrado (unificado antes): no sumé nada.",
+            "mismo": "Es el mismo tema: no toqué nada."}.get(estado, "No encontré uno de los dos temas: no toqué nada.")
+
+
+def texto_finde(estado) -> str:
+    """Lo que se le dice a Leo cuando un botón del resumen finde no cambió nada. Texto plano."""
+    if estado == "ya_salio":
+        return "Ese resumen ya salió al canal: no cambié nada."
+    return "No encontré el resumen de ese día: no cambié nada."
 
 
 def fijar_titulo(nuevo):
