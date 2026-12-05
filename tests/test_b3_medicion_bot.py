@@ -86,8 +86,8 @@ def test_la_memoria_de_toques_tiene_tope(monkeypatch):
     f1.instalar_medicion_respuestas(Q)
     for i in range(50):
         asyncio.run(Q(str(i), "x").answer())
-    viejo = Q.answer.__closure__                                   # el dict de toques vive en el cierre
-    vistos = [c.cell_contents for c in viejo if isinstance(c.cell_contents, dict)][0]
+    nombres = Q.answer.__code__.co_freevars                         # el dict de toques vive en el cierre (por nombre:
+    vistos = Q.answer.__closure__[nombres.index("vistos")].cell_contents   # desde el paso 1 hay otro dict, `avisados`)
     assert len(vistos) == 5
 
 

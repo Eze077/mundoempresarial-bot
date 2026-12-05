@@ -215,18 +215,20 @@ def _prefijo_toque(data):
 # - Destino: SOLO el privado de quien tocó (pasó el control de acceso). Si el botón está en ese privado, el aviso le responde;
 #   un botón de un grupo o un canal nunca escribe ahí (revisión 1, 🔴1).
 # - Sale en una tarea aparte: el botón no lo espera, no se demora el toque siguiente y cancelar el handler no lo toca (🔴3).
-# - El mismo botón (mismo mensaje y mismo callback) con el mismo texto dentro de 60 s sale una vez: otro botón con el mismo
-#   error sí sale (🔴2). La clave se reserva antes de mandar y se libera si no salió.
+# - UN aviso por toque (el id del toque es único): si una rama contesta dos alertas al mismo toque, va la primera. Cada toque
+#   nuevo es otro aviso. Sin ventanas de tiempo ni claves compartidas entre botones (revisión 2: la deduplicación por texto
+#   dio dos 🔴 seguidos, se simplificó).
 # Bandera B3_AVISO_CHAT: prendida si no está; «0» (o off/no/false) la apaga y todo queda como en el paso 0, que solo mide.
 _B3_AVISO_APAGADA = {"0", "off", "no", "false", "apagado", "apagada"}
-_B3_AVISO_MISMO_S = 60          # el mismo botón con el mismo texto dentro de este lapso sale una sola vez (toques repetidos)
 _B3_AVISO_MAX_CHARS = 1000      # las alertas de Telegram llegan a 200; el tope es por las dudas
 _B3_AVISO_TIMEOUT_S = 10        # tope del envío (en su tarea: el botón no lo espera)
-_b3_avisos_recientes = {}       # (destino, mensaje, callback, texto) → time.monotonic() de la reserva o del envío
 _b3_tareas = set()              # los envíos en curso (referencia fuerte: si no, el recolector se puede llevar la tarea)
+# Valor de una clave en una URL o en un texto (`token=…`, `access_token=…`): hasta &, #, espacio o comilla.
 _RE_CLAVE_EN_URL = re.compile(r"(?i)\b(access_token|token|api_key|apikey|key|secret|password|passwd|pwd|signature|sig|auth)"
-                              r"=([^&\s\"']+)")
-_RE_CABECERA = re.compile(r"(?i)\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]{8,}")
+                              r"=([^&#\s\"']+)")
+_RE_USUARIO_EN_URL = re.compile(r"(?i)\b([a-z][a-z0-9+.-]*://)[^/\s:@]+:[^/\s@]+@")    # https://usuario:clave@host
+_RE_BEARER = re.compile(r"(?i)\bbearer\s+[^\s\"',]+")
+_RE_BASIC = re.compile(r"(?i)(authorization\b\W{0,3}basic)\s+[^\s\"',]+")
 
 
 def b3_aviso_prendido():
@@ -247,59 +249,65 @@ def _texto_alerta(args, kwargs):
 
 
 def _tapar_aviso(texto):
-    """log_filtro.tapar (tokens de bot y claves conocidas) + claves en una URL (`token=…`, `access_token=…`) y cabeceras
-    `Bearer …`/`Basic …`: el aviso queda en el chat."""
+    """log_filtro.tapar (tokens de bot y claves conocidas) + claves en URLs (`token=…`, `usuario:clave@`) y cabeceras
+    `Bearer …` / `Authorization: Basic …`. El destino es el privado de quien tocó: esto es por las dudas."""
     import log_filtro
     texto = log_filtro.tapar(texto)
     texto = _RE_CLAVE_EN_URL.sub(lambda m: m.group(1) + "=<oculto>", texto)
-    return _RE_CABECERA.sub(lambda m: m.group(1) + " <oculto>", texto)
+    texto = _RE_USUARIO_EN_URL.sub(lambda m: m.group(1) + "<oculto>@", texto)
+    texto = _RE_BEARER.sub("Bearer <oculto>", texto)
+    return _RE_BASIC.sub(lambda m: m.group(1) + " <oculto>", texto)
 
 
 def _programar_aviso(q, texto, donde, log):
     """Agenda el aviso en una tarea aparte, al privado de quien tocó. Sincrónica y nunca lanza: el botón sigue igual aunque
     el aviso no salga."""
-    clave = None
+    envio = None
     try:
         destino = getattr(getattr(q, "from_user", None), "id", None)
         if not isinstance(destino, int):
             return
-        texto = _tapar_aviso(texto)[:_B3_AVISO_MAX_CHARS]
         msg = getattr(q, "message", None)
         mid = getattr(msg, "message_id", None)
-        ahora = _time.monotonic()
-        for k in [k for k, t in _b3_avisos_recientes.items() if ahora - t >= _B3_AVISO_MISMO_S]:
-            _b3_avisos_recientes.pop(k, None)
-        if (destino, mid, getattr(q, "data", None), texto) in _b3_avisos_recientes:
-            log.info("B3 aviso al chat: el mismo botón con el mismo aviso hace menos de %d s en callback:%s, no lo repito",
-                     _B3_AVISO_MISMO_S, donde)
-            return
-        kw = {"chat_id": destino, "text": texto, "disable_notification": True}
+        kw = {"chat_id": destino, "text": _tapar_aviso(texto)[:_B3_AVISO_MAX_CHARS], "disable_notification": True}
         if getattr(getattr(msg, "chat", None), "id", None) == destino and isinstance(mid, int):   # el botón está en el privado
             from telegram import ReplyParameters
             kw["reply_parameters"] = ReplyParameters(message_id=mid, allow_sending_without_reply=True)
-        bot = q.get_bot()
-        clave = (destino, mid, getattr(q, "data", None), texto)
-        _b3_avisos_recientes[clave] = ahora               # reservada antes de mandar: dos toques seguidos no salen dos veces
-        tarea = asyncio.get_running_loop().create_task(_mandar_aviso(bot, kw, clave, donde, log))
+        envio = _mandar_aviso(q.get_bot(), kw, donde, log)
+        tarea = asyncio.get_running_loop().create_task(envio)
+        envio = None                                       # ya es de la tarea
         _b3_tareas.add(tarea)
         tarea.add_done_callback(_b3_tareas.discard)
     except Exception as e:
         try:
-            if clave is not None:
-                _b3_avisos_recientes.pop(clave, None)      # no se agendó: que un toque nuevo lo pueda intentar
+            if envio is not None:
+                envio.close()                              # no se llegó a agendar: que no quede «never awaited»
             log.info("B3 aviso al chat: no salió en callback:%s: %s", donde, type(e).__name__)
         except Exception:
             pass
 
 
-async def _mandar_aviso(bot, kw, clave, donde, log):
+async def _mandar_aviso(bot, kw, donde, log):
+    """Manda el aviso con tope de tiempo. No lanza (salvo la cancelación, que se anota y sigue): así la tarea nunca deja
+    una excepción sin recoger."""
     try:
         await asyncio.wait_for(bot.send_message(**kw), timeout=_B3_AVISO_TIMEOUT_S)
-        _b3_avisos_recientes[clave] = _time.monotonic()    # los 60 s cuentan desde que salió
+    except asyncio.CancelledError:
+        try:
+            log.info("B3 aviso al chat: cortado (el bot se está cerrando) en callback:%s", donde)
+        except Exception:
+            pass
+        raise
+    except Exception as e:
+        try:
+            log.info("B3 aviso al chat: no salió en callback:%s: %s", donde, type(e).__name__)
+        except Exception:
+            pass
+        return
+    try:
         log.info("B3 aviso al chat: mandado en callback:%s", donde)
-    except Exception as e:                                 # CancelledError no entra: al cerrar el bot, la tarea se cancela y listo
-        _b3_avisos_recientes.pop(clave, None)               # no salió: un toque nuevo lo puede volver a intentar
-        log.info("B3 aviso al chat: no salió en callback:%s: %s", donde, type(e).__name__)
+    except Exception:
+        pass
 
 
 async def b3_esperar_avisos():
@@ -318,6 +326,7 @@ def instalar_medicion_respuestas(clase=None, logger=None):
     original = clase.answer
     log = logger or logging.getLogger("fase1_robustez")
     vistos = {}                                   # id del toque → respuestas (orden de inserción: se poda lo más viejo)
+    avisados = {}                                 # id del toque → ya mandó su aviso al privado (paso 1): uno por toque
 
     # En INFO (revisión 3, 🟡1): el auditor del harness lee los WARNING del journal del bot y el «timeout» del texto de Telegram
     # le parecía un timeout de red (gasto en GPT y un aviso falso a Leo). En INFO queda en el journal para el grep y nadie avisa.
@@ -339,8 +348,12 @@ def instalar_medicion_respuestas(clase=None, logger=None):
             return await original(self, *args, **kwargs)
         aviso = None
         try:                                      # paso 1: lo que va al chat (si algo falla acá, el botón contesta igual)
-            if b3_aviso_prendido():
+            if b3_aviso_prendido() and qid not in avisados:
                 aviso = _texto_alerta(args, kwargs)
+                if aviso:
+                    avisados[qid] = True
+                    while len(avisados) > _B3_MAX_TOQUES:
+                        avisados.pop(next(iter(avisados)))
         except Exception:
             aviso = None
         try:

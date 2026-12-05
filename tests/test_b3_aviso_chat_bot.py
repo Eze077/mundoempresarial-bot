@@ -54,11 +54,10 @@ class BotFalso:
 
 @pytest.fixture(autouse=True)
 def limpio(monkeypatch):
-    """CallbackQuery.answer se restaura al final; la bandera arranca sin definir (= prendida); la memoria de avisos, vacía."""
+    """CallbackQuery.answer se restaura al final; la bandera arranca sin definir (= prendida); sin envíos pendientes."""
     from telegram import CallbackQuery
     monkeypatch.setattr(CallbackQuery, "answer", CallbackQuery.answer)
     monkeypatch.delenv("B3_AVISO_CHAT", raising=False)
-    monkeypatch.setattr(f1, "_b3_avisos_recientes", {}, raising=False)
     monkeypatch.setattr(f1, "_b3_tareas", set(), raising=False)
     assert f1.instalar_medicion_respuestas(logger=logging.getLogger("t_b3_aviso")) is True
 
@@ -203,6 +202,9 @@ def test_sin_quien_toco_no_manda_nada():
     ("Error: https://graph.example/v19/me/feed?access_token=EAAB" + "x" * 30 + "&fields=id", "access_token=<oculto>&"),
     ("Error 401: https://wp.example/wp-json/x?token=abc123def456", "token=<oculto>"),
     ("Error: header Authorization: Bearer abcdef1234567890xyz", "Bearer <oculto>"),
+    ("Error: Authorization: Bearer abc123", "Bearer <oculto>"),                       # corto (revisión 2)
+    ("Error: Authorization: Basic dXNlcjpwYXNz", "Basic <oculto>"),
+    ("Error: https://usuario:abc123def456@ftp.example/carpeta", "https://<oculto>@ftp.example"),
 ])
 def test_tapa_los_secretos_antes_de_mandarlos(sucio, limpio_):
     bot = BotFalso()
@@ -210,29 +212,49 @@ def test_tapa_los_secretos_antes_de_mandarlos(sucio, limpio_):
     (m,) = bot.mensajes
     assert limpio_ in m["text"]
     assert "A" * 35 not in m["text"] and "x" * 30 not in m["text"] and "abc123def456" not in m["text"]
-    assert "abcdef1234567890xyz" not in m["text"]
+    assert "abcdef1234567890xyz" not in m["text"] and "abc123" not in m["text"] and "dXNlcjpwYXNz" not in m["text"]
 
 
-# ── repetidos (revisión 1, 🔴2 y 🟡2) ───────────────────────────────────────────────────────────────────────────────────
+@pytest.mark.parametrize("normal", [
+    "Ya marcaste las 5 — tocá «Aprobar marcadas».",
+    "Plan Basic activado: https://medio.example/nota?id=12#comentarios",
+    "No pude anotarlo: el canal respondió 502",
+])
+def test_el_texto_normal_queda_igual(normal):
+    assert f1._tapar_aviso(normal) == normal
 
-def test_el_mismo_boton_con_el_mismo_aviso_en_un_minuto_sale_una_vez(monkeypatch, caplog):
-    reloj = [1000.0]
-    monkeypatch.setattr(f1._time, "monotonic", lambda: reloj[0])
+
+def test_tapar_no_se_come_lo_que_sigue_a_la_clave():
+    assert f1._tapar_aviso("Error: https://s.example/?key=abc#detalle") == "Error: https://s.example/?key=<oculto>#detalle"
+
+
+# ── uno por toque (revisión 2: se simplificó la deduplicación) ─────────────────────────────────────────────────────────
+
+def test_cada_toque_nuevo_del_mismo_boton_avisa_de_nuevo():
     bot = BotFalso()
-    with caplog.at_level(logging.INFO):
-        _dos_respuestas(_query("h_vent_go_1", bot, qid="a"), "Error: timeout", show_alert=True)
-        reloj[0] += 30
-        _dos_respuestas(_query("h_vent_go_1", bot, qid="b"), "Error: timeout", show_alert=True)   # Leo vuelve a tocar
-        _dos_respuestas(_query("h_vent_go_1", bot, qid="c"), "Error: otra cosa", show_alert=True)
-        reloj[0] += 31
-        _dos_respuestas(_query("h_vent_go_1", bot, qid="d"), "Error: timeout", show_alert=True)
-    assert [m["text"] for m in bot.mensajes] == ["Error: timeout", "Error: otra cosa", "Error: timeout"]
-    assert any("el mismo botón con el mismo aviso hace menos de 60 s" in x for x in _lineas(caplog))
-    assert len(bot.respuestas) == 8                                         # las respuestas a Telegram, todas como antes
+    for qid in ("a", "b"):                                                  # Leo vuelve a tocar el botón que falló
+        _dos_respuestas(_query("h_vent_go_1", bot, qid=qid), "Error: timeout", show_alert=True)
+    assert [m["text"] for m in bot.mensajes] == ["Error: timeout", "Error: timeout"]
+
+
+def test_dos_alertas_al_mismo_toque_mandan_solo_la_primera():
+    """Como h_canalwa_ok: si la alerta la rechaza Telegram, la rama contesta OTRA alerta con el error del rechazo."""
+    bot = BotFalso()
+    q = _query("h_canalwa_ok_1", bot)
+
+    async def toque():
+        try:
+            await q.answer()
+            await q.answer("No pude anotarlo: sin conexión", show_alert=True)
+            await q.answer("Error: Query is too old", show_alert=True)
+        finally:
+            await f1.b3_esperar_avisos()
+    asyncio.run(toque())
+    assert [m["text"] for m in bot.mensajes] == ["No pude anotarlo: sin conexión"] and len(bot.respuestas) == 3
 
 
 def test_otro_boton_con_el_mismo_error_si_sale():
-    """🔴2: publicar la #1 y pasar a borrador la #2 dan los dos «❌ Error: 403»: son dos avisos."""
+    """🔴2 de la revisión 1: publicar la #1 y pasar a borrador la #2 dan los dos «❌ Error: 403»: son dos avisos."""
     bot = BotFalso()
     _dos_respuestas(_query("h_wp_publish_now_1", bot, qid="a", mid=10), "❌ Error: 403", show_alert=True)
     _dos_respuestas(_query("h_wp_to_draft_2", bot, qid="b", mid=10), "❌ Error: 403", show_alert=True)
@@ -240,8 +262,15 @@ def test_otro_boton_con_el_mismo_error_si_sale():
     assert [m["text"] for m in bot.mensajes] == ["❌ Error: 403"] * 3
 
 
-def test_dos_toques_seguidos_mientras_el_primero_sale_mandan_uno_solo():
-    """🟡2: la clave se reserva antes de mandar."""
+def test_botones_iguales_de_dos_chats_con_el_mismo_id_de_mensaje_avisan_los_dos():
+    """🔴 de la revisión 2: el id de mensaje es por chat; dos grupos pueden tener el 42."""
+    bot = BotFalso()
+    _dos_respuestas(_query("h_cola_skip_4", bot, qid="a", chat_id=-1001, mid=42), "No cambió nada: frenada", show_alert=True)
+    _dos_respuestas(_query("h_cola_skip_4", bot, qid="b", chat_id=-1002, mid=42), "No cambió nada: frenada", show_alert=True)
+    assert [m["chat_id"] for m in bot.mensajes] == [LEO, LEO]
+
+
+def test_dos_toques_seguidos_mientras_el_primero_sale_avisan_los_dos():
     bot = BotFalso(demora=0.2)
 
     async def dos_toques():
@@ -253,10 +282,10 @@ def test_dos_toques_seguidos_mientras_el_primero_sale_mandan_uno_solo():
         finally:
             await f1.b3_esperar_avisos()
     asyncio.run(dos_toques())
-    assert bot.empezados == 1 and [m["text"] for m in bot.mensajes] == ["No pude revertir: x"]
+    assert bot.empezados == 2 and [m["text"] for m in bot.mensajes] == ["No pude revertir: x"] * 2
 
 
-def test_si_no_salio_no_queda_como_repetido(monkeypatch):
+def test_si_no_salio_el_toque_siguiente_avisa_igual():
     bot = BotFalso(falla_envio="Bad Gateway")
     _dos_respuestas(_query("h_c1_undo_1", bot, qid="a"), "No pude revertir: x", show_alert=True)
     bot.falla_envio = None
@@ -298,6 +327,35 @@ def test_cancelar_el_handler_no_corta_el_aviso_ni_cambia_la_cancelacion():
         await f1.b3_esperar_avisos()
     asyncio.run(correr())
     assert [m["text"] for m in bot.mensajes] == ["⏳ WP tarda en responder; verificá antes de reintentar."]
+
+
+def test_si_el_bot_se_cierra_con_un_aviso_saliendo_se_anota_y_no_queda_una_excepcion_suelta(caplog):
+    """⚪/🔴 de la revisión 2 (aparcado el reintento): al cerrar, la tarea se cancela, se anota y no deja nada sin recoger."""
+    bot = BotFalso(demora=5)
+    q = _query("h_gsc_ok_1", bot)
+
+    async def toque():                          # sin esperar el aviso: asyncio.run cancela lo pendiente al terminar
+        await q.answer()
+        await q.answer("Error: x", show_alert=True)
+        await asyncio.sleep(0.05)
+    with caplog.at_level(logging.INFO):
+        asyncio.run(toque())
+    assert bot.mensajes == [] and any("cortado (el bot se está cerrando)" in x for x in _lineas(caplog))
+
+
+def test_si_no_se_puede_crear_la_tarea_el_boton_contesta_igual(monkeypatch, caplog):
+    import warnings
+
+    class LoopRaro:
+        def create_task(self, coro):
+            raise RuntimeError("fábrica de tareas rara")
+    monkeypatch.setattr(f1.asyncio, "get_running_loop", lambda: LoopRaro())
+    bot = BotFalso()
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", RuntimeWarning)                     # la corrutina se cierra: nada de «never awaited»
+        with caplog.at_level(logging.INFO):
+            assert _dos_respuestas(_query("h_cur_living_1", bot), "Error: x", show_alert=True) == (True, True)
+    assert bot.mensajes == [] and any("no salió en callback:h_cur_living: RuntimeError" in x for x in _lineas(caplog))
 
 
 @pytest.mark.parametrize("como", ["falla", "tarda"])
@@ -351,7 +409,6 @@ def _escenario(caplog, rechaza, qid):
 def test_con_la_bandera_apagada_queda_como_el_paso_0(monkeypatch, caplog, valor, rechaza):
     prendida = _escenario(caplog, rechaza, qid="p")
     monkeypatch.setenv("B3_AVISO_CHAT", valor)
-    monkeypatch.setattr(f1, "_b3_avisos_recientes", {}, raising=False)
     assert f1.b3_aviso_prendido() is False
     apagada = _escenario(caplog, rechaza, qid="a")
     assert apagada[2] == [] and prendida[2] != []                             # la única diferencia: el mensaje
@@ -374,3 +431,14 @@ def test_si_armar_el_aviso_falla_el_boton_contesta_igual_una_vez(monkeypatch):
     bot = BotFalso()
     assert _dos_respuestas(_query("h_cur_living_1", bot), "Error: x", show_alert=True) == (True, True)
     assert len(bot.respuestas) == 2 and bot.mensajes == []
+
+
+def test_la_memoria_de_toques_avisados_tiene_tope(monkeypatch):
+    monkeypatch.setattr(f1, "_B3_MAX_TOQUES", 5)
+    bot = BotFalso()
+    for i in range(12):
+        _dos_respuestas(_query("h_vent_go_1", bot, qid=str(i)), "Error: x", show_alert=True)
+    from telegram import CallbackQuery
+    nombres = CallbackQuery.answer.__code__.co_freevars
+    avisados = CallbackQuery.answer.__closure__[nombres.index("avisados")].cell_contents
+    assert len(avisados) == 5 and len(bot.mensajes) == 12
