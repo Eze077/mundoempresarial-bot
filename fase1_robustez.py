@@ -226,9 +226,10 @@ _b3_tareas = set()              # los envíos en curso (referencia fuerte: si no
 # Valor de una clave en una URL o en un texto (`token=…`, `access_token=…`): hasta &, #, espacio o comilla.
 _RE_CLAVE_EN_URL = re.compile(r"(?i)\b(access_token|token|api_key|apikey|key|secret|password|passwd|pwd|signature|sig|auth)"
                               r"=([^&#\s\"']+)")
-_RE_USUARIO_EN_URL = re.compile(r"(?i)\b([a-z][a-z0-9+.-]*://)[^/\s:@]+:[^/\s@]+@")    # https://usuario:clave@host
+_RE_USUARIO_EN_URL = re.compile(r"(?i)\b([a-z][a-z0-9+.-]*://)[^/?#\s:@]+:[^/?#\s@]+@")    # https://usuario:clave@host
 _RE_BEARER = re.compile(r"(?i)\bbearer\s+[^\s\"',]+")
-_RE_BASIC = re.compile(r"(?i)(authorization\b\W{0,3}basic)\s+[^\s\"',]+")
+# `Authorization: Basic …` suelto o entre comillas (JSON, repr de un dict): `"Authorization": "Basic …"` (revisión 3, 🔴).
+_RE_BASIC = re.compile(r"(?i)(authorization[\"']?\s*[:=]\s*[\"']?\s*basic)\s+[^\s\"',}]+")
 
 
 def b3_aviso_prendido():
@@ -253,8 +254,8 @@ def _tapar_aviso(texto):
     `Bearer …` / `Authorization: Basic …`. El destino es el privado de quien tocó: esto es por las dudas."""
     import log_filtro
     texto = log_filtro.tapar(texto)
+    texto = _RE_USUARIO_EN_URL.sub(lambda m: m.group(1) + "<oculto>@", texto)   # antes que `key=`: si no, se come el @
     texto = _RE_CLAVE_EN_URL.sub(lambda m: m.group(1) + "=<oculto>", texto)
-    texto = _RE_USUARIO_EN_URL.sub(lambda m: m.group(1) + "<oculto>@", texto)
     texto = _RE_BEARER.sub("Bearer <oculto>", texto)
     return _RE_BASIC.sub(lambda m: m.group(1) + " <oculto>", texto)
 

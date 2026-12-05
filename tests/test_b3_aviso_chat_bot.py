@@ -205,6 +205,9 @@ def test_sin_quien_toco_no_manda_nada():
     ("Error: Authorization: Bearer abc123", "Bearer <oculto>"),                       # corto (revisión 2)
     ("Error: Authorization: Basic dXNlcjpwYXNz", "Basic <oculto>"),
     ("Error: https://usuario:abc123def456@ftp.example/carpeta", "https://<oculto>@ftp.example"),
+    ('Error: {"Authorization": "Basic dXNlcjpwYXNz"}', '"Basic <oculto>"'),            # JSON (revisión 3, 🔴)
+    ("Error: {'Authorization': 'Basic dXNlcjpwYXNz'}", "'Basic <oculto>'"),            # repr de un dict
+    ("Error: https://usuario:parte-key=abc123def456@host.example/x", "https://<oculto>@host.example/x"),   # 🟡: no se come el @
 ])
 def test_tapa_los_secretos_antes_de_mandarlos(sucio, limpio_):
     bot = BotFalso()
@@ -219,6 +222,7 @@ def test_tapa_los_secretos_antes_de_mandarlos(sucio, limpio_):
     "Ya marcaste las 5 — tocá «Aprobar marcadas».",
     "Plan Basic activado: https://medio.example/nota?id=12#comentarios",
     "No pude anotarlo: el canal respondió 502",
+    "Error: https://host.example:8443?email=a@medio.example",          # 🟡 de la revisión 3: el puerto no es una clave
 ])
 def test_el_texto_normal_queda_igual(normal):
     assert f1._tapar_aviso(normal) == normal
@@ -238,15 +242,21 @@ def test_cada_toque_nuevo_del_mismo_boton_avisa_de_nuevo():
 
 
 def test_dos_alertas_al_mismo_toque_mandan_solo_la_primera():
-    """Como h_canalwa_ok: si la alerta la rechaza Telegram, la rama contesta OTRA alerta con el error del rechazo."""
-    bot = BotFalso()
+    """Como h_canalwa_ok (main.py): Telegram RECHAZA la alerta y la rama contesta otra alerta con el error del rechazo."""
+    from telegram import error as tg_error
+    bot = BotFalso(falla=VIEJA, falla_desde=2)
     q = _query("h_canalwa_ok_1", bot)
 
     async def toque():
         try:
             await q.answer()
-            await q.answer("No pude anotarlo: sin conexión", show_alert=True)
-            await q.answer("Error: Query is too old", show_alert=True)
+            try:
+                await q.answer("No pude anotarlo: sin conexión", show_alert=True)
+            except tg_error.BadRequest as e:
+                try:
+                    await q.answer(f"Error: {str(e)[:150]}", show_alert=True)
+                except tg_error.BadRequest:
+                    pass
         finally:
             await f1.b3_esperar_avisos()
     asyncio.run(toque())
@@ -343,19 +353,20 @@ def test_si_el_bot_se_cierra_con_un_aviso_saliendo_se_anota_y_no_queda_una_excep
     assert bot.mensajes == [] and any("cortado (el bot se está cerrando)" in x for x in _lineas(caplog))
 
 
-def test_si_no_se_puede_crear_la_tarea_el_boton_contesta_igual(monkeypatch, caplog):
-    import warnings
+def test_si_no_se_puede_crear_la_tarea_el_boton_contesta_igual_y_la_corrutina_queda_cerrada(monkeypatch, caplog):
+    import inspect
+    recibidas = []
 
     class LoopRaro:
         def create_task(self, coro):
+            recibidas.append(coro)
             raise RuntimeError("fábrica de tareas rara")
     monkeypatch.setattr(f1.asyncio, "get_running_loop", lambda: LoopRaro())
     bot = BotFalso()
-    with warnings.catch_warnings():
-        warnings.simplefilter("error", RuntimeWarning)                     # la corrutina se cierra: nada de «never awaited»
-        with caplog.at_level(logging.INFO):
-            assert _dos_respuestas(_query("h_cur_living_1", bot), "Error: x", show_alert=True) == (True, True)
+    with caplog.at_level(logging.INFO):
+        assert _dos_respuestas(_query("h_cur_living_1", bot), "Error: x", show_alert=True) == (True, True)
     assert bot.mensajes == [] and any("no salió en callback:h_cur_living: RuntimeError" in x for x in _lineas(caplog))
+    assert len(recibidas) == 1 and inspect.getcoroutinestate(recibidas[0]) == inspect.CORO_CLOSED   # nada de «never awaited»
 
 
 @pytest.mark.parametrize("como", ["falla", "tarda"])
