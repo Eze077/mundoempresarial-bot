@@ -18355,7 +18355,7 @@ def main():
     if _rtg is not None:   # Guardia: solo lectura, grupo -2 (antes del control); anota lo que escribe y toca el operador, nada más
         _rtg.registrar_entrantes(app, lambda u: getattr(getattr(u, "effective_user", None), "id", None) in _admin_ids())
     app.add_error_handler(_f1.crear_manejador_errores(lambda: ADMIN_CHAT_ID, logger))
-    _f1.instalar_medicion_respuestas(logger=logger)   # B3 paso 0 (3/12/2026): solo mide, ver fase1_robustez
+    _f1.instalar_medicion_respuestas(logger=logger)   # B3: mide (3/12) y manda al privado las alertas que no se ven (5/12, B3_AVISO_CHAT)
     app.add_handler(CommandHandler("start", cmd_start))
     app.add_handler(CommandHandler("desbloquear", cmd_desbloquear))
     app.add_handler(CommandHandler("STOP", cmd_stop))
