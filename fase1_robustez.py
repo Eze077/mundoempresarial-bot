@@ -206,8 +206,75 @@ def _prefijo_toque(data):
     return (m_.group(0).rstrip("_")[:40]) if m_ else "?"
 
 
+# ── B3, paso 1: lo que una segunda respuesta no muestra va por mensaje (5/12/2026) ─────────────────────────────────────────
+# Leo, 5/12 («1 no, 2 si»): el cartelito de una segunda respuesta no le aparece, y si un botón falla quiere enterarse con un
+# mensaje en el chat, sin sonido. Así que cuando una respuesta POSTERIOR a la primera trae texto con show_alert=True (los avisos
+# de error o de «no pasó nada»), además de contestar igual que antes se manda ese texto como mensaje sin sonido, respondiendo al
+# mensaje del botón si todavía está. Sale tanto si Telegram aceptó la respuesta como si la rechazó. Los toasts (sin alerta)
+# siguen como estaban: son confirmaciones que Leo ya ve por otro lado (mensaje editado, tilde, tanda nueva).
+# Bandera B3_AVISO_CHAT: prendida si no está; «0» (o off/no/false) la apaga y todo queda como en el paso 0, que solo mide.
+_B3_AVISO_APAGADA = {"0", "off", "no", "false", "apagado", "apagada"}
+_B3_AVISO_MISMO_S = 60          # el mismo texto al mismo chat dentro de este lapso sale una sola vez (toques repetidos)
+_B3_AVISO_MAX_CHARS = 1000      # las alertas de Telegram llegan a 200; el tope es por las dudas
+_B3_AVISO_TIMEOUT_S = 10        # el botón espera el envío: que una red lenta no lo cuelgue
+_b3_avisos_recientes = {}       # (chat, texto) → time.monotonic() del último envío
+
+
+def b3_aviso_prendido():
+    try:
+        return (os.environ.get("B3_AVISO_CHAT") or "").strip().lower() not in _B3_AVISO_APAGADA
+    except Exception:
+        return False
+
+
+def _texto_alerta(args, kwargs):
+    """El texto de query.answer(text, show_alert) si es una alerta con texto (por nombre o por posición); si no, None."""
+    alerta = kwargs["show_alert"] if "show_alert" in kwargs else (args[1] if len(args) > 1 else None)
+    texto = kwargs["text"] if "text" in kwargs else (args[0] if args else None)
+    if not alerta or texto is None:
+        return None
+    texto = str(texto).strip()
+    return texto or None
+
+
+async def _avisar_en_chat(q, texto, donde, log):
+    """Manda `texto` como mensaje sin sonido al chat del botón (o al privado de quien tocó, si el mensaje no se conoce).
+    Tapa secretos con log_filtro.tapar. Nunca lanza: el botón sigue igual aunque el aviso no salga."""
+    try:
+        msg = getattr(q, "message", None)
+        chat_id = getattr(getattr(msg, "chat", None), "id", None)
+        if chat_id is None:
+            chat_id = getattr(getattr(q, "from_user", None), "id", None)
+        if chat_id is None:
+            return
+        import log_filtro
+        texto = log_filtro.tapar(texto)[:_B3_AVISO_MAX_CHARS]
+        ahora = _time.monotonic()
+        for k in [k for k, t in _b3_avisos_recientes.items() if ahora - t >= _B3_AVISO_MISMO_S]:
+            _b3_avisos_recientes.pop(k, None)
+        if (chat_id, texto) in _b3_avisos_recientes:
+            log.info("B3 aviso al chat: repetido hace menos de %d s en callback:%s, no lo mando de nuevo", _B3_AVISO_MISMO_S, donde)
+            return
+        kw = {"chat_id": chat_id, "text": texto, "disable_notification": True}
+        mid = getattr(msg, "message_id", None)
+        if isinstance(mid, int) and getattr(msg, "chat", None) is not None:
+            from telegram import ReplyParameters
+            kw["reply_parameters"] = ReplyParameters(message_id=mid, allow_sending_without_reply=True)
+        if getattr(msg, "is_topic_message", False) and getattr(msg, "message_thread_id", None):
+            kw["message_thread_id"] = msg.message_thread_id
+        await asyncio.wait_for(q.get_bot().send_message(**kw), timeout=_B3_AVISO_TIMEOUT_S)
+        _b3_avisos_recientes[(chat_id, texto)] = _time.monotonic()
+        log.info("B3 aviso al chat: mandado en callback:%s", donde)
+    except Exception as e:
+        try:
+            log.info("B3 aviso al chat: no salió en callback:%s: %s", donde, type(e).__name__)
+        except Exception:
+            pass
+
+
 def instalar_medicion_respuestas(clase=None, logger=None):
-    """Envuelve `clase.answer` (por defecto telegram.CallbackQuery) para anotar las respuestas repetidas. Idempotente."""
+    """Envuelve `clase.answer` (por defecto telegram.CallbackQuery) para anotar las respuestas repetidas y, con B3_AVISO_CHAT
+    prendida (paso 1), mandar al chat las alertas que una segunda respuesta no muestra. Idempotente."""
     if clase is None:
         from telegram import CallbackQuery as clase
     if getattr(clase.answer, "_b3_medido", False):
@@ -234,14 +301,24 @@ def instalar_medicion_respuestas(clase=None, logger=None):
             n = 1
         if n == 1:
             return await original(self, *args, **kwargs)
+        aviso = None
+        try:                                      # paso 1: lo que va al chat (si algo falla acá, el botón contesta igual)
+            if b3_aviso_prendido():
+                aviso = _texto_alerta(args, kwargs)
+        except Exception:
+            aviso = None
         try:
             r = await original(self, *args, **kwargs)
         except Exception as e:
             log.info("B3: segunda respuesta al mismo toque en callback:%s (n=%d, alerta=%s, texto=%s): RECHAZADA %s: %s",
                      donde, n, alerta, texto, type(e).__name__, str(e)[:80])
+            if aviso:
+                await _avisar_en_chat(self, aviso, donde, log)
             raise
         log.info("B3: segunda respuesta al mismo toque en callback:%s (n=%d, alerta=%s, texto=%s): aceptada",
                  donde, n, alerta, texto)
+        if aviso:
+            await _avisar_en_chat(self, aviso, donde, log)
         return r
 
     _CODIGOS_MEDICION.add(answer.__code__)
