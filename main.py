@@ -14369,6 +14369,8 @@ def _edito_get_notas_tema(tema_id: int, limit: int = 20) -> list:
                      if len(w) > 3 and w.strip(".,;:()") not in _STOP][:4]
             if not words:
                 words = nombre.lower().split()[:2]
+            if not words:      # un tema sin nombre no tiene palabras que buscar: ninguna nota (antes el SQL fallaba y el panel quedaba vacío)
+                return []
             rows = _nh.listar_filas(("title", "wp_url", "updated_at"), orden=(("updated_at", "DESC"),), limite=limit,
                                     stage="done", titulo_contiene=list(words))
             return [{"title": r[0], "url": r[1], "date": (r[2] or "")[:10]} for r in rows]

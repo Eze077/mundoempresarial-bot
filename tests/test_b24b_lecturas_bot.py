@@ -68,6 +68,12 @@ def h(harness_real):
                   " VALUES ('dólar vino', 'dia', 'activo', 0, '2026-11-01', '2026-11-02', 'editor', NULL)")
         c.execute("INSERT INTO temas (nombre, nivel, estado, n_notas, primera_vez, ultima_vez, creado_por, wp_cat_id)"
                   " VALUES ('con categoría', 'dia', 'activo', 0, '2026-11-01', '2026-11-02', 'editor', 3)")
+        for nombre in ("", "   "):       # temas sin nombre (y sin categoría)
+            c.execute("INSERT INTO temas (nombre, nivel, estado, n_notas, primera_vez, ultima_vez, creado_por, wp_cat_id)"
+                      " VALUES (?, 'dia', 'activo', 0, '2026-11-01', '2026-11-02', 'editor', NULL)", (nombre,))
+        for t, u in (("Solo el dólar sube", "12:01"), ("Solo el vino baja", "12:02"), ("Sin ninguna de las palabras", "12:03")):
+            c.execute("INSERT INTO jobs (stage, title, source_url, content_json, updated_at, created_at) VALUES ('done',?,?,?,?,?)",
+                      (t, "https://medio.com.ar/" + t[:4], json.dumps({"title": t}), "%s %s:00" % (HOY, u), "%s 08:00:00" % HOY))
     c.close()
     yield harness_real
     nh.set_broker(None)
@@ -122,6 +128,9 @@ def test_notas_de_un_tema_del_edito(main, h):
     viejo = _sql(h, "SELECT title, wp_url, updated_at FROM jobs WHERE stage='done' AND (LOWER(title) LIKE ? OR LOWER(title) LIKE ?) "
                     "ORDER BY updated_at DESC LIMIT ?", ("%dólar%", "%vino%", 20))
     assert viejo
+    titulos = [r["title"] for r in main._edito_get_notas_tema(ids["dólar vino"])]
+    # OR, no AND: la de solo «dólar» y la de solo «vino» salen, la que no tiene ninguna no
+    assert "Solo el dólar sube" in titulos and "Solo el vino baja" in titulos and "Sin ninguna de las palabras" not in titulos
     assert main._edito_get_notas_tema(ids["dólar vino"]) == [
         {"title": r["title"], "url": r["wp_url"], "date": (r["updated_at"] or "")[:10]} for r in viejo]
     # por categoría: content_json válido con la categoría; el roto y el nulo se saltean
@@ -143,3 +152,13 @@ def test_duplicado_de_un_link_manual(main, h):
     assert r and r[1]["title"].startswith("Tenreyro renuncia al directorio") and r[1]["stage"] == "curado"
     assert r[1]["id"] == _sql(h, "SELECT id FROM jobs WHERE source_url='https://x/ten'")[0]["id"]     # la de enero queda afuera (7 días)
     assert main._dup_manual_hl("Algo totalmente distinto sobre otra cosa") is None
+
+
+def test_un_tema_sin_nombre_no_muestra_notas_ajenas(main, h):
+    """Nombre '' o solo espacios, sin categoría: ninguna nota (con la lista vacía el broker omitía el filtro y devolvía las últimas 20
+    `done` de cualquier tema; antes, el SQL con «AND ()» fallaba y el panel quedaba vacío)."""
+    ids = {r["nombre"]: r["id"] for r in _sql(h, "SELECT id, nombre FROM temas")}
+    assert ids[""] and ids["   "]
+    assert _sql(h, "SELECT COUNT(*) AS n FROM jobs WHERE stage='done'")[0]["n"] > 3
+    assert main._edito_get_notas_tema(ids[""]) == []
+    assert main._edito_get_notas_tema(ids["   "]) == []
