@@ -52,7 +52,7 @@ WP_PASS = os.environ["WP_PASS"]
 
 # Path a la DB del harness. Global de módulo: algunos handlers (ej. pip_stage_sin_imagen,
 # L6451) lo usaban ANTES de su definición local → NameError. Definido acá una vez.
-_HDB = "/opt/me-harness/harness.db"
+_HDB = _nh.DB
 
 TWITTER_API_KEY    = os.environ.get("TW_KEY", "") or os.environ.get("TWITTER_API_KEY", "")
 TWITTER_API_SECRET = os.environ.get("TW_SECRET", "") or os.environ.get("TWITTER_API_SECRET", "")
@@ -1217,8 +1217,7 @@ def upload_image(image_url: str, alt: str = "", watermark: bool = False) -> int 
         content_bytes = img.content
         if watermark:
             try:
-                import sys as _sw
-                _sw.path.insert(0, "/opt/me-harness")
+                _nh.en_path()
                 from agents import marca_agua as _ma
                 content_bytes = _ma.aplicar_watermark(content_bytes)
                 ctype, ext = "image/jpeg", "jpg"
@@ -1252,8 +1251,7 @@ def upload_image_bytes(img_bytes: bytes, ext: str = "jpg", alt: str = "", waterm
     try:
         if watermark:
             try:
-                import sys as _sw
-                _sw.path.insert(0, "/opt/me-harness")
+                _nh.en_path()
                 from agents import marca_agua as _ma
                 img_bytes = _ma.aplicar_watermark(img_bytes)
                 ext = "jpg"
@@ -3668,8 +3666,7 @@ async def send_weekly_credits_check(context: ContextTypes.DEFAULT_TYPE):
 
 async def cmd_reglas(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Muestra el registro de reglas editoriales activas, desactivadas y patrones ignorados."""
-    import sys as _sys_r
-    _sys_r.path.insert(0, "/opt/me-harness")
+    _nh.en_path()
     try:
         import broker as _br_r
         reg = _br_r.get_rules_registry()
@@ -3712,8 +3709,7 @@ async def cmd_reglas(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 async def cmd_publinotas(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Lista todas las notas marcadas como comerciales/publicitarias."""
-    import sys as _sys_pl
-    _sys_pl.path.insert(0, "/opt/me-harness")
+    _nh.en_path()
     try:
         import broker as _br_pl
         items = _br_pl.get_publinotas()
@@ -3751,8 +3747,7 @@ async def cmd_kwtemp(update: Update, context: ContextTypes.DEFAULT_TYPE):
     /kwtemp list                          — lista keywords activas del editor
     /kwtemp del <id>                      — desactiva una keyword por ID
     """
-    import sys as _sys_kw
-    _sys_kw.path.insert(0, "/opt/me-harness")
+    _nh.en_path()
     try:
         import broker as _br_kw
     except Exception as _e_kw:
@@ -4283,7 +4278,7 @@ def _dup_manual_hl(titulo: str):
     w1, n1 = _stems(titulo), _nombres(titulo)
     if not w1:
         return None
-    db = _sq3.connect("/opt/me-harness/harness.db", timeout=10)
+    db = _sq3.connect(_HDB, timeout=10)
     db.row_factory = _sq3.Row
     rows = db.execute(
         "SELECT id, stage, title FROM jobs "
@@ -4377,9 +4372,7 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE):
         _efd = context.user_data.get("efem")
         if _efd is not None:
             if _efc == "fecha":
-                import sys as _syse2
-                _syse2.path.insert(0, "/opt/me-harness")
-                _syse2.path.insert(0, "/opt/me-harness/agents")
+                _nh.en_path(agents=True)
                 import eventos as _eve
                 _nf = _eve._norm_fecha(text_in)
                 if not _nf:
@@ -4432,8 +4425,7 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if context.user_data.get("awaiting_ajuste"):
         _aj   = context.user_data.pop("awaiting_ajuste")
         _flow = _aj.get("flow"); _aid = _aj.get("id"); _aidx = _aj.get("idx", 0)
-        import sys as _sysaj
-        _sysaj.path.insert(0, "/opt/me-harness"); _sysaj.path.insert(0, "/opt/me-harness/agents")
+        _nh.en_path(agents=True)
         await update.message.reply_text("🔄 Reformulando la propuesta con tu ajuste…")
 
         def _do_reformular():
@@ -4477,7 +4469,7 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 await update.message.reply_text(_nh.texto_finde(_r_f))
                 return
         else:
-            with _sqf.connect("/opt/me-harness/harness.db") as _c:
+            with _sqf.connect(_HDB) as _c:
                 _c.execute("UPDATE finde_approval SET status='corregir', feedback=?, updated_at=? WHERE date=?",
                            (text_in, _dtf.utcnow().isoformat(), _fdate))
         await update.message.reply_text("✏️ Listo, rehago el texto con tus indicaciones y te lo reenvío para revisar.")
@@ -4499,7 +4491,7 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 await update.message.reply_text(_nh.texto_finde(_r_f))
                 return
         else:
-            with _sqf.connect("/opt/me-harness/harness.db") as _c:
+            with _sqf.connect(_HDB) as _c:
                 _c.execute("UPDATE finde_approval SET publish_at=?, updated_at=? WHERE date=?",
                            (f"{_fdate}T{hh:02d}:{mm:02d}:00", _dtf.utcnow().isoformat(), _fdate))
         await update.message.reply_text(f"🕘 Reprogramado: el resumen sale a las {hh:02d}:{mm:02d}.")
@@ -4519,8 +4511,7 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 "Eso no parece una lista de horarios — ciclaje SIN cambios. "
                 "Para reintentar, tocá 🕘 Cambiar horarios de nuevo (ej: 08:00, 13:00, 19:00).")
             return
-        import sys as _sysc
-        _sysc.path.insert(0, "/opt/me-harness")
+        _nh.en_path()
         from agents import curador as _curc
         _curc.save_briefing_config({"horarios": sorted(set(ok))})
         await update.message.reply_text(
@@ -4536,8 +4527,7 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await update.message.reply_text(
                 "Ese no parece un numero valido (1 a 20). Toca Notas de nuevo para reintentar.")
             return
-        import sys as _sysn
-        _sysn.path.insert(0, "/opt/me-harness")
+        _nh.en_path()
         from agents import curador as _curn
         _curn.save_briefing_config({"n": int(_num)})
         await update.message.reply_text(
@@ -4583,8 +4573,7 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE):
         evid = context.user_data.pop("awaiting_evt_insumos")
         await update.message.reply_text(
             "⏳ Componiendo la nota principal + armando el newsletter y el copy de redes…")
-        import sys as _sev2
-        _sev2.path.insert(0, "/opt/me-harness"); _sev2.path.insert(0, "/opt/me-harness/agents")
+        _nh.en_path(agents=True)
         try:
             import eventos as _ev
             res = await asyncio.to_thread(_ev.finalizar_campania, evid, text_in)
@@ -4800,7 +4789,7 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE):
             if await _nh.no_se_movio(update.message, _r_nh, job_id):
                 return
             if _r_nh is None:   # NOTAS_HARNESS_2 apagada: como siempre
-                with _sq.connect("/opt/me-harness/harness.db") as _c:
+                with _sq.connect(_HDB) as _c:
                     row = _c.execute("SELECT title, content_json FROM jobs WHERE id=?", (job_id,)).fetchone()
                     if row:
                         cj = _js.loads(row[1] or "{}")
@@ -4847,7 +4836,7 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE):
             pub_date_str = pub_dt.strftime("%Y-%m-%dT%H:%M:00")
             _r_nh = _nh.cambiar(job_id, patch={"pub_dest_override": "fecha", "pub_date_override": pub_date_str})
             if _r_nh is None:   # NOTAS_HARNESS apagada (o harness sin cambiar_nota): como siempre
-                with _sq.connect("/opt/me-harness/harness.db") as _c:
+                with _sq.connect(_HDB) as _c:
                     row = _c.execute("SELECT content_json FROM jobs WHERE id=?", (job_id,)).fetchone()
                     st = _js.loads(row[0]) if row and row[0] else {}
                     st["pub_dest_override"] = "fecha"
@@ -4865,9 +4854,9 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE):
     # ── Harness: esperando fecha de programación para nota en cola ──────────
     if context.user_data.get("awaiting_cola_prog_for"):
         job_id = context.user_data.pop("awaiting_cola_prog_for")
-        import sys as _sys, re as _re
+        import re as _re
         from datetime import datetime as _dt, timedelta as _td
-        _sys.path.insert(0, "/opt/me-harness")
+        _nh.en_path()
         try:
             import broker as _br_prog
             txt = text_in.strip().lower()
@@ -4915,8 +4904,8 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE):
         panel_msg_id  = context.user_data.pop("awaiting_cola_kw_panel_msg_id",  None)
         panel_chat_id = context.user_data.pop("awaiting_cola_kw_panel_chat_id", None)
         prompt_msg_id = context.user_data.pop("awaiting_cola_kw_prompt_msg_id", None)
-        import sys as _sys, sqlite3 as _sq, json as _js, re as _re
-        _sys.path.insert(0, "/opt/me-harness")
+        import sqlite3 as _sq, json as _js, re as _re
+        _nh.en_path()
         try:
             import broker as _br_ckw
             kws = [k.strip().lower() for k in _re.split(r'[,.]| - ', text_in)
@@ -4924,7 +4913,7 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE):
             if kws:
                 _r_nh = _nh.cambiar(job_id, patch=_nh.sumar_a_lista("matched_kw", kws))
                 if _r_nh is None:   # NOTAS_HARNESS apagada (o harness sin cambiar_nota): como siempre
-                    with _sq.connect("/opt/me-harness/harness.db") as _c:
+                    with _sq.connect(_HDB) as _c:
                         row = _c.execute("SELECT content_json FROM jobs WHERE id=?", (job_id,)).fetchone()
                         state = _js.loads(row[0]) if row and row[0] else {}
                         current_kw = state.get("matched_kw", [])
@@ -4985,8 +4974,8 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE):
         panel_msg_id  = context.user_data.pop("awaiting_kw_panel_msg_id",  None)
         panel_chat_id = context.user_data.pop("awaiting_kw_panel_chat_id", None)
         prompt_msg_id = context.user_data.pop("awaiting_kw_prompt_msg_id", None)
-        import sys as _sys, sqlite3 as _sq, json as _js, re as _re
-        _sys.path.insert(0, "/opt/me-harness")
+        import sqlite3 as _sq, json as _js, re as _re
+        _nh.en_path()
         try:
             import broker as _br_kw
             kws = [k.strip().lower() for k in _re.split(r'[,.]| - ', text_in)
@@ -4994,7 +4983,7 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE):
             if kws:
                 _r_nh = _nh.cambiar(job_id, patch=_nh.sumar_a_lista("matched_kw", kws))
                 if _r_nh is None:   # NOTAS_HARNESS apagada (o harness sin cambiar_nota): como siempre
-                    with _sq.connect("/opt/me-harness/harness.db") as _c:
+                    with _sq.connect(_HDB) as _c:
                         row = _c.execute("SELECT content_json FROM jobs WHERE id=?", (job_id,)).fetchone()
                         state = _js.loads(row[0]) if row and row[0] else {}
                         current_kw = state.get("matched_kw", [])
@@ -5051,15 +5040,15 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     if context.user_data.get("awaiting_tags_for"):
         job_id = context.user_data.pop("awaiting_tags_for")
-        import sys as _sys, sqlite3 as _sq, json as _js
-        _sys.path.insert(0, "/opt/me-harness")
+        import sqlite3 as _sq, json as _js
+        _nh.en_path()
         try:
             from agents import curador as _cur
             import re as _re
             tags = [t.strip() for t in _re.split(r'[,.]| - ', text_in) if t.strip()]
             _r_nh = _nh.cambiar(job_id, patch={"tags": tags})
             if _r_nh is None:   # NOTAS_HARNESS apagada (o harness sin cambiar_nota): como siempre
-                with _sq.connect("/opt/me-harness/harness.db") as _c:
+                with _sq.connect(_HDB) as _c:
                     row = _c.execute("SELECT content_json FROM jobs WHERE id=?", (job_id,)).fetchone()
                     state = _js.loads(row[0]) if row and row[0] else {}
                     state["tags"] = tags
@@ -5089,8 +5078,8 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE):
     # ── Harness: esperando instrucción editorial para nota del curador ──
     if context.user_data.get("awaiting_inst_for"):
         job_id = context.user_data.pop("awaiting_inst_for")
-        import sys as _sys, sqlite3 as _sq, json as _js
-        _sys.path.insert(0, "/opt/me-harness")
+        import sqlite3 as _sq, json as _js
+        _nh.en_path()
         try:
             import re as _re_inst
             from agents import curador as _cur
@@ -5111,7 +5100,7 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE):
             if _r_nh is not None:
                 state = _r_nh["content"]
             else:   # NOTAS_HARNESS_2 apagada: como siempre
-                with _sq.connect("/opt/me-harness/harness.db") as _c:
+                with _sq.connect(_HDB) as _c:
                     row = _c.execute("SELECT title, content_json FROM jobs WHERE id=?", (job_id,)).fetchone()
                     state = _js.loads(row[1]) if row and row[1] else {}
                     if _is_title:
@@ -5376,8 +5365,8 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE):
             return
         msg = await update.message.reply_text("⏳ Subiendo la foto…")
         try:
-            import sys as _sy_wu, json as _js_wu, sqlite3 as _sq_wu
-            _sy_wu.path.insert(0, "/opt/me-harness")
+            import json as _js_wu, sqlite3 as _sq_wu
+            _nh.en_path()
             import broker as _br_wu
             _job = _br_wu.get_job(_wmf_job)
             _cj = {}
@@ -5400,7 +5389,7 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE):
         _r_nh = _nh.cambiar(_wmf_job, patch={"image_id_override": mid})
         if _r_nh is None:   # NOTAS_HARNESS apagada (o harness sin cambiar_nota): como siempre
             _cj["image_id_override"] = mid
-            with _sq_wu.connect("/opt/me-harness/harness.db") as _c_wu:
+            with _sq_wu.connect(_HDB) as _c_wu:
                 _c_wu.execute("UPDATE jobs SET content_json=? WHERE id=?", (_js_wu.dumps(_cj), _wmf_job))
         elif await _nh.no_se_movio(msg, _r_nh, _wmf_job, editar=True):
             return
@@ -5441,8 +5430,7 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE):
         _exc_mh    = context.user_data.pop("pending_manual_excerpt", "")
         _hilo_mh   = context.user_data.pop("pending_manual_hilo", 2)
         _title_mh  = text_in.strip()
-        import sys as _sys_mh
-        _sys_mh.path.insert(0, "/opt/me-harness")
+        _nh.en_path()
         # Si Leo pegó una URL como título, usarla como source_url y re-scrapear
         if _title_mh.startswith("http://") or _title_mh.startswith("https://"):
             _url_mh = _title_mh
@@ -5480,8 +5468,8 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE):
         job_id    = context.user_data.pop("awaiting_cola_title_for")
         msg_id    = context.user_data.pop("awaiting_cola_title_msg_id", None)
         prompt_id = context.user_data.pop("awaiting_cola_title_prompt_id", None)
-        import sys as _sys_ct, json as _js_ct
-        _sys_ct.path.insert(0, "/opt/me-harness")
+        import json as _js_ct
+        _nh.en_path()
         try:
             import sqlite3 as _sq_ct
             _wp_pid_ct = None
@@ -5495,7 +5483,7 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE):
             if _r_nh is not None:
                 _wp_pid_ct, _stage_ct = _r_nh["wp_post_id"], _r_nh["stage"] or ""
             else:   # NOTAS_HARNESS_2 apagada: como siempre
-                with _sq_ct.connect("/opt/me-harness/harness.db") as _c_ct:
+                with _sq_ct.connect(_HDB) as _c_ct:
                     # Guardar título original antes de cambiar
                     row_ct = _c_ct.execute(
                         "SELECT title, content_json, wp_post_id, stage FROM jobs WHERE id=?", (job_id,)
@@ -5581,8 +5569,7 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE):
     # URLs de mundoempresarial.ar van al flujo de edición (/editar)
     # ── YouTube / Instagram → agente social (semáforos + briefing) ───────────
     if kind in ("youtube", "instagram"):
-        import sys as _sys_soc
-        _sys_soc.path.insert(0, "/opt/me-harness")
+        _nh.en_path()
         try:
             from agents.social import analyze as _soc_analyze, format_panel as _soc_panel
             msg_soc = await update.message.reply_text("🔍 Analizando contenido...")
@@ -5631,8 +5618,7 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     if "mundoempresarial.ar" not in url:
-        import sys as _sys_hl
-        _sys_hl.path.insert(0, "/opt/me-harness")
+        _nh.en_path()
         try:
             import broker as _br_hl
             from agents.ingesta import score_article as _score_hl
@@ -5727,8 +5713,8 @@ def _foto_rehacer(job_id: int, con_marca: bool):
     ruta = os.path.join(_FOTOS_ORIG, "%d.bin" % job_id)
     if not os.path.exists(ruta):
         return None
-    import sys as _s, json as _j, sqlite3 as _q
-    _s.path.insert(0, "/opt/me-harness")
+    import json as _j, sqlite3 as _q
+    _nh.en_path()
     import broker as _b
     job = _b.get_job(job_id) or {}
     try:
@@ -5744,7 +5730,7 @@ def _foto_rehacer(job_id: int, con_marca: bool):
     _r_nh = _nh.cambiar(job_id, patch={"image_id_override": mid})
     if _r_nh is None:   # NOTAS_HARNESS apagada (o harness sin cambiar_nota): como siempre
         cj["image_id_override"] = mid
-        with _q.connect("/opt/me-harness/harness.db") as c:
+        with _q.connect(_HDB) as c:
             c.execute("UPDATE jobs SET content_json=? WHERE id=?", (_j.dumps(cj, ensure_ascii=False), job_id))
     elif _nh.no_cambio(_r_nh):
         logger.info("foto rehecha de la nota #%s: no se guardó (%s)", job_id, _r_nh.get("estado"))
@@ -5785,10 +5771,7 @@ def _ln_grupo(tema: str) -> str:
 
 def _ln_catalogo() -> dict:
     """{grupo: [ {tema, url, frecuencia, ultimo} ]} con TODAS las notas vivas publicadas."""
-    import sys as _s
-    for _p in ("/opt/me-harness/agents", "/opt/me-harness"):
-        if _p not in _s.path:
-            _s.path.insert(0, _p)
+    _nh.en_path(agents=True)
     import broker as _b
     cat = {k: [] for k, _ in _LN_CATS}
     vistos = set()
@@ -5860,10 +5843,7 @@ async def cmd_livingnotes(update, context):
 
 def _reel_mod():
     """El armador de reels del harness (agents/reel.py)."""
-    import sys as _s
-    for _p in ("/opt/me-harness/agents", "/opt/me-harness"):
-        if _p not in _s.path:
-            _s.path.insert(0, _p)
+    _nh.en_path(agents=True)
     from agents import reel as _r
     return _r
 
@@ -5947,10 +5927,7 @@ async def cmd_reel(update, context):
 
 def _lb_mod():
     """El armador de fichas vivas del harness (agents/living_builder.py)."""
-    import sys as _s
-    for _p in ("/opt/me-harness/agents", "/opt/me-harness"):
-        if _p not in _s.path:
-            _s.path.insert(0, _p)
+    _nh.en_path(agents=True)
     from agents import living_builder as _lb
     return _lb
 
@@ -6002,10 +5979,7 @@ async def _ln_armar(query, context, idx: int):
 
 def _comite_mod():
     """El comité de living notes del harness (agents/comite_living.py)."""
-    import sys as _s
-    for _p in ("/opt/me-harness/agents", "/opt/me-harness"):
-        if _p not in _s.path:
-            _s.path.insert(0, _p)
+    _nh.en_path(agents=True)
     from agents import comite_living as _c
     return _c
 
@@ -6051,10 +6025,7 @@ async def _ln_dictamen(update_o_query, context, idx: int, feedback: str = ""):
 
 def _xc_mod():
     """La cola de reintento de X del harness (agents/x_cola.py)."""
-    import sys as _s
-    for _p in ("/opt/me-harness/agents", "/opt/me-harness"):
-        if _p not in _s.path:
-            _s.path.insert(0, _p)
+    _nh.en_path(agents=True)
     from agents import x_cola as _x
     return _x
 
@@ -6119,11 +6090,8 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
         stage_key = query.data[len("pip_stage_"):]
         if stage_key == "sin_imagen":
             # Flujo estándar: card con botones de imagen para cada nota sin foto
-            import sqlite3 as _sq_si, json as _js_si
-            with _sq_si.connect(_HDB) as _c_si_pip:
-                _si_pip_rows = _c_si_pip.execute(
-                    "SELECT id, title, source_url, content_json FROM jobs WHERE stage='sin_imagen' ORDER BY created_at"
-                ).fetchall()
+            import json as _js_si
+            _si_pip_rows = _nh.filas_sin_imagen()
             if not _si_pip_rows:
                 await query.answer("No hay notas sin imagen.", show_alert=True)
                 return
@@ -6175,8 +6143,7 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     # ── Pipeline — comandos de acción desde botones del stage ────────────────
     if query.data in ("pip_cmd_briefing", "pip_cmd_ingesta", "pip_cmd_redaccion"):
-        import sys as _sys_pip
-        _sys_pip.path.insert(0, "/opt/me-harness")
+        _nh.en_path()
         if query.data == "pip_cmd_briefing":
             msg_pip = await context.bot.send_message(query.message.chat_id, "📰 Generando briefing…")
             try:
@@ -6214,8 +6181,7 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
     # h_tip_qaok:{job_id}    → descarta alerta QA
     # ── Impacto (Fase 11): guardar/descartar aprendizajes propuestos al playbook ──
     if query.data.startswith("h_imp_save:") or query.data.startswith("h_imp_skip:"):
-        import sys as _sysimp
-        _sysimp.path.insert(0, "/opt/me-harness"); _sysimp.path.insert(0, "/opt/me-harness/agents")
+        _nh.en_path(agents=True)
         try:
             pi = query.data.split(":")
             acti = pi[0]; aidi = int(pi[1]); idxi = int(pi[2]) if len(pi) >= 3 else 0
@@ -6242,8 +6208,7 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     # ── EDITOR (gran articulador): aplicar/descartar correcciones del esquema ──
     if query.data.startswith("h_edit_apply:") or query.data.startswith("h_edit_skip:"):
-        import sys as _sysed
-        _sysed.path.insert(0, "/opt/me-harness"); _sysed.path.insert(0, "/opt/me-harness/agents")
+        _nh.en_path(agents=True)
         try:
             pe = query.data.split(":")
             acte = pe[0]; eide = int(pe[1]); idxe = int(pe[2]) if len(pe) >= 3 else 0
@@ -6271,8 +6236,7 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
     # ── SUPERVISOR (mejora diaria del harness): aplicar/descartar propuesta ──
     # ── VENTANA de tareas que esperan decisión: avanzar / más tarde / saltear / no proponer más ──
     if query.data.startswith("h_vent_"):
-        import sys as _sv
-        _sv.path.insert(0, "/opt/me-harness"); _sv.path.insert(0, "/opt/me-harness/agents")
+        _nh.en_path(agents=True)
         try:
             pv = query.data.split(":")
             actv, tid = pv[0], (pv[1] if len(pv) > 1 else "")
@@ -6345,8 +6309,7 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
     # ── AUTO-PARCHE del supervisor: generar diff / aplicar+deploy / revertir (async, con rollback) ──
     if (query.data.startswith("h_sup_patch:") or query.data.startswith("h_sup_patchok:")
             or query.data.startswith("h_sup_revert:")):
-        import sys as _spx
-        _spx.path.insert(0, "/opt/me-harness"); _spx.path.insert(0, "/opt/me-harness/agents")
+        _nh.en_path(agents=True)
         ps = query.data.split(":")
         act = ps[0]
         base = query.message.text_html if query.message.text else (query.message.caption_html or "")
@@ -6390,8 +6353,7 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     if query.data.startswith("h_sup_apply:") or query.data.startswith("h_sup_skip:"):
-        import sys as _syssup
-        _syssup.path.insert(0, "/opt/me-harness"); _syssup.path.insert(0, "/opt/me-harness/agents")
+        _nh.en_path(agents=True)
         try:
             ps = query.data.split(":")
             acts = ps[0]; pids = int(ps[1]); idxs = int(ps[2]) if len(ps) >= 3 else 0
@@ -6418,8 +6380,7 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     # ── GSC: aplicar el título SEO propuesto (PATCH a WP) / descartar ──
     if query.data.startswith("h_gsc_ok:") or query.data.startswith("h_gsc_no:"):
-        import sys as _sysgsc
-        _sysgsc.path.insert(0, "/opt/me-harness"); _sysgsc.path.insert(0, "/opt/me-harness/agents")
+        _nh.en_path(agents=True)
         try:
             pg = query.data.split(":")
             actg = pg[0]; pidg = int(pg[1])
@@ -6445,8 +6406,7 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     # ── C1 auto: revertir una acción del digest + APRENDER la causa (Leo toca ↩️) ──
     if query.data.startswith("h_c1_undo:"):
-        import sys as _sysc1
-        _sysc1.path.insert(0, "/opt/me-harness"); _sysc1.path.insert(0, "/opt/me-harness/agents")
+        _nh.en_path(agents=True)
         try:
             _, _kind, _ref = query.data.split(":", 2)
             await query.answer("Revirtiendo…", show_alert=False)
@@ -6478,8 +6438,8 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     if query.data.startswith("h_c1_causa:"):
-        import sys as _sysc1b, re as _rec1
-        _sysc1b.path.insert(0, "/opt/me-harness"); _sysc1b.path.insert(0, "/opt/me-harness/agents")
+        import re as _rec1
+        _nh.en_path(agents=True)
         try:
             _, _fbid, _causa = query.data.split(":", 2)
 
@@ -6509,8 +6469,8 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
     # y lo que no tenga fix automático lo deja anotado en alertas_pedidos.json para Claude.
     if (query.data.startswith("h_aud_ok:") or query.data.startswith("h_aud_fix:")
             or query.data.startswith("h_aud_ajustar:")):
-        import sys as _sysau, json as _jsau, datetime as _dtau
-        _sysau.path.insert(0, "/opt/me-harness"); _sysau.path.insert(0, "/opt/me-harness/agents")
+        import json as _jsau, datetime as _dtau
+        _nh.en_path(agents=True)
         _Hau = "/opt/me-harness"
         try:
             _actau, _fpau = query.data.split(":", 1)
@@ -6620,8 +6580,7 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
     # ── GSC Living Notes: crear borrador / esqueleto / refrescar / ajustar / descartar ──
     if (query.data.startswith("h_gsc_ln_ok:") or query.data.startswith("h_gsc_ln_esqueleto:")
             or query.data.startswith("h_gsc_ln_no:") or query.data.startswith("h_gsc_lnref:")):
-        import sys as _sysln
-        _sysln.path.insert(0, "/opt/me-harness"); _sysln.path.insert(0, "/opt/me-harness/agents")
+        _nh.en_path(agents=True)
         try:
             pl = query.data.split(":")
             actl = pl[0]; pidl = int(pl[1])
@@ -6674,7 +6633,7 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     # ── ARCA: promover una novedad oficial a nota (estudio diario) ──
     if query.data.startswith("h_arca_prom:"):
-        import sys as _sa; _sa.path.insert(0, "/opt/me-harness"); _sa.path.insert(0, "/opt/me-harness/agents")
+        _nh.en_path(agents=True)
         try:
             _aid = query.data.split(":")[1]
             await query.answer("Promoviendo la novedad de ARCA a nota…", show_alert=False)
@@ -6713,8 +6672,7 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
     # ── Reco capa×vertical (Fase C): aplicar a directiva / rehacer nota ejemplo / descartar ──
     if (query.data.startswith("h_reco_ok:") or query.data.startswith("h_reco_no:")
             or query.data.startswith("h_reco_fix:")):
-        import sys as _sysrc
-        _sysrc.path.insert(0, "/opt/me-harness"); _sysrc.path.insert(0, "/opt/me-harness/agents")
+        _nh.en_path(agents=True)
         try:
             prc = query.data.split(":")
             actrc = prc[0]; rid = int(prc[1])
@@ -6745,8 +6703,7 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     # ── Loop editorial: expirar reco sin efecto (sale del prompt del redactor) ──
     if query.data.startswith("h_reco_exp:"):
-        import sys as _sysre
-        _sysre.path.insert(0, "/opt/me-harness"); _sysre.path.insert(0, "/opt/me-harness/agents")
+        _nh.en_path(agents=True)
         try:
             rid = int(query.data.split(":")[1])
             import direccion as _dirx
@@ -6764,8 +6721,7 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
     # ── Loop de ESQUEMA: aplicar/descartar/revertir propuestas del comité ──
     if (query.data.startswith("h_esq_ok:") or query.data.startswith("h_esq_no:")
             or query.data.startswith("h_esq_rev:")):
-        import sys as _syseq
-        _syseq.path.insert(0, "/opt/me-harness"); _syseq.path.insert(0, "/opt/me-harness/agents")
+        _nh.en_path(agents=True)
         try:
             peq = query.data.split(":")
             acteq = peq[0]; pid = int(peq[1])
@@ -6792,8 +6748,7 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     # ── Canal de WhatsApp: Leo pegó el resumen del día (harness agents/canal_wa.py, 17/11/2026) ──
     if query.data.startswith("h_canalwa_ok:"):
-        import sys as _syscw
-        _syscw.path.insert(0, "/opt/me-harness"); _syscw.path.insert(0, "/opt/me-harness/agents")
+        _nh.en_path(agents=True)
         try:
             dia = query.data.split(":", 1)[1]
             from agents import canal_wa as _cw
@@ -6813,8 +6768,7 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     # ── Eventos: armar la campaña de un evento propuesto (mínima/media/máxima) ──
     if query.data.startswith("h_evt_build:") or query.data.startswith("h_evt_no:"):
-        import sys as _sysev
-        _sysev.path.insert(0, "/opt/me-harness"); _sysev.path.insert(0, "/opt/me-harness/agents")
+        _nh.en_path(agents=True)
         try:
             pv = query.data.split(":")
             if pv[0] == "h_evt_build":
@@ -6854,8 +6808,7 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     # ── Eventos: postear el copy de la campaña en las redes disponibles ──
     if query.data.startswith("h_evt_redes:"):
-        import sys as _sysrd
-        _sysrd.path.insert(0, "/opt/me-harness"); _sysrd.path.insert(0, "/opt/me-harness/agents")
+        _nh.en_path(agents=True)
         try:
             evid = query.data.split(":")[1]
             await query.answer("Posteando…")
@@ -6898,10 +6851,7 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
     # ── Ver el borrador de una nota que el comité rechazó ────────────────────
     if query.data.startswith("h_preview:"):
         _jid_pv = int(query.data.split(":")[1])
-        import sys as _syspv
-        for _p in ("/opt/me-harness", "/opt/me-harness/agents"):
-            if _p not in _syspv.path:
-                _syspv.path.insert(0, _p)
+        _nh.en_path(agents=True)
         try:
             import broker as _bkpv
             import re as _repv
@@ -6936,8 +6886,7 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     if query.data.startswith("h_prerelease:"):
         jid = int(query.data.split(":")[1])
-        import sys as _syspr
-        _syspr.path.insert(0, "/opt/me-harness"); _syspr.path.insert(0, "/opt/me-harness/agents")
+        _nh.en_path(agents=True)
         try:
             import lector_pre as _lp
             ok = await asyncio.to_thread(_lp.release, jid)
@@ -6955,8 +6904,7 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
     # ── Eventos: armar sin nota principal / cancelar la campaña en curso ──
     if query.data.startswith("h_evt_finalizar:") or query.data.startswith("h_evt_cancel:"):
         act, evid = query.data.split(":")[0], query.data.split(":")[1]
-        import sys as _sevf
-        _sevf.path.insert(0, "/opt/me-harness"); _sevf.path.insert(0, "/opt/me-harness/agents")
+        _nh.en_path(agents=True)
         try:
             import eventos as _ev
             if act == "h_evt_cancel":
@@ -7243,8 +7191,7 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
             query.data.startswith("h_tip_skip:") or
             query.data.startswith("h_tip_fix:") or
             query.data.startswith("h_tip_qaok:")):
-        import sys as _sys2
-        _sys2.path.insert(0, "/opt/me-harness")
+        _nh.en_path()
         try:
             import broker as _br2
             parts2 = query.data.split(":")
@@ -7336,8 +7283,7 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
     # ── Harness — Reescritor quirúrgico (F3 autoajuste 13/8) ────────────────────────────────
     # h_rw_apply:{id} → aplica el patch YA PREPARADO (botón efectivo) · h_rw_skip:{id} → saltear
     if query.data.startswith("h_rw_apply:") or query.data.startswith("h_rw_skip:"):
-        import sys as _sysrw
-        _sysrw.path.insert(0, "/opt/me-harness")
+        _nh.en_path()
         try:
             rid = int(query.data.split(":", 1)[1])
             from agents import reescritor as _rw
@@ -7373,8 +7319,7 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
     # Registra el ejemplo NEGATIVO (destino='briefing') para que el router aprenda que esa
     # familia de notas NO se desvía, limpia el destino y reenvía el card del curador.
     if query.data.startswith("h_nut_rebrief:"):
-        import sys as _sysnb
-        _sysnb.path.insert(0, "/opt/me-harness")
+        _nh.en_path()
         try:
             _jidn = int(query.data.split(":", 1)[1])
             import broker as _brn
@@ -7395,7 +7340,7 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
                         _st = json.loads(_job.get("content_json") or "{}")
                         _st.pop("living_note_id", None)
                         import sqlite3 as _sqn
-                        with _sqn.connect("/opt/me-harness/harness.db") as _cn:
+                        with _sqn.connect(_HDB) as _cn:
                             _cn.execute("UPDATE jobs SET content_json=? WHERE id=?",
                                         (json.dumps(_st, ensure_ascii=False), _j))
                     except Exception:
@@ -7484,8 +7429,8 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await query.edit_message_reply_markup(None)
             await context.bot.send_message(chat_id=query.message.chat_id,
                 text="🔄 Actualizando los plugins de WordPress… verifico el sitio al final.")
-            import sys as _sysu, asyncio as _aiou
-            _sysu.path.insert(0, "/opt/me-harness"); _sysu.path.insert(0, "/opt/me-harness/agents")
+            import asyncio as _aiou
+            _nh.en_path(agents=True)
             def _do_upd():
                 import sysadmin as _sa
                 return _sa.apply_wp_updates("all_plugins")
@@ -7509,8 +7454,8 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     # ── Harness — Cola de publicación + agente Social ───────────────────────
     if query.data.startswith(("h_cola_", "h_social_")):
-        import sys as _sys, json as _js, sqlite3 as _sq
-        _sys.path.insert(0, "/opt/me-harness")
+        import json as _js, sqlite3 as _sq
+        _nh.en_path()
         try:
             import broker as _br_cola
             parts  = query.data.split(":")
@@ -7562,8 +7507,7 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     return
 
                 # ── Aprendizaje: comparar sugerencia del agente vs lo que publicó Leo ──
-                import sys as _sys_lrn
-                _sys_lrn.path.insert(0, "/opt/me-harness")
+                _nh.en_path()
                 try:
                     import broker as _br_lrn
                     from agents.curador import _extract_domain
@@ -7653,7 +7597,7 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 _r_nh = _nh.cambiar(job_id, patch={"portada": portada})
                 if _r_nh is None:   # NOTAS_HARNESS apagada (o harness sin cambiar_nota): como siempre
                     import sqlite3 as _sq3
-                    with _sq3.connect("/opt/me-harness/harness.db") as _c3:
+                    with _sq3.connect(_HDB) as _c3:
                         _c3.execute("UPDATE jobs SET content_json=? WHERE id=?",
                                     (_js.dumps(cj), job_id))
                 elif await _nh.no_se_movio(query.message, _r_nh, job_id):
@@ -7714,7 +7658,7 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 _r_nh = _nh.cambiar(job_id, patch={"formato": fmt_nuevo})
                 if _r_nh is None:   # NOTAS_HARNESS apagada (o harness sin cambiar_nota): como siempre
                     import sqlite3 as _sq4
-                    with _sq4.connect("/opt/me-harness/harness.db") as _c4:
+                    with _sq4.connect(_HDB) as _c4:
                         _c4.execute("UPDATE jobs SET content_json=? WHERE id=?",
                                     (_js.dumps(cj), job_id))
                 elif await _nh.no_se_movio(query.message, _r_nh, job_id):
@@ -7941,7 +7885,7 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 _r_nh = _nh.cambiar(job_id, patch={"category_ids": cat_ids})
                 if _r_nh is None:   # NOTAS_HARNESS apagada (o harness sin cambiar_nota): como siempre
                     import sqlite3 as _sq3
-                    with _sq3.connect("/opt/me-harness/harness.db") as _c3:
+                    with _sq3.connect(_HDB) as _c3:
                         _c3.execute("UPDATE jobs SET content_json=? WHERE id=?",
                                     (_js.dumps(cj), job_id))
                 elif await _nh.no_se_movio(query.message, _r_nh, job_id):
@@ -8273,7 +8217,7 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
                         else:
                             await _nh.no_se_movio(query.message, _r_nh, job_id)
                     else:   # NOTAS_HARNESS_2 apagada: como siempre
-                        with _sq_rt.connect("/opt/me-harness/harness.db") as _c_rt:
+                        with _sq_rt.connect(_HDB) as _c_rt:
                             row_rt = _c_rt.execute(
                                 "SELECT content_json FROM jobs WHERE id=?", (job_id,)
                             ).fetchone()
@@ -8568,10 +8512,7 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     pass
                 await query.answer(f"🔄 {n_pp1} pendientes restantes", show_alert=False)
                 # Enviar card de resolución para cada job sin_imagen
-                with _sq.connect(_HDB) as _c_si:
-                    _si_rows = _c_si.execute(
-                        "SELECT id, title, source_url, content_json FROM jobs WHERE stage='sin_imagen' ORDER BY created_at"
-                    ).fetchall()
+                _si_rows = _nh.filas_sin_imagen()
                 for _si_id, _si_title, _si_src, _si_cj in _si_rows:
                     _si_c = {}
                     try: _si_c = _js.loads(_si_cj or "{}")
@@ -8652,10 +8593,7 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     pass
                 await query.answer(f"✅ {procesadas} notas procesadas", show_alert=False)
                 # Enviar card de resolución para cada job sin_imagen
-                with _sq.connect(_HDB) as _c_si2:
-                    _si_rows2 = _c_si2.execute(
-                        "SELECT id, title, source_url, content_json FROM jobs WHERE stage='sin_imagen' ORDER BY created_at"
-                    ).fetchall()
+                _si_rows2 = _nh.filas_sin_imagen()
                 for _si_id2, _si_title2, _si_src2, _si_cj2 in _si_rows2:
                     _si_c2 = {}
                     try: _si_c2 = _js.loads(_si_cj2 or "{}")
@@ -9009,8 +8947,8 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     # ── Harness — Imagen pendiente ───────────────────────────────────────────
     if query.data.startswith("h_img_"):
-        import sys as _sys_img, json as _js_img, sqlite3 as _sq_img
-        _sys_img.path.insert(0, "/opt/me-harness")
+        import json as _js_img, sqlite3 as _sq_img
+        _nh.en_path()
         try:
             import broker as _br_img
             parts_img = query.data.split(":")
@@ -9103,7 +9041,7 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     try: cj_i = _js_img.loads(job_i.get("content_json") or "{}")
                     except Exception: pass
                     cj_i["image_id_override"] = wp_media_id
-                    with _sq_img.connect("/opt/me-harness/harness.db") as _c_img:
+                    with _sq_img.connect(_HDB) as _c_img:
                         _c_img.execute("UPDATE jobs SET stage='publicacion', content_json=?, updated_at=datetime('now') WHERE id=?",
                                        (_js_img.dumps(cj_i), job_id_img))
                 elif await _nh.no_se_movio(query.message, _r_nh, job_id_img):
@@ -9155,7 +9093,7 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
                         try: cj_i = _js_img.loads(job_i.get("content_json") or "{}")
                         except Exception: pass
                         cj_i["image_id_override"] = media_id
-                        with _sq_img.connect("/opt/me-harness/harness.db") as _c_img:
+                        with _sq_img.connect(_HDB) as _c_img:
                             _c_img.execute("UPDATE jobs SET stage='publicacion', content_json=?, updated_at=datetime('now') WHERE id=?",
                                            (_js_img.dumps(cj_i), job_id_img))
                     elif await _nh.no_se_movio(query.message, _r_nh, job_id_img):
@@ -9175,8 +9113,8 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     # ── Harness — Curador (Fase 2) ───────────────────────────────────────────
     if query.data.startswith("h_cur_"):
-        import sys as _sys, sqlite3 as _sq, json as _js
-        _sys.path.insert(0, "/opt/me-harness")
+        import sqlite3 as _sq, json as _js
+        _nh.en_path()
         try:
             from agents import curador as _cur
             import broker as _br
@@ -9185,9 +9123,7 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
             arg    = parts[1] if len(parts) >= 2 else None
 
             def _load_state(jid):
-                with _sq.connect(_HDB) as _c:
-                    row = _c.execute("SELECT content_json FROM jobs WHERE id=?", (jid,)).fetchone()
-                    return _js.loads(row[0]) if row and row[0] else {}
+                return _nh.leer_content(jid)
 
             def _save_state(jid, state, cambios=None, quitar=(), desde=None):
                 """Guarda la tarjeta. B2.1: con NOTAS_HARNESS solo `cambios` y `quitar` (lo que tocó este botón), sobre el
@@ -9512,8 +9448,7 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
             elif action == "h_cur_setdest" and len(parts) >= 3:
                 job_id = int(parts[1]); dest = parts[2]
-                import sys as _sys_sd
-                _sys_sd.path.insert(0, "/opt/me-harness")
+                _nh.en_path()
                 from agents import curador as _cur
                 _DEST_SHORT = {"hoy_portada": "📌 Hoy portada", "hoy_normal": "📰 Hoy",
                                "mejor_horario": "📊 Mejor horario", "finde": "📅 Finde"}
@@ -9559,17 +9494,15 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 _api_nh = _nh.disponible()
                 # Recopilar URLs de fuentes secundarias
                 multi_urls = []
-                with _sq.connect(_HDB) as _c:
-                    for sid in similar_ids:
-                        row = _c.execute(
-                            "SELECT source_url FROM jobs WHERE id=?", (sid,)
-                        ).fetchone()
-                        if row and row[0]:
-                            multi_urls.append(row[0])
-                    # Rechazar los jobs secundarios para que no reaparezcan. B2.1: con NOTAS_HARNESS no se hace acá:
-                    # _cur.approve (abajo) ya los rechaza uno por uno con broker.reject_job (guarda de frenado y motivo
-                    # eco_de:<id>); esto lo duplicaba sin guarda y sin motivo.
-                    if similar_ids and not _api_nh:
+                for sid in similar_ids:
+                    _u_sim = (_nh.leer_job(sid) or {}).get("source_url")
+                    if _u_sim:
+                        multi_urls.append(_u_sim)
+                # Rechazar los jobs secundarios para que no reaparezcan. B2.1: con NOTAS_HARNESS no se hace acá:
+                # _cur.approve (abajo) ya los rechaza uno por uno con broker.reject_job (guarda de frenado y motivo
+                # eco_de:<id>); esto lo duplicaba sin guarda y sin motivo.
+                if similar_ids and not _api_nh:
+                    with _sq.connect(_HDB) as _c:
                         _c.execute(
                             f"UPDATE jobs SET stage='rejected', updated_at=datetime('now') "
                             f"WHERE id IN ({','.join('?'*len(similar_ids))})",
@@ -9622,8 +9555,7 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     await query.answer("Ya no tengo la nota candidata", show_alert=True)
                 else:
                     await query.answer("Actualizando la nota…")
-                    import sys as _sys
-                    _sys.path.insert(0, "/opt/me-harness")
+                    _nh.en_path()
                     from agents import nutrir as _nut
                     import broker as _br_n
 
@@ -9891,7 +9823,7 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 _chat_lv = query.message.chat_id
                 async def _run_lv(_lid=ln_id, _jid=job_id, _ch=_chat_lv):
                     try:
-                        import sys as _s2; _s2.path.insert(0, "/opt/me-harness")
+                        _nh.en_path()
                         from agents import living_update as _lu
                         await asyncio.wait_for(
                             asyncio.to_thread(_lu.evaluar_y_corregir, _lid, _jid), timeout=280)
@@ -9917,8 +9849,7 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
             elif action == "h_cur_publinota" and arg:
                 job_id = int(arg)
                 try:
-                    import sys as _sys_pn
-                    _sys_pn.path.insert(0, "/opt/me-harness")
+                    _nh.en_path()
                     import broker as _br_pn
                     _job_pn = _br_pn.get_job(job_id)
                     _url_pn   = (_job_pn.get("source_url") or "") if _job_pn else ""
@@ -9939,10 +9870,8 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 job_id = int(parts[1])
                 reason = parts[2]
                 try:
-                    import sys as _sys_rj
-                    _sys_rj.path.insert(0, "/opt/me-harness")
+                    _nh.en_path()
                     import broker as _br_rj
-                    import sqlite3 as _sq_rj, json as _js_rj
 
                     # Obtener dominio y título del job
                     _job_rj = _br_rj.get_job(job_id)
@@ -9957,11 +9886,8 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
                         """Rechaza el job y todos sus similares en curado."""
                         _br_rj.update_stage(jid, "rejected")
                         try:
-                            with _sq_rj.connect(_HDB) as _cc:
-                                _row = _cc.execute("SELECT content_json FROM jobs WHERE id=?", (jid,)).fetchone()
-                                if _row and _row[0]:
-                                    for sid in _js_rj.loads(_row[0]).get("similar_job_ids", []):
-                                        _br_rj.update_stage(sid, "rejected")
+                            for sid in _nh.leer_content(jid).get("similar_job_ids", []):
+                                _br_rj.update_stage(sid, "rejected")
                         except Exception:
                             pass
 
@@ -10262,12 +10188,9 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 job_id = int(arg)
                 state  = _load_state(job_id)
                 matched_kw = state.get("matched_kw", [])
-                with _sq.connect(_HDB) as _c:
-                    _jrow = _c.execute(
-                        "SELECT title, source_url FROM jobs WHERE id=?", (job_id,)
-                    ).fetchone()
-                _jtitle = (_jrow[0] if _jrow else "") or ""
-                _jurl   = (_jrow[1] if _jrow else "") or ""
+                _jrow = _nh.leer_job(job_id) or {}
+                _jtitle = _jrow.get("title") or ""
+                _jurl   = _jrow.get("source_url") or ""
                 _title_short = _jtitle[:55] + "…" if len(_jtitle) > 55 else _jtitle
 
                 def _kw_keyboard(kws, jid):
@@ -10448,13 +10371,9 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     # (fue editada para mostrar categorías). Restaurarla.
                     job_id = int(arg)
                     state  = _load_state(job_id)
-                    with _sq.connect(_HDB) as _c:
-                        row = _c.execute(
-                            "SELECT title, score, source_url FROM jobs WHERE id=?",
-                            (job_id,)
-                        ).fetchone()
-                    if row:
-                        _title, _score, _url = row
+                    _j_ver = _nh.leer_job(job_id)
+                    if _j_ver:
+                        _title, _score, _url = _j_ver["title"], _j_ver["score"], _j_ver["source_url"]
                         _domain = (_url.split("//", 1)[-1].split("/")[0]
                                    .replace("www.", "") if _url else "")
                         _msg = (
@@ -10477,13 +10396,10 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
             elif action == "h_cur_cancel":
                 chat_id = query.message.chat_id
                 # Borrar todas las tarjetas del briefing activo (jobs en curado con card_msg_id)
-                with _sq.connect(_HDB) as _c:
-                    _rows = _c.execute(
-                        "SELECT content_json FROM jobs WHERE stage='curado'"
-                    ).fetchall()
+                _rows = _nh.jobs_de("curado")
                 for _row in _rows:
                     try:
-                        _st = _js.loads(_row[0]) if _row[0] else {}
+                        _st = _js.loads(_row["content_json"]) if _row["content_json"] else {}
                         _mid = _st.get("card_msg_id")
                         if _mid:
                             await context.bot.delete_message(chat_id=chat_id, message_id=_mid)
@@ -10671,8 +10587,7 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
             if wp_on:
                 await query.edit_message_caption(caption="📤 Publicando…")
                 try:
-                    import sys as _sys_fr
-                    _sys_fr.path.insert(0, "/opt/me-harness")
+                    _nh.en_path()
                     from agents.frases import publish as _frases_publish
                     _fr_result = await asyncio.to_thread(
                         _frases_publish, frase, img_bytes,
@@ -11486,9 +11401,7 @@ async def handle_edit_button(update: Update, context: ContextTypes.DEFAULT_TYPE)
             cat_name = CAT_NAMES.get(cat_ids[0], "Noticias") if cat_ids else "Noticias"
 
             def _difundir():
-                import sys as _sys
-                if "/opt/me-harness" not in _sys.path:
-                    _sys.path.insert(0, "/opt/me-harness")
+                _nh.en_path()
                 from agents import publicador as _pub
                 return _pub.post_to_social(
                     wp_post_id=post["id"], wp_url=post_url, title=title_clean,
@@ -12092,8 +12005,7 @@ def _apply_wm_to_featured(post: dict) -> bool:
         dl = requests.get(src, headers=headers_imagen(src), timeout=20)
         if not dl.ok:
             return False
-        import sys as _sw
-        _sw.path.insert(0, "/opt/me-harness")
+        _nh.en_path()
         from agents import marca_agua as _ma
         wm_bytes = _ma.aplicar_watermark(dl.content)
         kw = focus_keyword(post["title"])
@@ -12120,8 +12032,7 @@ async def _handle_edit_photo_bytes(img_bytes: bytes, ctype: str, post: dict) -> 
     """Sube bytes de imagen a WordPress y la setea como destacada."""
     try:
         try:
-            import sys as _sw
-            _sw.path.insert(0, "/opt/me-harness")
+            _nh.en_path()
             from agents import marca_agua as _ma
             img_bytes = _ma.aplicar_watermark(img_bytes)
             ctype = "image/jpeg"
@@ -12221,8 +12132,8 @@ async def handle_photo_message(update: Update, context: ContextTypes.DEFAULT_TYP
             file  = await photo.get_file(read_timeout=30, connect_timeout=15)
             import requests as _rq_wf
             dl = await asyncio.to_thread(lambda: _rq_wf.get(file.file_path, timeout=30))
-            import sys as _sy_wf, json as _js_wf, sqlite3 as _sq_wf
-            _sy_wf.path.insert(0, "/opt/me-harness")
+            import json as _js_wf, sqlite3 as _sq_wf
+            _nh.en_path()
             import broker as _br_wf
             _job = _br_wf.get_job(_wmf_job)
             _cj = {}
@@ -12241,7 +12152,7 @@ async def handle_photo_message(update: Update, context: ContextTypes.DEFAULT_TYP
         _r_nh = _nh.cambiar(_wmf_job, patch={"image_id_override": mid})
         if _r_nh is None:   # NOTAS_HARNESS apagada (o harness sin cambiar_nota): como siempre
             _cj["image_id_override"] = mid
-            with _sq_wf.connect("/opt/me-harness/harness.db") as _c_wf:
+            with _sq_wf.connect(_HDB) as _c_wf:
                 _c_wf.execute("UPDATE jobs SET content_json=? WHERE id=?", (_js_wf.dumps(_cj), _wmf_job))
         elif await _nh.no_se_movio(msg, _r_nh, _wmf_job, editar=True):
             return
@@ -12267,15 +12178,15 @@ async def handle_photo_message(update: Update, context: ContextTypes.DEFAULT_TYP
                 _r_nh = _nh.cambiar(job_id_photo, stage="publicacion", patch={"image_id_override": media_id},
                                     desde=_nh.DESDE_FOTO)
                 if _r_nh is None:   # NOTAS_HARNESS apagada (o harness sin cambiar_nota): como siempre
-                    import sys as _sys_ph, json as _js_ph, sqlite3 as _sq_ph
-                    _sys_ph.path.insert(0, "/opt/me-harness")
+                    import json as _js_ph, sqlite3 as _sq_ph
+                    _nh.en_path()
                     import broker as _br_ph
                     job_i = _br_ph.get_job(job_id_photo)
                     cj_i = {}
                     try: cj_i = _js_ph.loads(job_i.get("content_json") or "{}")
                     except Exception: pass
                     cj_i["image_id_override"] = media_id
-                    with _sq_ph.connect("/opt/me-harness/harness.db") as _c_ph:
+                    with _sq_ph.connect(_HDB) as _c_ph:
                         _c_ph.execute(
                             "UPDATE jobs SET stage='publicacion', content_json=?, updated_at=datetime('now') WHERE id=?",
                             (_js_ph.dumps(cj_i), job_id_photo)
@@ -12621,8 +12532,7 @@ def _save_feedback(data: dict) -> bool:
 async def cmd_ingesta(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Dispara la ingesta RSS manualmente y reporta cuántas notas encoló."""
     msg = await update.message.reply_text("📡 Corriendo ingesta RSS...")
-    import sys as _sys
-    _sys.path.insert(0, "/opt/me-harness")
+    _nh.en_path()
     try:
         from agents import ingesta as _ing
         n = await asyncio.to_thread(_ing.run)
@@ -12639,8 +12549,7 @@ async def cmd_ingesta(update: Update, context: ContextTypes.DEFAULT_TYPE):
 async def cmd_eventos(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Agenda del agente EVENTOS hacia adelante: boletín semanal (lunes) + efemérides del
     calendario. Antes el agente solo avisaba cuando algo entraba en ventana; ahora se le pregunta."""
-    import sys as _syse
-    _syse.path.insert(0, "/opt/me-harness"); _syse.path.insert(0, "/opt/me-harness/agents")
+    _nh.en_path(agents=True)
 
     def _get():
         import eventos as _ev
@@ -12758,8 +12667,7 @@ async def handle_efem_button(update: Update, context: ContextTypes.DEFAULT_TYPE)
         return
 
     if data == "efem_list":
-        import sys as _syse
-        _syse.path.insert(0, "/opt/me-harness"); _syse.path.insert(0, "/opt/me-harness/agents")
+        _nh.en_path(agents=True)
 
         def _list():
             import eventos as _ev
@@ -12785,8 +12693,7 @@ async def handle_efem_button(update: Update, context: ContextTypes.DEFAULT_TYPE)
 
     if data.startswith("efem_edit:"):
         _eid = data.split(":", 1)[1]
-        import sys as _syse
-        _syse.path.insert(0, "/opt/me-harness"); _syse.path.insert(0, "/opt/me-harness/agents")
+        _nh.en_path(agents=True)
 
         def _load():
             import eventos as _ev
@@ -12828,8 +12735,7 @@ async def handle_efem_button(update: Update, context: ContextTypes.DEFAULT_TYPE)
         if not _eid:
             await q.message.reply_text("Esta efeméride todavía no está guardada.")
             return
-        import sys as _syse
-        _syse.path.insert(0, "/opt/me-harness"); _syse.path.insert(0, "/opt/me-harness/agents")
+        _nh.en_path(agents=True)
 
         def _del():
             import eventos as _ev
@@ -12909,8 +12815,7 @@ async def handle_efem_button(update: Update, context: ContextTypes.DEFAULT_TYPE)
         if not d.get("nombre") or not d.get("fecha"):
             await q.message.reply_text("Faltan el nombre o la fecha (obligatorios).")
             return
-        import sys as _syse
-        _syse.path.insert(0, "/opt/me-harness"); _syse.path.insert(0, "/opt/me-harness/agents")
+        _nh.en_path(agents=True)
 
         def _save():
             import eventos as _ev
@@ -13046,12 +12951,10 @@ async def _aviso_bloque(query, texto):
 async def _borrar_cards_briefing(context, chat_id, jids, encabezado=True):
     """Borra las tarjetas del briefing (card_msg_id) + el encabezado del briefing auto (salvo encabezado=False: lo aprobado
     viene de un bloque «🧭 El editor publicaría» y el briefing de arriba sigue abierto)."""
-    import sqlite3 as _sq, json as _js
+    import json as _js
     for _jid in jids:
         try:
-            with _sq.connect("/opt/me-harness/harness.db") as _c:
-                _row = _c.execute("SELECT content_json FROM jobs WHERE id=?", (int(_jid),)).fetchone()
-            _st = _js.loads(_row[0]) if _row and _row[0] else {}
+            _st = _nh.leer_content(_jid)
             if _st.get("card_msg_id"):
                 await context.bot.delete_message(chat_id=chat_id, message_id=_st["card_msg_id"])
         except Exception:
@@ -13070,8 +12973,7 @@ async def cmd_nutricion(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Briefing NUTRICIÓN (13/8): qué noticias fueron a nutrir living notes — en cola + procesadas
     24h, con destino/resultado y botón ↩️ para devolver una al briefing (enseña al router)."""
     msg = await update.message.reply_text("🍃 Generando briefing de nutrición…")
-    import sys as _sys
-    _sys.path.insert(0, "/opt/me-harness")
+    _nh.en_path()
     try:
         from agents import curador as _cur
         await asyncio.to_thread(_cur.run_briefing_nutricion)
@@ -13085,8 +12987,7 @@ async def cmd_briefing(update: Update, context: ContextTypes.DEFAULT_TYPE):
     `/briefing auto` → menú del briefing AUTOMÁTICO (cantidad de notas + horarios + pausa)."""
     _a0 = (context.args[0].lower() if context.args else "")
     if _a0.startswith("auto"):
-        import sys as _sys
-        _sys.path.insert(0, "/opt/me-harness")
+        _nh.en_path()
         try:
             from agents import curador as _cur
             await update.message.reply_text(_cur.ciclaje_texto(), parse_mode="HTML",
@@ -13101,8 +13002,7 @@ async def cmd_briefing(update: Update, context: ContextTypes.DEFAULT_TYPE):
         except ValueError:
             pass
     msg = await update.message.reply_text("📰 Generando briefing…")
-    import sys as _sys
-    _sys.path.insert(0, "/opt/me-harness")
+    _nh.en_path()
     try:
         from agents import curador as _cur
         await asyncio.to_thread(_cur.run_briefing, offset)
@@ -13114,8 +13014,7 @@ async def cmd_briefing(update: Update, context: ContextTypes.DEFAULT_TYPE):
 async def cmd_ciclaje(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Abre el menú de config del briefing AUTOMÁTICO: cantidad de notas por corrida + horarios
     (turnos) + pausar/reanudar + correr ahora. Antes solo se llegaba por el botón ⚙️ de la tarjeta."""
-    import sys as _sys
-    _sys.path.insert(0, "/opt/me-harness")
+    _nh.en_path()
     try:
         from agents import curador as _cur
         await update.message.reply_text(_cur.ciclaje_texto(), parse_mode="HTML",
@@ -13129,8 +13028,8 @@ async def cmd_lector(update: Update, context: ContextTypes.DEFAULT_TYPE):
     Evalúa una nota con el Lector QA a pedido.
     Uso: /lector <URL_de_la_nota_o_job_id>
     """
-    import sys as _sys, sqlite3 as _sq, json as _jl
-    _sys.path.insert(0, "/opt/me-harness")
+    import sqlite3 as _sq, json as _jl
+    _nh.en_path()
 
     arg = (context.args[0] if context.args else "").strip()
     if not arg:
@@ -13212,8 +13111,7 @@ async def cmd_coladepublicacion(update: Update, context: ContextTypes.DEFAULT_TY
 async def _cola_vista(message, context):
     """Resumen de la cola de publicación, SOLO PARA VER: cuántas hay en cola, en pipeline y programadas, con botones
     para mirar cada grupo. No dispara el agente de cola (el harness la procesa solo cada 2 minutos) ni ofrece procesar."""
-    import sys as _sys
-    _sys.path.insert(0, "/opt/me-harness")
+    _nh.en_path()
     try:
         import broker as _br_cola
     except Exception as e:
@@ -13225,7 +13123,7 @@ async def _cola_vista(message, context):
     jobs = _br_cola.dequeue_cola(limit=20)
 
     import sqlite3 as _sq_extra
-    with _sq_extra.connect("/opt/me-harness/harness.db") as _c_extra:
+    with _sq_extra.connect(_HDB) as _c_extra:
         n_pendientes = _c_extra.execute(
             "SELECT COUNT(*) FROM jobs WHERE stage IN ('redaccion','publicacion','sin_imagen')"
         ).fetchone()[0]
@@ -13280,8 +13178,7 @@ async def cmd_inst(update: Update, context: ContextTypes.DEFAULT_TYPE):
             parse_mode="HTML"
         )
         return
-    import sys as _sys
-    _sys.path.insert(0, "/opt/me-harness")
+    _nh.en_path()
     try:
         from agents import curador as _cur
         job_id       = int(context.args[0])
@@ -13895,9 +13792,7 @@ async def _enc_wa_delivery(context, chat_id, wp_id, pregunta, wp_url):
 
 async def _do_encuesta_publish(context, fp: dict, scheduled_for, chat_id=None) -> str:
     """Llama al agente encuesta.publish en thread (nada bloqueante en el loop)."""
-    import sys as _se
-    if "/opt/me-harness" not in _se.path:
-        _se.path.insert(0, "/opt/me-harness")
+    _nh.en_path()
     cdict = fp.get("canales", {})
     wa_on = bool(cdict.get("wa"))
     canales = tuple(k for k, v in cdict.items() if v and k != "wa")   # wa se entrega manual
@@ -13939,9 +13834,7 @@ def _enc_nl_base_kb():
 
 async def _do_enc_newsletter(context, nl: dict, scheduled_at) -> str:
     """Arma y programa el newsletter de la encuesta (comparte el enc con la web)."""
-    import sys as _se
-    if "/opt/me-harness" not in _se.path:
-        _se.path.insert(0, "/opt/me-harness")
+    _nh.en_path()
 
     def _run():
         from agents import encuesta as _E
@@ -14038,9 +13931,7 @@ async def _frase_ig_wa(context, chat_id, igf_on, igs_on, wa_on,
     from frases_gen import pad_placa
     if igf_on or igs_on:
         try:
-            import sys as _sys_ig
-            if "/opt/me-harness" not in _sys_ig.path:
-                _sys_ig.path.insert(0, "/opt/me-harness")
+            _nh.en_path()
             from agents import redes as _redes
             cap = f"{frase}\n\n{custom_ht}"
             if igf_on:
@@ -14118,8 +14009,7 @@ async def _do_frase_schedule(query, context, target):
     img_bytes = fp["img_bytes"]
 
     try:
-        import sys as _sys_frs
-        _sys_frs.path.insert(0, "/opt/me-harness")
+        _nh.en_path()
         from agents.frases import wp_publish as _frases_wp
         wp_data = await asyncio.to_thread(_frases_wp, frase, img_bytes, adjusted)
     except Exception as e:
@@ -14270,7 +14160,6 @@ async def _fire_frase_social(context: ContextTypes.DEFAULT_TYPE):
 # /edito — Editor editorial
 # ══════════════════════════════════════════════════════════════════════════════
 
-_EDITO_DB        = "/opt/me-harness/harness.db"
 _EDITO_PAGE_SIZE = 6
 
 _NIVEL_EMOJI = {"breaking": "⚡", "dia": "☀️", "semana": "📅", "mes": "📆", "anio": "🗓"}
@@ -14287,7 +14176,7 @@ def _edito_get_temas():
         _b3 = _nh.broker_3()   # B2.3: con NOTAS_HARNESS_3 lo hace el broker (mismo SQL); apagada, lo de siempre
         if _b3 is not None:
             return _b3.get_temas_raiz()
-        with _sq.connect(_EDITO_DB) as conn:
+        with _sq.connect(_HDB) as conn:
             conn.row_factory = _sq.Row
             rows = conn.execute(
                 "SELECT * FROM temas WHERE estado NOT IN ('cerrado','lista_negra') "
@@ -14307,7 +14196,7 @@ def _edito_get_negras():
         _b3 = _nh.broker_3()   # B2.3: con NOTAS_HARNESS_3 lo hace el broker (mismo SQL); apagada, lo de siempre
         if _b3 is not None:
             return _b3.get_temas_lista_negra()
-        with _sq.connect(_EDITO_DB) as conn:
+        with _sq.connect(_HDB) as conn:
             conn.row_factory = _sq.Row
             rows = conn.execute(
                 "SELECT id, nombre, nivel, estado, n_notas FROM temas WHERE estado='lista_negra' ORDER BY nombre"
@@ -14324,7 +14213,7 @@ def _edito_get_subtemas(parent_id: int):
         _b3 = _nh.broker_3()   # B2.3: con NOTAS_HARNESS_3 lo hace el broker (mismo SQL); apagada, lo de siempre
         if _b3 is not None:
             return _b3.get_subtemas(parent_id)
-        with _sq.connect(_EDITO_DB) as conn:
+        with _sq.connect(_HDB) as conn:
             conn.row_factory = _sq.Row
             rows = conn.execute(
                 "SELECT * FROM temas WHERE parent_id=? ORDER BY n_notas DESC",
@@ -14342,7 +14231,7 @@ def _edito_count_subtemas(parent_id: int) -> int:
         _b3 = _nh.broker_3()   # B2.3: con NOTAS_HARNESS_3 lo hace el broker (mismo SQL); apagada, lo de siempre
         if _b3 is not None:
             return _b3.contar_subtemas(parent_id)
-        with _sq.connect(_EDITO_DB) as conn:
+        with _sq.connect(_HDB) as conn:
             row = conn.execute(
                 "SELECT COUNT(*) FROM temas WHERE parent_id=?", (parent_id,)
             ).fetchone()
@@ -14356,7 +14245,7 @@ def _edito_set_parent(subtema_id: int, parent_id):
     _b3 = _nh.broker_3()   # B2.3: con NOTAS_HARNESS_3 lo hace el broker (mismo SQL); apagada, lo de siempre
     if _b3 is not None:
         return _b3.set_tema_parent(subtema_id, parent_id)
-    with _sq.connect(_EDITO_DB) as conn:
+    with _sq.connect(_HDB) as conn:
         conn.execute("UPDATE temas SET parent_id=? WHERE id=?", (parent_id, subtema_id))
 
 
@@ -14371,7 +14260,7 @@ def _edito_unificar(src_id: int, dst_id: int):
     _b3 = _nh.broker_3()   # B2.3: con NOTAS_HARNESS_3 lo hace el broker (mismo SQL); apagada, lo de siempre
     if _b3 is not None:
         return _b3.unificar_temas(src_id, dst_id)
-    with _sq.connect(_EDITO_DB) as conn:
+    with _sq.connect(_HDB) as conn:
         src = conn.execute("SELECT n_notas FROM temas WHERE id=?", (src_id,)).fetchone()
         if src:
             conn.execute("UPDATE temas SET n_notas = n_notas + ? WHERE id=?", (src[0], dst_id))
@@ -14385,7 +14274,7 @@ def _edito_get_tema(tema_id: int):
         _b3 = _nh.broker_3()   # B2.3: con NOTAS_HARNESS_3 lo hace el broker (mismo SQL); apagada, lo de siempre
         if _b3 is not None:
             return _b3.get_tema(tema_id)
-        with _sq.connect(_EDITO_DB) as conn:
+        with _sq.connect(_HDB) as conn:
             conn.row_factory = _sq.Row
             row = conn.execute("SELECT * FROM temas WHERE id=?", (tema_id,)).fetchone()
         return dict(row) if row else None
@@ -14398,7 +14287,7 @@ def _edito_set_tema_estado(tema_id: int, estado: str):
     _b3 = _nh.broker_3()   # B2.3: con NOTAS_HARNESS_3 lo hace el broker (mismo SQL); apagada, lo de siempre
     if _b3 is not None:
         return _b3.set_tema_estado(tema_id, estado)
-    with _sq.connect(_EDITO_DB) as conn:
+    with _sq.connect(_HDB) as conn:
         conn.execute("UPDATE temas SET estado=? WHERE id=?", (estado, tema_id))
 
 
@@ -14407,7 +14296,7 @@ def _edito_set_tema_nivel(tema_id: int, nivel: str):
     _b3 = _nh.broker_3()   # B2.3: con NOTAS_HARNESS_3 lo hace el broker (mismo SQL); apagada, lo de siempre
     if _b3 is not None:
         return _b3.set_tema_nivel(tema_id, nivel)
-    with _sq.connect(_EDITO_DB) as conn:
+    with _sq.connect(_HDB) as conn:
         conn.execute("UPDATE temas SET nivel=? WHERE id=?", (nivel, tema_id))
 
 
@@ -14416,7 +14305,7 @@ def _edito_rename_tema(tema_id: int, nuevo_nombre: str):
     _b3 = _nh.broker_3()   # B2.3: con NOTAS_HARNESS_3 lo hace el broker (mismo SQL); apagada, lo de siempre
     if _b3 is not None:
         return _b3.renombrar_tema(tema_id, nuevo_nombre)
-    with _sq.connect(_EDITO_DB) as conn:
+    with _sq.connect(_HDB) as conn:
         conn.execute("UPDATE temas SET nombre=? WHERE id=?", (nuevo_nombre.strip(), tema_id))
 
 
@@ -14427,7 +14316,7 @@ def _edito_upsert_tema(nombre: str, nivel: str, parent_id=None):
     if _b3 is not None:
         return _b3.alta_tema_leo(nombre, nivel, parent_id)
     now = _dt.utcnow().isoformat()
-    with _sq.connect(_EDITO_DB) as conn:
+    with _sq.connect(_HDB) as conn:
         row = conn.execute("SELECT id FROM temas WHERE nombre=?", (nombre,)).fetchone()
         if row:
             conn.execute(
@@ -14446,7 +14335,7 @@ def _edito_upsert_tema(nombre: str, nivel: str, parent_id=None):
 def _edito_get_descubrimientos(limit: int = 30):
     import sqlite3 as _sq
     try:
-        with _sq.connect(_EDITO_DB) as conn:
+        with _sq.connect(_HDB) as conn:
             conn.row_factory = _sq.Row
             rows = conn.execute(
                 "SELECT id, title, score, updated_at, content_json FROM jobs "
@@ -14466,7 +14355,7 @@ def _edito_promote_disc(job_id: int):
     _r = _nh.cambiar(job_id, stage="curado", desde=("descubrimiento",))
     if _r is None:
         import sqlite3 as _sq
-        with _sq.connect(_EDITO_DB) as conn:
+        with _sq.connect(_HDB) as conn:
             conn.execute(
                 "UPDATE jobs SET stage='curado', updated_at=datetime('now') WHERE id=?",
                 (job_id,)
@@ -14481,7 +14370,7 @@ def _edito_reject_disc(job_id: int):
     _r = _nh.cambiar(job_id, stage="rejected", patch={"rejected_reason": "descartado_leo"}, desde=("descubrimiento",))
     if _r is None:
         import sqlite3 as _sq, json as _js
-        with _sq.connect(_EDITO_DB) as conn:
+        with _sq.connect(_HDB) as conn:
             row = conn.execute("SELECT content_json FROM jobs WHERE id=?", (job_id,)).fetchone()
             cj = {}
             if row and row[0]:
@@ -14507,7 +14396,7 @@ def _edito_get_notas_tema(tema_id: int, limit: int = 20) -> list:
              "desde","hasta","será","fueron","son","hay","ser","hace",
              "tras","ante","bajo","según","cuyo","cuya","este","esos"}
     try:
-        with _sq.connect(_EDITO_DB) as conn:
+        with _sq.connect(_HDB) as conn:
             row = conn.execute(
                 "SELECT nombre, wp_cat_id FROM temas WHERE id=?", (tema_id,)
             ).fetchone()
@@ -14560,7 +14449,7 @@ def _edito_get_notas_tema(tema_id: int, limit: int = 20) -> list:
 def _edito_get_living_notes():
     import sqlite3 as _sq
     try:
-        with _sq.connect(_EDITO_DB) as conn:
+        with _sq.connect(_HDB) as conn:
             conn.row_factory = _sq.Row
             rows = conn.execute("SELECT * FROM living_notes ORDER BY id").fetchall()
         return [dict(r) for r in rows]
@@ -14910,7 +14799,7 @@ def _pipeline_stats() -> tuple:
     import sqlite3 as _sq
     from datetime import datetime as _dt
     today = _dt.now().strftime("%Y-%m-%d")
-    db = "/opt/me-harness/harness.db"
+    db = _HDB
     with _sq.connect(db) as c:
         def n(cond): return c.execute(f"SELECT COUNT(*) FROM jobs WHERE {cond}").fetchone()[0]
         counts = {k: n(v) for k, v in _PIP_COND.items()}
@@ -14980,7 +14869,7 @@ def _pipeline_stage_detail(key: str) -> str:
     label = _PIP_LABEL.get(key, key)
     if not cond:
         return "Etapa desconocida."
-    db = "/opt/me-harness/harness.db"
+    db = _HDB
     is_eval = key == "evaluadas"
     is_prog = key == "programadas"
     with _sq.connect(db) as c:
@@ -15062,8 +14951,7 @@ def _rutina_kb():
 def _chequeo_rapido() -> str:
     """Chequeo de salud en criollo para /rutina. Reusa los sensores del auditor + RAM + servicio.
     Devuelve un semáforo simple: qué está bien y qué mirar."""
-    import sys as _srx
-    _srx.path.insert(0, "/opt/me-harness"); _srx.path.insert(0, "/opt/me-harness/agents")
+    _nh.en_path(agents=True)
     import datetime as _dt
     import subprocess as _sp
     try:
@@ -15211,8 +15099,7 @@ async def handle_edito_button(update: Update, context: ContextTypes.DEFAULT_TYPE
     # ── Actualizar temas ahora ────────────────────────────────────────────────
     if d == "edito_seedwp":
         await query.edit_message_text("🗂 Importando categorías de WordPress... (puede tardar ~15s)")
-        import sys as _sys
-        _sys.path.insert(0, "/opt/me-harness")
+        _nh.en_path()
         try:
             # Vive en clusterizador desde que agents/editor.py pasó a ser el «gran articulador»:
             # el botón tiraba AttributeError (3/11/2026).
@@ -15232,8 +15119,7 @@ async def handle_edito_button(update: Update, context: ContextTypes.DEFAULT_TYPE
 
     if d == "edito_rebuild":
         await query.edit_message_text("🔄 Escaneando últimos 30 días... (puede tardar ~60s)")
-        import sys as _sys
-        _sys.path.insert(0, "/opt/me-harness")
+        _nh.en_path()
         try:
             from agents import clusterizador as _ed
             n      = await asyncio.to_thread(_ed.build_temas_from_published, 30)
@@ -15649,7 +15535,7 @@ async def on_finde_approval_cb(update: Update, context: ContextTypes.DEFAULT_TYP
     except ValueError:
         return
     action = action[len("fap_"):]
-    HDB = "/opt/me-harness/harness.db"
+    HDB = _HDB
     _b3 = _nh.broker_3()   # B2.3: con NOTAS_HARNESS_3 lo hace el broker (mismo SQL); apagada, lo de siempre
 
     def _set(**fields):
@@ -16267,7 +16153,7 @@ def _crear_job_nota_manual(d: dict, modo: str, hilo: int = 3) -> int:
     (tal_cual formatea / estilo_me reescribe en el bot), así que al aprobar va DIRECTO a
     'publicacion' sin pasar por el redactor (que lo reescribiría). La foto sigue la ruta del
     publicador (override → og → biblioteca → img_gen → logo) con watermark de marca."""
-    import sys as _s; _s.path.insert(0, "/opt/me-harness")
+    _nh.en_path()
     import broker as _br
     cj = {
         "title": d["title"], "excerpt": d.get("excerpt", ""), "content_html": d["content_html"],
@@ -16293,10 +16179,10 @@ def _publicar_nota_manual_directo(job_id: int, state: dict) -> str:
     """Publica una nota manual DIRECTO a 'publicacion' (contenido final, sin redactor).
     Traduce el destino elegido en el card (pub_dest_override / pub_date_override) a la
     programación del publicador con _next_available_slot. Devuelve el texto de confirmación."""
-    import sys as _s; _s.path.insert(0, "/opt/me-harness")
+    _nh.en_path()
     import broker as _br, sqlite3 as _sq
     from agents import publicador as _pub
-    HDB = "/opt/me-harness/harness.db"
+    HDB = _HDB
     override = state.get("pub_dest_override")
     fecha_ov = state.get("pub_date_override")
     instr = None; cuando = None
@@ -16768,7 +16654,7 @@ async def handle_notamanual_button(update: Update, context: ContextTypes.DEFAULT
         _nm_espera(context)
         for _k in ("nota_manual", "nota_manual_ex", "nm_enfoque", "nm_capa", "nm_d"):
             context.user_data.pop(_k, None)
-        import sys as _s_ok; _s_ok.path.insert(0, "/opt/me-harness")
+        _nh.en_path()
         from agents import curador as _cur_ok
         await asyncio.to_thread(_cur_ok.run_briefing_single, jid)
         try:
@@ -16860,7 +16746,7 @@ async def handle_notamanual_button(update: Update, context: ContextTypes.DEFAULT
         except Exception:
             pass
         # Card del curador (mismo menú que el briefing) + borrar el mensaje "Armando…"
-        import sys as _s_nmj; _s_nmj.path.insert(0, "/opt/me-harness")
+        _nh.en_path()
         from agents import curador as _cur_nmj
         await asyncio.to_thread(_cur_nmj.run_briefing_single, jid)
         try:
@@ -16955,8 +16841,7 @@ def _evento_resumen(ev: dict) -> str:
 
 async def cmd_campania(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Muestra la campaña de evento en curso + botones para revivir/armar/cancelar."""
-    import sys as _sc
-    _sc.path.insert(0, "/opt/me-harness"); _sc.path.insert(0, "/opt/me-harness/agents")
+    _nh.en_path(agents=True)
     try:
         import eventos as _ev
         p = await asyncio.to_thread(_ev._leer_campania_pend)
@@ -17024,8 +16909,7 @@ async def _evento_add_text(update, context, text_in: str):
                 # Igual que hoy: NO se sube el video, se transcribe el link.
                 status = await update.message.reply_text(f"🔍 Transcribiendo {kind}…")
                 try:
-                    import sys as _s_ev
-                    _s_ev.path.insert(0, "/opt/me-harness")
+                    _nh.en_path()
                     from agents.social import analyze as _soc_analyze
                     data = await asyncio.to_thread(_soc_analyze, u)
                     txt = (data.get("text") or "").strip()
@@ -17121,7 +17005,7 @@ def _enqueue_tweet_nota(tw: dict, directiva: str, img_desc: str, media_id) -> in
     _id = _nh.alta("curado", tw["url"], "", cj, 8.0, 3, base_instr)   # B2.2: el esquema lo escribe el broker
     if _id is not None:
         return _id
-    with _sq.connect("/opt/me-harness/harness.db") as conn:
+    with _sq.connect(_HDB) as conn:
         cur = conn.execute(
             "INSERT INTO jobs (stage, source_url, title, content_json, score, hilo, instructions, updated_at) "
             "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
@@ -17166,8 +17050,7 @@ async def _crear_nota_tweet(update, context, tw: dict, directiva: str):
         await status.delete()
     except Exception:
         pass
-    import sys as _s_tw
-    _s_tw.path.insert(0, "/opt/me-harness")
+    _nh.en_path()
     from agents import curador as _cur_tw
     await asyncio.to_thread(_cur_tw.run_briefing_single, jid)
 
@@ -17212,7 +17095,7 @@ def _enqueue_evento(ev: dict, modo: str) -> list:
         _id = _nh.alta("curado", f"evento://{src_slug}", title, cj, 9.0, 3, base_instr)   # B2.2: lo escribe el broker
         if _id is not None:
             return _id
-        with _sq.connect("/opt/me-harness/harness.db") as conn:
+        with _sq.connect(_HDB) as conn:
             cur = conn.execute(
                 "INSERT INTO jobs (stage, source_url, title, content_json, score, hilo, instructions, updated_at) "
                 "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
@@ -17418,8 +17301,7 @@ async def handle_iev_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
         # el bloque se redacta y se propone solo (20/8/2026). Sin estado (o harness caído,
         # o cobertura ya cerrada), comportamiento viejo intacto.
         try:
-            import sys as _svh
-            _svh.path.insert(0, "/opt/me-harness")
+            _nh.en_path()
             from agents import vivo as _vivoh
             estado_h = await asyncio.to_thread(_vivoh.cargar_estado)
         except Exception:
@@ -17588,8 +17470,7 @@ async def cmd_vivo(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 async def _vv_cmd_estado(update, context):
-    import sys as _sve
-    _sve.path.insert(0, "/opt/me-harness")
+    _nh.en_path()
     from agents import vivo as _vivoe
     estado = await asyncio.to_thread(_vivoe.cargar_estado)
     if not estado:
@@ -17667,8 +17548,7 @@ async def _vv_preview(update, context, q):
         await target.reply_text("⚠️ No hay panel activo. Abrí con /vivo <nombre>.")
         return
     status = await target.reply_text("👁 Generando preview…")
-    import sys as _svp
-    _svp.path.insert(0, "/opt/me-harness")
+    _nh.en_path()
     from agents import vivo as _vivop, vivo_prompts as _vpp
 
     def _work():
@@ -17720,8 +17600,7 @@ async def _vv_arrancar(update, context, q):
         await target.reply_text("⚠️ Se perdió el panel. Abrí de nuevo con /vivo <nombre>.")
         return
     await _vv_edit(q, "🔴 Arrancando la cobertura EN VIVO…")
-    import sys as _sva
-    _sva.path.insert(0, "/opt/me-harness")
+    _nh.en_path()
     from agents import vivo as _vivoa, vivo_prompts as _vpa
     resumen = cfg.get("resumen_contexto") or ""
     if not resumen and cfg.get("links"):
@@ -17816,8 +17695,7 @@ async def _vvb_ajustar(update, context, text_in: str):
     if b is None:
         await update.message.reply_text("⚠️ Se perdió el bloque. Volvé a integrar la tanda desde /input_evento.")
         return
-    import sys as _sva2
-    _sva2.path.insert(0, "/opt/me-harness")
+    _nh.en_path()
     from agents import vivo as _vivoa2, vivo_prompts as _vpa2
     estado = await asyncio.to_thread(_vivoa2.cargar_estado) or {}
     contexto = {
@@ -17846,8 +17724,7 @@ async def _vvb_ajustar(update, context, text_in: str):
 
 async def _vvb_publicar(update, context, q, b: dict):
     await _vv_edit(q, "📤 Publicando bloque…")
-    import sys as _svp2
-    _svp2.path.insert(0, "/opt/me-harness")
+    _nh.en_path()
     from agents import vivo as _vivop2
     tweet = b["tweet"] if b.get("con_tweet") else None
     try:
@@ -17901,8 +17778,7 @@ async def _handle_vvb_button(update, context, q, data: str):
 
 # ── /vivo cerrar — bloque de cierre + portada + difusión ────────────────────────
 async def _vv_cmd_cerrar(update, context):
-    import sys as _svc
-    _svc.path.insert(0, "/opt/me-harness")
+    _nh.en_path()
     from agents import vivo as _vivoc, vivo_prompts as _vpc
     estado = await asyncio.to_thread(_vivoc.cargar_estado)
     if not estado:
@@ -17979,8 +17855,7 @@ async def _vv_cierre_go(update, context, q):
         await q.edit_message_text("⚠️ Se perdió el panel de cierre.")
         return
     await q.edit_message_text("🏁 Cerrando la cobertura y difundiendo…")
-    import sys as _svcg
-    _svcg.path.insert(0, "/opt/me-harness")
+    _nh.en_path()
     from agents import vivo as _vivocg
     cierre_cfg = {
         "bloque_html": c["bloque_html"], "titulo_pasado": c["titulo_pasado"],
@@ -18007,8 +17882,7 @@ async def _vv_cierre_go(update, context, q):
 
 # ── /vivo mail — newsletter del cierre ───────────────────────────────────────────
 async def _vv_cmd_mail(update, context):
-    import sys as _svm
-    _svm.path.insert(0, "/opt/me-harness")
+    _nh.en_path()
     from agents import vivo as _vivom, vivo_prompts as _vpm
     estado = await asyncio.to_thread(_vivom.cargar_estado)
     if not estado:
@@ -18088,8 +17962,7 @@ async def _vv_mail_tags_mostrar(update, context, q):
         await q.edit_message_text("⚠️ Se perdió la propuesta.")
         return
     await q.edit_message_text("🏷 Cargando tags…")
-    import sys as _svtg
-    _svtg.path.insert(0, "/opt/me-harness")
+    _nh.en_path()
     from agents import vivo as _vivotg
     try:
         tags = await asyncio.to_thread(_vivotg.listar_tags_fluentcrm)
@@ -18108,8 +17981,7 @@ async def _vv_mail_ajustar(update, context, text_in: str):
     if m is None:
         await update.message.reply_text("⚠️ Se perdió la propuesta. Reabrí con «/vivo mail».")
         return
-    import sys as _svma
-    _svma.path.insert(0, "/opt/me-harness")
+    _nh.en_path()
     from agents import vivo_prompts as _vpma
     contexto = {
         "enfoque": (m["estado"].get("enfoque") or "") + f"\nAjuste de Leo: {text_in.strip()}",
@@ -18139,8 +18011,7 @@ async def _vv_mail_send(update, context, q):
         await q.edit_message_text("⚠️ Se perdió la propuesta.")
         return
     await q.edit_message_text("✉️ Programando el envío…")
-    import sys as _svsn
-    _svsn.path.insert(0, "/opt/me-harness")
+    _nh.en_path()
     from agents import vivo as _vivosn
     from datetime import datetime as _dtsn, timedelta as _tdsn, timezone as _tzsn
     # hora AR = UTC-3 (patrón _boletin_enviar_ahora; datetime.now() naive del VPS va en UTC)
@@ -18165,8 +18036,7 @@ async def _vv_mail_cancel(update, context, q):
     m = context.user_data.pop("vv_mail", None)
     context.user_data.pop("vv_mail_tags", None)
     if m and m.get("campaign_id"):
-        import sys as _svmc
-        _svmc.path.insert(0, "/opt/me-harness")
+        _nh.en_path()
         from agents import vivo as _vivomc
         try:
             await asyncio.to_thread(_vivomc.mail_cancelar, m["campaign_id"])
@@ -18177,8 +18047,7 @@ async def _vv_mail_cancel(update, context, q):
 
 # ── /vivo difundir — re-difusión genérica (foto o placa + copy editable) ────────
 async def _vv_cmd_difundir(update, context):
-    import sys as _svd
-    _svd.path.insert(0, "/opt/me-harness")
+    _nh.en_path()
     from agents import vivo as _vivod
     estado = await asyncio.to_thread(_vivod.cargar_estado)
     if not estado:
@@ -18240,8 +18109,7 @@ async def _vv_dif_go(update, context, q):
         await q.edit_message_text("⚠️ Se perdió el panel.")
         return
     await q.edit_message_text("🚀 Difundiendo…")
-    import sys as _svdg2
-    _svdg2.path.insert(0, "/opt/me-harness")
+    _nh.en_path()
     from agents import vivo as _vivodg2
     estado = d["estado"]
 

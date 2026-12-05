@@ -23,8 +23,13 @@ escribe el broker (`broker_3()`). Bandera aparte, `NOTAS_HARNESS_3`, igual de es
 main.py hace lo de siempre. Reglas nuevas: unificar un tema ya cerrado no le vuelve a sumar las notas al destino, unificar un
 tema consigo mismo o con uno que no existe no toca nada (antes duplicaba las notas y cerraba el tema, o mandaba los subtemas a un
 id inexistente), y un botón del finde sobre un resumen que ya salió, o de un día sin resumen, no cambia ni inventa nada y lo dice.
+B2.4 (4/12/2026): limpieza sin cambio de conducta, SIN bandera. Un solo lugar para la ruta de la base (`DB`, que main.py usa
+como `_HDB`), para poner el harness en `sys.path` (`en_path`) y para leer una nota (`leer_job`, `leer_content`, `jobs_de`,
+`filas_sin_imagen`, todas sobre `broker.get_job` / `broker.dequeue`). Lo que lee y después escribe en la misma conexión (las
+ramas de siempre con la bandera apagada) y los contadores, listados y búsquedas que el broker todavía no tiene siguen con SQL.
 Sin claves ni datos personales: el repo del bot es público.
 """
+import json
 import logging
 import os
 import sys
@@ -32,6 +37,7 @@ import sys
 logger = logging.getLogger("notas_harness")
 
 HARNESS_DIR = os.environ.get("HARNESS_DIR", "/opt/me-harness")
+DB = HARNESS_DIR.rstrip("/") + "/harness.db"      # la base del harness (con «/», no os.path.join: en Windows las pruebas la comparan)
 BANDERA = "NOTAS_HARNESS"
 BANDERA_2 = "NOTAS_HARNESS_2"
 BANDERA_3 = "NOTAS_HARNESS_3"
@@ -58,11 +64,18 @@ def activo(bandera=BANDERA) -> bool:
         return False
 
 
+def en_path(agents=False):
+    """Pone el harness (y con agents=True también `agents/`) en sys.path, una sola vez cada uno: `import broker`, `from agents
+    import ...`. Reemplaza los `sys.path.insert(0, "/opt/me-harness")` de main.py (B2.4)."""
+    for d in ((HARNESS_DIR, HARNESS_DIR + "/agents") if agents else (HARNESS_DIR,)):
+        if d not in sys.path:
+            sys.path.insert(0, d)
+
+
 def _broker():
     global _BROKER
     if _BROKER is None:
-        if HARNESS_DIR not in sys.path:
-            sys.path.insert(0, HARNESS_DIR)
+        en_path()
         import broker
         _BROKER = broker
     return _BROKER
@@ -222,3 +235,26 @@ async def no_se_movio(mensaje, r, job_id=None, editar=False) -> bool:
     except Exception as e:
         logger.warning("nota #%s: no pude avisar que no se movió (%s): %s", job_id, (r or {}).get("estado"), e)
     return True
+
+
+# ── Lecturas de notas (B2.4): por el broker, no con SQL propio. Sin bandera: leer no cambia nada. ─────────────────────────
+
+def leer_job(job_id):
+    """La fila de la nota (dict con todas las columnas) o None si no existe: `broker.get_job`."""
+    return _broker().get_job(int(job_id))
+
+
+def leer_content(job_id) -> dict:
+    """El content_json de la nota como dict; {} si la nota no existe o no lo tiene. Igual que el `loads` de siempre del bot."""
+    raw = (leer_job(job_id) or {}).get("content_json")
+    return json.loads(raw) if raw else {}
+
+
+def jobs_de(stage) -> list:
+    """Todas las notas de una etapa (dicts, las más viejas primero): `broker.dequeue` sin tope práctico."""
+    return _broker().dequeue(stage, 1000000)
+
+
+def filas_sin_imagen() -> list:
+    """(id, title, source_url, content_json) de las notas en 'sin_imagen', las más viejas primero (el orden de siempre)."""
+    return [(j["id"], j["title"], j["source_url"], j["content_json"]) for j in jobs_de("sin_imagen")]
