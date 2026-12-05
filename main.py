@@ -12954,7 +12954,7 @@ async def _borrar_cards_briefing(context, chat_id, jids, encabezado=True):
     import json as _js
     for _jid in jids:
         try:
-            _st = _nh.leer_content(_jid)
+            _st = _nh.leer_content(int(_jid))
             if _st.get("card_msg_id"):
                 await context.bot.delete_message(chat_id=chat_id, message_id=_st["card_msg_id"])
         except Exception:

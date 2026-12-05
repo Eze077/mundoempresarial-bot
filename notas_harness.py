@@ -37,7 +37,9 @@ import sys
 logger = logging.getLogger("notas_harness")
 
 HARNESS_DIR = os.environ.get("HARNESS_DIR", "/opt/me-harness")
-DB = HARNESS_DIR.rstrip("/") + "/harness.db"      # la base del harness (con «/», no os.path.join: en Windows las pruebas la comparan)
+# La base del harness: la MISMA regla que me-harness/config.py (HARNESS_DB del entorno; si no, /opt/me-harness/harness.db), la que
+# usa el broker. No sale de HARNESS_DIR (eso es solo el código): así el SQL del bot y el broker abren siempre el mismo archivo.
+DB = os.environ.get("HARNESS_DB", "/opt/me-harness/harness.db")
 BANDERA = "NOTAS_HARNESS"
 BANDERA_2 = "NOTAS_HARNESS_2"
 BANDERA_3 = "NOTAS_HARNESS_3"
@@ -241,7 +243,7 @@ async def no_se_movio(mensaje, r, job_id=None, editar=False) -> bool:
 
 def leer_job(job_id):
     """La fila de la nota (dict con todas las columnas) o None si no existe: `broker.get_job`."""
-    return _broker().get_job(int(job_id))
+    return _broker().get_job(job_id)      # el id tal cual al parámetro SQL, como el execute de antes (sin int())
 
 
 def leer_content(job_id) -> dict:
