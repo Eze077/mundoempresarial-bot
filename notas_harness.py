@@ -49,6 +49,7 @@ _SI = {"1", "true", "on", "si", "sí", "yes"}
 # de B2.1: «❌ Cancelar» se ofrece en «Notas programadas» sobre todo lo que no es 'done' ni 'rejected' (también 'rechazada' del
 # gate PRE y 'publinota'); una lista de etapas vivas dejaba afuera las que no están en config.STAGES.
 TERMINALES = ("done", "rejected")
+EN_PROCESO = ("redaccion", "publicacion", "sin_imagen")     # las notas «en curso» de los paneles de la cola
 # Los botones de foto (h_img_wpid, h_img_use y la foto que llega después de h_img_url) mandan la nota a 'publicacion': solo
 # desde el aviso «Publicada con el logo de ME» ('done') o una nota esperando foto. Una que volvió al circuito (Leo reenvió el
 # link) y está en 'curado' o 'cola' no salta a publicación sin pasar por el redactor ni por el Lector.
@@ -255,6 +256,26 @@ def leer_content(job_id) -> dict:
 def jobs_de(stage) -> list:
     """Todas las notas de una etapa (dicts, las más viejas primero): `broker.dequeue` sin tope práctico."""
     return _broker().dequeue(stage, 1000000)
+
+
+def contar(**filtros) -> int:
+    """`broker.contar_notas`: cuántas notas cumplen los filtros (ver `broker._donde_notas`)."""
+    return _broker().contar_notas(**filtros)
+
+
+def listar(columnas=None, orden=(), limite=None, **filtros) -> list:
+    """`broker.listar_notas`: dicts de las notas que cumplen los filtros (columnas None = todas)."""
+    return _broker().listar_notas(columnas, orden, limite, **filtros)
+
+
+def listar_filas(columnas, orden=(), limite=None, **filtros) -> list:
+    """Lo mismo que `listar`, como tuplas en el orden de `columnas` (las filas que devolvía el `fetchall()` de antes)."""
+    return [tuple(f[c] for c in columnas) for f in listar(columnas, orden, limite, **filtros)]
+
+
+def promedio(columna, **filtros):
+    """`broker.promedio_notas`: AVG de la columna entre las notas que cumplen los filtros (None si no hay)."""
+    return _broker().promedio_notas(columna, **filtros)
 
 
 def filas_sin_imagen() -> list:

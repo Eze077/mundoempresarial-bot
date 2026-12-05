@@ -4261,7 +4261,6 @@ def _dup_manual_hl(titulo: str):
     semántico corre en curador/briefing pero los links manuales lo bypassean — este
     es el aviso mínimo (caso Tenreyro 8/7: la misma noticia subida dos veces).
     Devuelve (jaccard, {id, stage, title}) o None."""
-    import sqlite3 as _sq3
     stop = {"de", "la", "el", "los", "las", "del", "en", "y", "a", "un", "una", "que",
             "por", "con", "para", "al", "se", "su", "es", "como", "más", "mas", "le",
             "sera", "será", "nueva", "nuevo"}
@@ -4278,13 +4277,8 @@ def _dup_manual_hl(titulo: str):
     w1, n1 = _stems(titulo), _nombres(titulo)
     if not w1:
         return None
-    db = _sq3.connect(_HDB, timeout=10)
-    db.row_factory = _sq3.Row
-    rows = db.execute(
-        "SELECT id, stage, title FROM jobs "
-        "WHERE stage IN ('curado','cola','redaccion','publicacion','done') "
-        "AND created_at >= datetime('now','-7 days') ORDER BY id DESC LIMIT 300").fetchall()
-    db.close()
+    rows = _nh.listar(("id", "stage", "title"), orden=(("id", "DESC"),), limite=300,
+                      stage=("curado", "cola", "redaccion", "publicacion", "done"), creada_ultimos_dias=7)
     best = None
     for r in rows:
         w2 = _stems(r["title"])
@@ -8324,14 +8318,8 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
             # ── Panel principal (volver desde submenús) ───────────────────────
             elif action == "h_cola_main_panel":
                 jobs_mp = _br_cola.dequeue_cola(limit=20)
-                with _sq.connect(_HDB) as _c_mp:
-                    n_pend_mp = _c_mp.execute(
-                        "SELECT COUNT(*) FROM jobs WHERE stage IN ('redaccion','publicacion','sin_imagen')"
-                    ).fetchone()[0]
-                    n_prog_mp = _c_mp.execute(
-                        "SELECT COUNT(*) FROM jobs WHERE pub_date IS NOT NULL AND pub_date != '' "
-                        "AND stage NOT IN ('done','rejected')"
-                    ).fetchone()[0]
+                n_pend_mp = _nh.contar(stage=_nh.EN_PROCESO)
+                n_prog_mp = _nh.contar(con_pub_date=True, no_stage=_nh.TERMINALES)
                 man_mp = sum(
                     1 for j in jobs_mp
                     if j.get("agent_suggestion") and
@@ -8479,10 +8467,7 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
             # ── Procesar pendientes — re-ejecuta agentes de pipeline ─────────
             elif action == "h_cola_process_pend":
-                with _sq.connect(_HDB) as _c_pp0:
-                    n_pp0 = _c_pp0.execute(
-                        "SELECT COUNT(*) FROM jobs WHERE stage IN ('redaccion','publicacion','sin_imagen')"
-                    ).fetchone()[0]
+                n_pp0 = _nh.contar(stage=_nh.EN_PROCESO)
                 _ran = []
                 for _ag_name in ("redaccion", "publicacion"):
                     try:
@@ -8491,10 +8476,7 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
                         _ran.append(_ag_name)
                     except Exception:
                         pass
-                with _sq.connect(_HDB) as _c_pp1:
-                    n_pp1 = _c_pp1.execute(
-                        "SELECT COUNT(*) FROM jobs WHERE stage IN ('redaccion','publicacion','sin_imagen')"
-                    ).fetchone()[0]
+                n_pp1 = _nh.contar(stage=_nh.EN_PROCESO)
                 _mov = max(0, n_pp0 - n_pp1)
                 _ran_txt = " · ".join(_ran) if _ran else "ninguno"
                 try:
@@ -8579,10 +8561,7 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
                         await asyncio.to_thread(_ag_pa_mod.run_once)
                     except Exception:
                         pass
-                with _sq.connect(_HDB) as _c_pa:
-                    n_pend_pa = _c_pa.execute(
-                        "SELECT COUNT(*) FROM jobs WHERE stage IN ('redaccion','publicacion','sin_imagen')"
-                    ).fetchone()[0]
+                n_pend_pa = _nh.contar(stage=_nh.EN_PROCESO)
                 try:
                     await query.edit_message_text(
                         f"🚀 <b>{procesadas} nota(s) de cola enviadas a redacción</b>\n"
@@ -8618,12 +8597,8 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 _hdrs_prog = {"Authorization": f"Basic {_tok_prog}"}
 
                 # Jobs en DB con pub_date pendiente
-                with _sq.connect(_HDB) as _c_p:
-                    rows_p = _c_p.execute(
-                        "SELECT id, title, pub_date, stage FROM jobs "
-                        "WHERE pub_date IS NOT NULL AND pub_date != '' "
-                        "AND stage NOT IN ('done','rejected') ORDER BY pub_date ASC LIMIT 10"
-                    ).fetchall()
+                rows_p = _nh.listar_filas(("id", "title", "pub_date", "stage"), orden=(("pub_date", "ASC"),), limite=10,
+                                          con_pub_date=True, no_stage=_nh.TERMINALES)
 
                 # Posts WP con status=future
                 wp_future = []
@@ -8733,12 +8708,8 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     "redaccion":  "✍️", "publicacion": "📤",
                     "sin_imagen": "🖼", "cola": "🗂",
                 }
-                with _sq.connect(_HDB) as _c_pend:
-                    rows_pend = _c_pend.execute(
-                        "SELECT id, title, stage, updated_at FROM jobs "
-                        "WHERE stage IN ('redaccion','publicacion','sin_imagen') "
-                        "ORDER BY updated_at ASC LIMIT 20"
-                    ).fetchall()
+                rows_pend = _nh.listar_filas(("id", "title", "stage", "updated_at"), orden=(("updated_at", "ASC"),), limite=20,
+                                             stage=_nh.EN_PROCESO)
                 if not rows_pend:
                     await query.answer("No hay notas pendientes", show_alert=True)
                     return
@@ -8781,12 +8752,8 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 await query.answer(f"❌ Job #{job_id} cancelado", show_alert=False)
                 # Refrescar el listado de pendientes
                 _STAGE_EMOJI2 = {"redaccion": "✍️", "publicacion": "📤", "sin_imagen": "🖼"}
-                with _sq.connect(_HDB) as _c_ref:
-                    rows_ref = _c_ref.execute(
-                        "SELECT id, title, stage, updated_at FROM jobs "
-                        "WHERE stage IN ('redaccion','publicacion','sin_imagen') "
-                        "ORDER BY updated_at ASC LIMIT 20"
-                    ).fetchall()
+                rows_ref = _nh.listar_filas(("id", "title", "stage", "updated_at"), orden=(("updated_at", "ASC"),), limite=20,
+                                            stage=_nh.EN_PROCESO)
                 if not rows_ref:
                     try:
                         await query.edit_message_text(
@@ -8836,8 +8803,7 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 if _nh.disponible():
                     # B2.1: de a una, con la guarda y solo si sigue en 'publicacion' (una que salió o que Leo frenó entre
                     # la lista y la escritura no se toca). Una frenada nunca está en 'publicacion': no hay nada que avisar.
-                    with _sq.connect(_HDB) as _c3:
-                        _ids_pub = [r[0] for r in _c3.execute("SELECT id FROM jobs WHERE stage='publicacion'").fetchall()]
+                    _ids_pub = [r[0] for r in _nh.listar_filas(("id",), stage="publicacion")]
                     for _j_pub in _ids_pub:
                         _nh.cambiar(_j_pub, stage="cola", desde=("publicacion",))
                 else:   # NOTAS_HARNESS apagada (o harness sin cambiar_nota): como siempre
@@ -12849,17 +12815,13 @@ async def handle_efem_button(update: Update, context: ContextTypes.DEFAULT_TYPE)
 
 async def cmd_programadas(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Lista las notas programadas en WP con opción de reprogramar."""
-    import requests as _req_pr, base64 as _b64_pr, sqlite3 as _sq_pr
+    import requests as _req_pr, base64 as _b64_pr
     from config import WP_URL as _WP_PR, WP_USER as _WPU_PR, WP_PASS as _WPP_PR
     _tok_pr = _b64_pr.b64encode(f"{_WPU_PR}:{_WPP_PR}".encode()).decode()
     _hdrs_pr = {"Authorization": f"Basic {_tok_pr}"}
 
-    with _sq_pr.connect(_HDB) as _c_pr:
-        rows_pr = _c_pr.execute(
-            "SELECT id, title, pub_date, stage FROM jobs "
-            "WHERE pub_date IS NOT NULL AND pub_date != '' "
-            "AND stage NOT IN ('done','rejected') ORDER BY pub_date ASC LIMIT 10"
-        ).fetchall()
+    rows_pr = _nh.listar_filas(("id", "title", "pub_date", "stage"), orden=(("pub_date", "ASC"),), limite=10,
+                               con_pub_date=True, no_stage=_nh.TERMINALES)
 
     wp_future_pr = []
     try:
@@ -13028,7 +12990,7 @@ async def cmd_lector(update: Update, context: ContextTypes.DEFAULT_TYPE):
     Evalúa una nota con el Lector QA a pedido.
     Uso: /lector <URL_de_la_nota_o_job_id>
     """
-    import sqlite3 as _sq, json as _jl
+    import json as _jl
     _nh.en_path()
 
     arg = (context.args[0] if context.args else "").strip()
@@ -13050,23 +13012,14 @@ async def cmd_lector(update: Update, context: ContextTypes.DEFAULT_TYPE):
             job = _brl.get_job(int(arg))
         else:
             # Buscar por wp_url o source_url en la DB
-            with _sq.connect(_brl.HARNESS_DB) as _conn:
-                _conn.row_factory = _sq.Row
-                _row = _conn.execute(
-                    "SELECT * FROM jobs WHERE wp_url=? OR source_url=? ORDER BY id DESC LIMIT 1",
-                    (arg, arg)
-                ).fetchone()
-                if _row:
-                    job = dict(_row)
+            _filas = _nh.listar(orden=(("id", "DESC"),), limite=1, wp_url_o_source=arg)
+            if _filas:
+                job = _filas[0]
 
         if not job:
             # Intentar extraer slug del URL y buscar en content_json
             _slug = arg.rstrip("/").split("/")[-1]
-            with _sq.connect(_brl.HARNESS_DB) as _conn:
-                _conn.row_factory = _sq.Row
-                _rows = _conn.execute(
-                    "SELECT * FROM jobs WHERE stage='done' ORDER BY id DESC LIMIT 300"
-                ).fetchall()
+            _rows = _nh.listar(orden=(("id", "DESC"),), limite=300, stage="done")
             for _r in _rows:
                 _cj = _jl.loads(_r["content_json"] or "{}")
                 _wp = (_cj.get("wp_result") or {}).get("link", "") or _r["wp_url"] or ""
@@ -13122,15 +13075,8 @@ async def _cola_vista(message, context):
 
     jobs = _br_cola.dequeue_cola(limit=20)
 
-    import sqlite3 as _sq_extra
-    with _sq_extra.connect(_HDB) as _c_extra:
-        n_pendientes = _c_extra.execute(
-            "SELECT COUNT(*) FROM jobs WHERE stage IN ('redaccion','publicacion','sin_imagen')"
-        ).fetchone()[0]
-        n_programadas_db = _c_extra.execute(
-            "SELECT COUNT(*) FROM jobs WHERE pub_date IS NOT NULL AND pub_date != '' "
-            "AND stage NOT IN ('done','rejected')"
-        ).fetchone()[0]
+    n_pendientes = _nh.contar(stage=_nh.EN_PROCESO)
+    n_programadas_db = _nh.contar(con_pub_date=True, no_stage=_nh.TERMINALES)
 
     await msg.delete()
 
@@ -14333,16 +14279,9 @@ def _edito_upsert_tema(nombre: str, nivel: str, parent_id=None):
 
 
 def _edito_get_descubrimientos(limit: int = 30):
-    import sqlite3 as _sq
     try:
-        with _sq.connect(_HDB) as conn:
-            conn.row_factory = _sq.Row
-            rows = conn.execute(
-                "SELECT id, title, score, updated_at, content_json FROM jobs "
-                "WHERE stage='descubrimiento' ORDER BY score DESC, id DESC LIMIT ?",
-                (limit,)
-            ).fetchall()
-        return [dict(r) for r in rows]
+        return _nh.listar(("id", "title", "score", "updated_at", "content_json"),
+                          orden=(("score", "DESC"), ("id", "DESC")), limite=limit, stage="descubrimiento")
     except Exception as e:
         logger.warning(f"_edito_get_descubrimientos: {e}")
         return []
@@ -14406,10 +14345,8 @@ def _edito_get_notas_tema(tema_id: int, limit: int = 20) -> list:
 
             # ── Ruta 1: por wp_cat_id (exacta, si el tema viene de WP) ───────
             if wp_cat_id:
-                rows = conn.execute(
-                    "SELECT title, wp_url, updated_at, content_json FROM jobs "
-                    "WHERE stage='done' ORDER BY updated_at DESC LIMIT 500"
-                ).fetchall()
+                rows = _nh.listar_filas(("title", "wp_url", "updated_at", "content_json"),
+                                        orden=(("updated_at", "DESC"),), limite=500, stage="done")
                 results = []
                 for title, url, updated_at, cj_raw in rows:
                     if not cj_raw:
@@ -14432,13 +14369,8 @@ def _edito_get_notas_tema(tema_id: int, limit: int = 20) -> list:
                      if len(w) > 3 and w.strip(".,;:()") not in _STOP][:4]
             if not words:
                 words = nombre.lower().split()[:2]
-            cond   = " OR ".join(f"LOWER(title) LIKE ?" for _ in words)
-            params = [f"%{w}%" for w in words] + [limit]
-            rows   = conn.execute(
-                f"SELECT title, wp_url, updated_at FROM jobs "
-                f"WHERE stage='done' AND ({cond}) ORDER BY updated_at DESC LIMIT ?",
-                params
-            ).fetchall()
+            rows = _nh.listar_filas(("title", "wp_url", "updated_at"), orden=(("updated_at", "DESC"),), limite=limit,
+                                    stage="done", titulo_contiene=list(words))
             return [{"title": r[0], "url": r[1], "date": (r[2] or "")[:10]} for r in rows]
 
     except Exception as e:
@@ -14762,20 +14694,20 @@ def _edito_ln_text(notes: list) -> str:
 # ── /pipeline ─────────────────────────────────────────────────────────────────
 
 # Condición SQL y etiqueta para cada estado del pipeline
-_PIP_COND = {
-    "ingesta":       "stage='ingesta'",
-    "descubrimiento":"stage='descubrimiento'",
-    "curado":        "stage='curado'",
-    "cola":          "stage='cola'",
-    "redaccion":     "stage='redaccion'",
-    "revision":      "stage='revision'",
-    "publicacion":   "stage='publicacion'",
-    "sin_imagen":    "stage='sin_imagen'",
-    "publinota":     "stage='publinota'",
-    "programadas":   "stage='done' AND tg_pending=1",
-    "sin_evaluar":   "stage='done' AND (tg_pending IS NULL OR tg_pending=0) AND lector_evaluated=0",
-    "evaluadas":     "stage='done' AND lector_evaluated=1 AND lector_score IS NOT NULL",
-    "rechazadas":    "stage='rejected'",
+_PIP_COND = {    # los filtros de nh.contar / nh.listar de cada fila de /pipeline
+    "ingesta":       {"stage": "ingesta"},
+    "descubrimiento": {"stage": "descubrimiento"},
+    "curado":        {"stage": "curado"},
+    "cola":          {"stage": "cola"},
+    "redaccion":     {"stage": "redaccion"},
+    "revision":      {"stage": "revision"},
+    "publicacion":   {"stage": "publicacion"},
+    "sin_imagen":    {"stage": "sin_imagen"},
+    "publinota":     {"stage": "publinota"},
+    "programadas":   {"stage": "done", "tg_pending": True},
+    "sin_evaluar":   {"stage": "done", "tg_pending": False, "lector_evaluated": 0},
+    "evaluadas":     {"stage": "done", "lector_evaluated": 1, "con_lector_score": True},
+    "rechazadas":    {"stage": "rejected"},
 }
 _PIP_LABEL = {
     "ingesta":       "🔵 Ingesta",
@@ -14796,21 +14728,13 @@ _PIP_LABEL = {
 
 def _pipeline_stats() -> tuple:
     """Retorna (text, counts_dict) con el estado actual del pipeline."""
-    import sqlite3 as _sq
     from datetime import datetime as _dt
     today = _dt.now().strftime("%Y-%m-%d")
-    db = _HDB
-    with _sq.connect(db) as c:
-        def n(cond): return c.execute(f"SELECT COUNT(*) FROM jobs WHERE {cond}").fetchone()[0]
-        counts = {k: n(v) for k, v in _PIP_COND.items()}
-        # Para rechazadas y evaluadas: solo hoy en el resumen
-        counts["rechazadas_hoy"] = n(f"stage='rejected' AND DATE(updated_at)='{today}'")
-        counts["evaluadas_hoy"]  = n(f"stage='done' AND lector_evaluated=1 AND lector_score IS NOT NULL AND DATE(updated_at)='{today}'")
-        avg_r = c.execute(
-            f"SELECT AVG(lector_score) FROM jobs WHERE stage='done' AND lector_evaluated=1 "
-            f"AND lector_score IS NOT NULL AND DATE(updated_at)='{today}'"
-        ).fetchone()
-        avg = round((avg_r[0] or 0), 1)
+    counts = {k: _nh.contar(**v) for k, v in _PIP_COND.items()}
+    # Para rechazadas y evaluadas: solo hoy en el resumen
+    counts["rechazadas_hoy"] = _nh.contar(stage="rejected", actualizada_el=today)
+    counts["evaluadas_hoy"]  = _nh.contar(actualizada_el=today, **_PIP_COND["evaluadas"])
+    avg = round((_nh.promedio("lector_score", actualizada_el=today, **_PIP_COND["evaluadas"]) or 0), 1)
 
     w  = " ⚠️" if counts["sin_imagen"] else ""
     rv = " ⚠️" if counts.get("revision") else ""
@@ -14864,30 +14788,18 @@ def _pipeline_kb(counts: dict) -> dict:
 
 def _pipeline_stage_detail(key: str) -> str:
     """Muestra las últimas 10 notas de una etapa/estado específico."""
-    import sqlite3 as _sq
     cond  = _PIP_COND.get(key)
     label = _PIP_LABEL.get(key, key)
     if not cond:
         return "Etapa desconocida."
-    db = _HDB
     is_eval = key == "evaluadas"
     is_prog = key == "programadas"
-    with _sq.connect(db) as c:
-        if is_eval:
-            rows = c.execute(
-                f"SELECT id, title, lector_score, updated_at FROM jobs WHERE {cond} "
-                "ORDER BY updated_at DESC LIMIT 10"
-            ).fetchall()
-        elif is_prog:
-            rows = c.execute(
-                f"SELECT id, title, tg_pending_at, updated_at FROM jobs WHERE {cond} "
-                "ORDER BY tg_pending_at ASC LIMIT 10"
-            ).fetchall()
-        else:
-            rows = c.execute(
-                f"SELECT id, title, updated_at FROM jobs WHERE {cond} "
-                "ORDER BY updated_at DESC LIMIT 10"
-            ).fetchall()
+    if is_eval:
+        rows = _nh.listar_filas(("id", "title", "lector_score", "updated_at"), orden=(("updated_at", "DESC"),), limite=10, **cond)
+    elif is_prog:
+        rows = _nh.listar_filas(("id", "title", "tg_pending_at", "updated_at"), orden=(("tg_pending_at", "ASC"),), limite=10, **cond)
+    else:
+        rows = _nh.listar_filas(("id", "title", "updated_at"), orden=(("updated_at", "DESC"),), limite=10, **cond)
 
     if not rows:
         return f"{label}\n\nNo hay notas en esta etapa."

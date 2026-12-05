@@ -48,12 +48,14 @@ def test_main_no_escribe_la_ruta_de_la_base_ni_el_sys_path():
 
 
 def test_lecturas_de_notas_por_el_broker():
-    """CONTROL DE CANTIDAD, nada más (no verifica que lean y escriban en la misma conexión). Quedan 11 lecturas por id con SQL propio y TODAS son la primera mitad de un leer-y-escribir en la misma conexión (las
-    ramas de siempre con la bandera apagada). Una lectura nueva va por _nh.leer_job / leer_content / jobs_de."""
-    n = len(re.findall(r"FROM jobs WHERE id=\?", _fuente()))
-    assert n <= 11, "hay %d lecturas de una nota por id con SQL propio (eran 11 y todas de un leer-y-escribir): usá _nh.leer_job" % n
-    assert "WHERE stage='sin_imagen'" not in _fuente()
-    assert "WHERE stage='curado'\"" not in _fuente()
+    """CONTROL DE CANTIDAD, nada más (no verifica que lean y escriban en la misma conexión). Quedan 11 consultas a `jobs` con SQL
+    propio y TODAS son la primera mitad de un leer-y-escribir en la misma conexión (las ramas de siempre con la bandera apagada).
+    Contar, listar y buscar notas va por _nh.contar / listar / listar_filas / promedio; leer una por id, por _nh.leer_job."""
+    src = _fuente()
+    n = len(re.findall(r"FROM jobs\b", src))
+    assert n <= 11, "hay %d consultas a jobs con SQL propio (eran 11, todas de un leer-y-escribir): usá el broker vía _nh" % n
+    assert len(re.findall(r"FROM jobs WHERE id=\?", src)) == n, "toda consulta de lectura que queda debe ser por id"
+    assert "COUNT(*) FROM jobs" not in src and "AVG(" not in src
 
 
 def test_base_y_sys_path_en_un_solo_lugar(main, monkeypatch):
