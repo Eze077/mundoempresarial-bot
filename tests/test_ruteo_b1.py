@@ -7,7 +7,8 @@ Arma la Application con el main() REAL (todos los registrar(), en su orden) sin 
      tests/ruteo_b1_botones.py): el handler de PTB y, si es handle_button, la rama;
   3. la matriz de 11 entradas × 6 estados: quién termina atendiendo cada mensaje, con la reunión, las entradas v2 y el Jefe
      corriendo de verdad, y los handlers de main.py, el Jefe, la reunión y la transcripción reemplazados por espías;
-  4. los casos del punto 4 del relevamiento B1 como xfail(strict=True) con su número: se dan vuelta en B1.1-B1.4.
+  4. la línea de medición de handle_link («B1: la espera X tomó un mensaje (link / texto / jefe)»), sin contenido ni ids;
+  5. los casos del punto 4 del relevamiento B1 como xfail(strict=True) con su número: se dan vuelta en B1.1-B1.4.
 
 1 y 2 están en tests/ruteo_b1_esperado.txt. Si cambia a propósito: RUTEO_B1_REGENERAR=1 lo reescribe; el diff del archivo en el
 commit muestra qué cambió de dueño. Sin red, sin Telegram, sin harness (salvo la prueba que compara la lista fija con una copia
@@ -16,6 +17,7 @@ import ast
 import asyncio
 import datetime
 import difflib
+import logging
 import os
 import sys
 import types
@@ -454,7 +456,48 @@ def test_matriz_de_entradas_por_estados(mesa):
     assert hoy == MATRIZ
 
 
-# ══ 4: los casos del relevamiento, del lado de lo que debería pasar ════════════════════════════════════════════════════
+# ══ 4: la línea de medición de handle_link ════════════════════════════════════════════════════════════════════════════
+
+def test_la_medicion_mira_las_esperas_en_el_orden_de_handle_link(main):
+    claves = claves_de_handle_link(_fuente_main())
+    assert len(claves) == 53
+    assert [k for k, _ in claves] == list(main._B1_ESPERAS_LINK)
+    assert {k for k, no_none in claves if no_none} == set(main._B1_SI_NO_ES_NONE)
+
+
+@pytest.mark.parametrize("texto,tipo", [("12:3x", "texto"), ("https://diario.ejemplo.com.ar/a", "link"), ("Jefe, mañana", "jefe")])
+def test_linea_de_medicion_sin_contenido_ni_ids(main, caplog, texto, tipo):
+    msg = _Msg({"text": texto}, [])
+    with caplog.at_level(logging.INFO, logger=main.logger.name):
+        run(main.handle_link(NS(message=msg, effective_message=msg), NS(user_data={"awaiting_enc_hora": True}, chat_data={})))
+    lineas = [r.getMessage() for r in caplog.records if r.getMessage().startswith("B1:")]
+    assert lineas == ["B1: la espera awaiting_enc_hora tomó un mensaje (%s)" % tipo]
+    assert texto not in lineas[0] and str(CHAT) not in lineas[0]
+    assert msg.enviados == ["Formato inválido. DD/MM HH:MM (o HH:MM para hoy):"]       # la espera hizo lo de siempre
+
+
+@pytest.mark.parametrize("ud,clave", [
+    ({"awaiting_ajuste": 7, "awaiting_brief_title_for": 101}, "awaiting_ajuste"),       # la más vieja de handle_link (caso 4)
+    ({"evento": {}}, "evento"), ({"awaiting_ln_feedback": 0}, "awaiting_ln_feedback"),  # «is not None»: {} y 0 cuentan
+    ({"waiting_for_new_source": False}, None),                                          # apagada con False
+    ({"awaiting_kw_panel_msg_id": 501}, None), ({"awaiting_enc_foto": True}, None), ({}, None)])   # handle_link no las mira
+def test_la_medicion_elige_la_misma_espera_que_handle_link(main, caplog, ud, clave):
+    assert espera_que_toma(ud, claves_de_handle_link(_fuente_main())) == clave
+    with caplog.at_level(logging.INFO, logger=main.logger.name):
+        main._b1_medir(ud, "algo")
+    lineas = [r.getMessage() for r in caplog.records if r.getMessage().startswith("B1:")]
+    assert lineas == (["B1: la espera %s tomó un mensaje (texto)" % clave] if clave else [])
+
+
+def test_sin_espera_no_hay_linea(main, caplog):
+    msg = _Msg({"text": "hola"}, [])
+    with caplog.at_level(logging.INFO, logger=main.logger.name):
+        run(main.handle_link(NS(message=msg, effective_message=msg), NS(user_data={"awaiting_kw_panel_msg_id": 1}, chat_data={})))
+    assert not [r for r in caplog.records if r.getMessage().startswith("B1:")]
+    assert msg.enviados == ["No encontré un link en el mensaje. Mandame una URL (http/https)."]
+
+
+# ══ 5: los casos del relevamiento, del lado de lo que debería pasar ════════════════════════════════════════════════════
 
 def _xf(caso, motivo):
     """Falla HOY por una aserción (no por un error de la prueba). El día que pase, strict la vuelve roja: se saca la marca."""
