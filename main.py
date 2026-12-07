@@ -30,6 +30,7 @@ import fuentes_extra as _fuentes_extra  # /fuentes escribe acá lo que lee la in
 import borrado_redes as _borrado  # /publicador → Borrar: todas las redes, con verificación (17/11/2026)
 import panel_bot as _panel  # /estado, /pausa (freno general) y botones h_bv2_/h_ea_ del harness (fase 4 v2.0)
 import notas_harness as _nh  # B2.1 (3/12/2026): los botones que mueven una nota pasan por la guarda de frenado (NOTAS_HARNESS)
+import esperas_bot as _esp  # B1.1 (7/12/2026): las esperas de user_data, declaradas en un solo lugar
 try:   # Guardia (22/11/2026): lo que el bot manda y lo que le escribe el operador, a tg_registro del harness (GUARDIA apagada: nada)
     import registro_tg_bot as _rtg
 except Exception:  # pragma: no cover — sin el módulo el bot arranca igual, sin registrar
@@ -4293,29 +4294,12 @@ def _dup_manual_hl(titulo: str):
 
 
 # ── B1.0 (7/12/2026): medición del ruteo ─────────────────────────────────────────────────────────────────────────────────
-# Las esperas que mira handle_link, en SU orden: con varias abiertas, se come el mensaje la primera. Por cada mensaje que se come
-# una espera, una línea INFO sin el contenido ni ids: en una semana, el journal dice cuántos links y «Jefe, …» se comieron.
-# Solo mide. tests/test_ruteo_b1.py controla que la lista sea la de las ramas de handle_link (y su «is not None»).
-_B1_ESPERAS_LINK = (
-    "awaiting_evento_instr", "evento", "awaiting_vv_titulo", "awaiting_vv_placa", "awaiting_vv_enfoque", "awaiting_vv_links",
-    "awaiting_vvb_adj", "awaiting_vv_mail_adj", "awaiting_vv_dif_txt", "input_evento", "awaiting_tweet_directiva",
-    "awaiting_efem_nombre", "awaiting_efem_fecha", "awaiting_efem_angulo", "awaiting_efem_segmento", "awaiting_ajuste_aud",
-    "awaiting_ajuste", "awaiting_finde_corr", "awaiting_finde_reprog", "awaiting_ciclaje_horarios", "awaiting_ciclaje_n",
-    "awaiting_frase_header", "awaiting_evt_insumos", "awaiting_ln_feedback", "awaiting_enc_pregunta", "awaiting_enc_opciones",
-    "awaiting_enc_notas", "awaiting_enc_hora", "awaiting_enc_nl_asunto", "awaiting_enc_nl_hora", "awaiting_nm_enfoque",
-    "awaiting_nm_ajuste", "awaiting_nota_manual", "edito_rename_id", "edito_add_tema", "awaiting_brief_title_for",
-    "awaiting_brief_prog_for", "awaiting_cola_prog_for", "awaiting_cola_kw_for", "awaiting_kw_for", "awaiting_tags_for",
-    "awaiting_inst_for", "waiting_for_new_source", "waiting_for_edit_title", "waiting_for_edit_photo", "waiting_for_frase_ht",
-    "waiting_for_frase_sched_ht", "waiting_for_frase_custom_hour", "awaiting_reschedule_wp_id", "awaiting_wm_foto_for",
-    "awaiting_img_url_for", "awaiting_manual_harness_title", "awaiting_cola_title_for")
-_B1_SI_NO_ES_NONE = ("evento", "input_evento", "awaiting_ln_feedback")     # las que se miran con «is not None»
-
-
+# Por cada mensaje que se come una espera (la primera abierta en el orden de handle_link, declarado en esperas_bot.TEXTO), una
+# línea INFO sin el contenido ni ids: en una semana, el journal dice cuántos links y «Jefe, …» se comieron. Solo mide.
 def _b1_medir(user_data, texto) -> None:
     """«B1: la espera X tomó un mensaje (link / texto / jefe)». Nunca lanza."""
     try:
-        ud = user_data or {}
-        k = next((c for c in _B1_ESPERAS_LINK if ((ud.get(c) is not None) if c in _B1_SI_NO_ES_NONE else ud.get(c))), None)
+        k = _esp.que_toma(user_data)
         if k:
             import jefe_directivas_bot as _jb
             tipo = "jefe" if _jb.empieza_con_jefe(texto) else ("link" if extract_url_from_text(texto) else "texto")

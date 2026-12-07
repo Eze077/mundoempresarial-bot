@@ -8,7 +8,8 @@ Arma la Application con el main() REAL (todos los registrar(), en su orden) sin 
   3. la matriz de 11 entradas × 6 estados: quién termina atendiendo cada mensaje, con la reunión, las entradas v2 y el Jefe
      corriendo de verdad, y los handlers de main.py, el Jefe, la reunión y la transcripción reemplazados por espías;
   4. la línea de medición de handle_link («B1: la espera X tomó un mensaje (link / texto / jefe)»), sin contenido ni ids;
-  5. los casos del punto 4 del relevamiento B1 como xfail(strict=True) con su número: se dan vuelta en B1.1-B1.4.
+  5. los casos del punto 4 del relevamiento B1 como xfail(strict=True) con su número: se dan vuelta en B1.1-B1.4;
+  6. B1.1: toda espera de user_data está declarada en esperas_bot.py, y cada una en su lugar (texto, foto o auxiliar).
 
 1 y 2 están en tests/ruteo_b1_esperado.txt. Si cambia a propósito: RUTEO_B1_REGENERAR=1 lo reescribe; el diff del archivo en el
 commit muestra qué cambió de dueño. Sin red, sin Telegram, sin harness (salvo la prueba que compara la lista fija con una copia
@@ -17,8 +18,10 @@ import ast
 import asyncio
 import datetime
 import difflib
+import glob
 import logging
 import os
+import re
 import socket
 import sys
 import types
@@ -32,6 +35,7 @@ RAIZ_BOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, RAIZ_BOT)
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+import esperas_bot  # noqa: E402
 import ruteo_b1_botones as RB  # noqa: E402
 
 ESPERADO = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ruteo_b1_esperado.txt")
@@ -507,11 +511,16 @@ def test_matriz_de_entradas_por_estados(mesa):
 
 # ══ 4: la línea de medición de handle_link ════════════════════════════════════════════════════════════════════════════
 
-def test_la_medicion_mira_las_esperas_en_el_orden_de_handle_link(main):
+def test_la_medicion_mira_las_esperas_en_el_orden_de_handle_link():
+    """esperas_bot.TEXTO (lo que mira la medición y, con B1_ESPERAS, en_otro_flujo) es lo que mira handle_link, en su orden.
+    OJO: claves_de_handle_link solo ve las sentencias de PRIMER nivel de handle_link (los `if` y las asignaciones de su cuerpo):
+    una rama nueva metida dentro de un `try` o de un `if` anidado no la ve, y esta prueba no avisa. Los 53 fijos hacen que se
+    note una rama que se agrega o se saca arriba; una clave nueva en cualquier lado la ataja la prueba de la sección 6 (toda
+    espera del código, declarada)."""
     claves = claves_de_handle_link(_fuente_main())
     assert len(claves) == 53
-    assert [k for k, _ in claves] == list(main._B1_ESPERAS_LINK)
-    assert {k for k, no_none in claves if no_none} == set(main._B1_SI_NO_ES_NONE)
+    assert [k for k, _ in claves] == list(esperas_bot.TEXTO)
+    assert {k for k, no_none in claves if no_none} == set(esperas_bot.NO_ES_NONE)
 
 
 @pytest.mark.parametrize("texto,tipo", [("12:3x", "texto"), ("https://diario.ejemplo.com.ar/a", "link"), ("Jefe, mañana", "jefe")])
@@ -672,3 +681,89 @@ def test_caso11_comando_editado_no_se_ejecuta(main, monkeypatch):
 def test_caso12_comando_desconocido_tiene_respuesta(main, monkeypatch):
     app = armar(main, monkeypatch)
     assert atiende(app, update_real({"text": "/comando_que_no_existe"})) is not None
+
+
+# ══ 6: B1.1, las esperas declaradas en un solo lugar (esperas_bot.py) ═════════════════════════════════════════════════════
+
+_ESPERA = re.compile(r"^(?:awaiting|waiting)\w*$")
+_PREFIJOS_VIEJOS = {"awaiting", "waiting"}          # la regla de agenda_reunion_bot (B1_ESPERAS apagada): no son claves
+
+
+def _arboles_del_bot():
+    """(archivo, AST) de los .py del bot, sin esperas_bot.py (lo que se declara) ni las pruebas."""
+    for p in sorted(glob.glob(os.path.join(RAIZ_BOT, "*.py"))):
+        if os.path.basename(p) != "esperas_bot.py":
+            with open(p, encoding="utf-8") as f:
+                yield os.path.basename(p), ast.parse(f.read())
+
+
+def literales_del_bot():
+    """{texto: archivos} de cada literal de texto del código del bot (sin los pedazos de un f-string) y los comienzos de los
+    f-string de esperas (f"awaiting_vv_{c}" → "awaiting_vv_")."""
+    lits, prefijos = {}, set()
+    for nombre, arbol in _arboles_del_bot():
+        en_f = {id(v) for n in ast.walk(arbol) if isinstance(n, ast.JoinedStr) for v in n.values}
+        for n in ast.walk(arbol):
+            if isinstance(n, ast.JoinedStr) and n.values and isinstance(n.values[0], ast.Constant) \
+                    and _ESPERA.match(str(n.values[0].value)):
+                prefijos.add(n.values[0].value)
+            elif isinstance(n, ast.Constant) and isinstance(n.value, str) and id(n) not in en_f:
+                lits.setdefault(n.value, set()).add(nombre)
+    return lits, prefijos
+
+
+def _auxiliares():
+    return [k for v in esperas_bot.AUXILIARES.values() for k in v]
+
+
+def _declaradas():
+    return list(esperas_bot.TEXTO) + list(esperas_bot.FOTO) + _auxiliares()
+
+
+def test_toda_espera_del_codigo_esta_declarada():
+    lits, prefijos = literales_del_bot()
+    decl = set(_declaradas())
+    sin_declarar = sorted(k for k in lits if _ESPERA.match(k) and k not in decl | _PREFIJOS_VIEJOS)
+    assert sin_declarar == [], "declarala en esperas_bot.py (TEXTO, FOTO o AUXILIARES): %s" % sin_declarar
+    assert prefijos == {"awaiting_vv_", "awaiting_efem_"}
+    assert all(any(k.startswith(p) for k in esperas_bot.TEXTO) for p in prefijos)
+
+
+def test_lo_declarado_esta_en_el_codigo_y_una_sola_vez():
+    lits, _ = literales_del_bot()
+    decl = _declaradas()
+    assert len(decl) == len(set(decl)) == 65                     # 53 de texto, 2 de foto, 10 auxiliares
+    assert sorted(k for k in decl if k not in lits) == []        # una declarada que el bot ya no usa: sacala
+    assert set(esperas_bot.NO_ES_NONE) <= set(esperas_bot.TEXTO)
+    assert set(esperas_bot.AUXILIARES) <= set(esperas_bot.TEXTO)  # cada auxiliar acompaña a una espera de texto
+
+
+def _funcion(nombre):
+    return next(n for n in ast.walk(ast.parse(_fuente_main())) if isinstance(n, ast.AsyncFunctionDef) and n.name == nombre)
+
+
+def _literales(nodo):
+    return {n.value for n in ast.walk(nodo) if isinstance(n, ast.Constant) and isinstance(n.value, str)}
+
+
+def test_las_de_solo_foto_las_mira_handle_photo_message_y_no_handle_link():
+    assert set(esperas_bot.FOTO) <= _literales(_funcion("handle_photo_message"))
+    assert not set(esperas_bot.FOTO) & _literales(_funcion("handle_link"))
+    assert not set(esperas_bot.FOTO) & _literales(_funcion("handle_evento_media"))
+    assert not set(esperas_bot.FOTO) & _literales(_funcion("handle_document"))
+
+
+def test_las_auxiliares_no_son_ramas_de_handle_link():
+    """handle_link las lee DENTRO de la rama de su espera (para rehacer el panel), nunca como condición de una rama."""
+    ramas = {k for k, _ in claves_de_handle_link(_fuente_main())}
+    assert not set(_auxiliares()) & ramas
+    assert set(_auxiliares()) <= _literales(_funcion("handle_link"))
+
+
+@pytest.mark.parametrize("ud,clave", [
+    ({"awaiting_ajuste": 7, "awaiting_brief_title_for": 101}, "awaiting_ajuste"),
+    ({"evento": {}}, "evento"), ({"awaiting_ln_feedback": 0}, "awaiting_ln_feedback"), ({"input_evento": {}}, "input_evento"),
+    ({"waiting_for_new_source": False}, None), ({"awaiting_kw_panel_msg_id": 501}, None), ({"awaiting_enc_foto": True}, None),
+    ({}, None), (None, None)])
+def test_que_toma_es_la_misma_espera_que_handle_link(ud, clave):
+    assert esperas_bot.que_toma(ud) == clave == espera_que_toma(ud or {}, claves_de_handle_link(_fuente_main()))
