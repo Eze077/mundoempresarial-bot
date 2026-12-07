@@ -1,0 +1,566 @@
+# B1.0: quién atiende hoy cada cosa. Lo controla tests/test_ruteo_b1.py; RUTEO_B1_REGENERAR=1 lo reescribe.
+# [registro]: grupo, handler, filtro o patrón → función, en el orden de main() (en un grupo gana el primero).
+# [botones]: quién arma el botón, su callback_data ({} = un valor) → quién lo atiende. En handle_button: la
+# primera rama de arriba cuya condición sobre query.data coincide (FINAL = ninguna).
+
+[registro]
+-2 TypeHandler  → registro_tg_bot.manejador_entrante._entrante
+-1 TypeHandler  → main._solo_admin
+0 CommandHandler /start → main.cmd_start
+0 CommandHandler /desbloquear → main.cmd_desbloquear
+0 CommandHandler /stop → main.cmd_stop
+0 CommandHandler /resume → main.cmd_resume
+0 CommandHandler /estado → panel_bot.cmd_estado
+0 CommandHandler /pausa → panel_bot.cmd_pausa
+0 CallbackQueryHandler ^pz_ → panel_bot.boton_pausa
+0 CommandHandler /pesos → panel_bot.cmd_pesos
+0 CallbackQueryHandler ^h_pesos → panel_bot.boton_pesos
+0 CommandHandler /nota → menu_v2.cmd_nota
+0 CommandHandler /propio → menu_v2.cmd_propio
+0 CommandHandler /comandos → main.cmd_comandos
+0 CommandHandler /help → main.cmd_comandos
+0 CommandHandler /borrar → main.cmd_borrar
+0 CommandHandler /editar → main.cmd_editar
+0 CommandHandler /hilo → main.cmd_hilo
+0 CommandHandler /fuentes → main.cmd_fuentes
+0 CommandHandler /ingesta → main.cmd_ingesta
+0 CommandHandler /briefing → main.cmd_briefing
+0 CommandHandler /nutricion → main.cmd_nutricion
+0 CommandHandler /ciclaje → main.cmd_ciclaje
+0 CommandHandler /programadas → main.cmd_programadas
+0 CommandHandler /eventos → main.cmd_eventos
+0 CommandHandler /coladepublicacion → main.cmd_coladepublicacion
+0 CommandHandler /inst → main.cmd_inst
+0 CommandHandler /reglas → main.cmd_reglas
+0 CommandHandler /publinotas → main.cmd_publinotas
+0 CommandHandler /kwtemp → main.cmd_kwtemp
+0 CommandHandler /creditos → main.cmd_creditos
+0 CommandHandler /testtwitter → main.cmd_testtwitter
+0 CommandHandler /stats → main.cmd_stats
+0 CommandHandler /frases → main.cmd_frases
+0 CommandHandler /encuesta → main.cmd_encuesta
+0 CommandHandler /set_frases_base → main.cmd_set_frases_base
+0 CommandHandler /publicador → main.cmd_publicador
+0 CommandHandler /lector → main.cmd_lector
+0 CommandHandler /editor → main.cmd_editor
+0 CommandHandler /pipeline → main.cmd_pipeline
+0 CommandHandler /rutina → main.cmd_rutina
+0 CommandHandler /notamanual → main.cmd_notamanual
+0 CommandHandler /livingnotes → main.cmd_livingnotes
+0 CommandHandler /reel → main.cmd_reel
+0 CommandHandler /evento → main.cmd_evento
+0 CommandHandler /input_evento → main.cmd_input_evento
+0 CommandHandler /vivo → main.cmd_vivo
+0 CommandHandler /campania → main.cmd_campania
+0 CallbackQueryHandler ^edito_ → main.handle_edito_button
+0 CallbackQueryHandler ^pubx_ → main.handle_pubx_button
+0 CommandHandler /agenda → agenda_reunion_bot.cmd_agenda
+0 CallbackQueryHandler ^(agd_|agf_) → agenda_reunion_bot.hacer_handler_boton.handle
+0 MessageHandler <<<<filters.TEXT and <inverted filters.COMMAND>> and <inverted filters.UpdateType.EDITED>> and filters.ChatType.PRIVATE> and agenda_reunion_abierta> → agenda_reunion_bot.hacer_handler_texto.handle
+0 MessageHandler <<<<filters.VOICE or filters.AUDIO> and <inverted filters.UpdateType.EDITED>> and filters.ChatType.PRIVATE> and agenda_reunion_abierta> → agenda_reunion_bot.hacer_handler_voz.handle
+0 CommandHandler /guardados → entradas_v2.cmd_guardados
+0 CallbackQueryHandler ^gv2_(g|j|v|x|n):\d+$ → entradas_v2.boton
+0 MessageHandler <<<filters.VOICE and filters.ChatType.PRIVATE> and <inverted filters.UpdateType.EDITED>> and entradas_v2_voz> → entradas_v2.h_voz
+0 MessageHandler <<<<filters.TEXT and <inverted filters.COMMAND>> and filters.ChatType.PRIVATE> and <inverted filters.UpdateType.EDITED>> and entradas_v2_texto> → entradas_v2.h_texto
+0 MessageHandler <<filters.ChatType.PRIVATE and <inverted filters.UpdateType.EDITED>> and entradas_v2_reenviado> → entradas_v2.h_reenviado_con_caption
+0 MessageHandler <<<filters.PHOTO and filters.ChatType.PRIVATE> and <inverted filters.UpdateType.EDITED>> and entradas_v2_foto> → entradas_v2.h_foto
+0 MessageHandler <<<filters.Document.ALL and filters.ChatType.PRIVATE> and <inverted filters.UpdateType.EDITED>> and entradas_v2_documento> → entradas_v2.h_documento
+0 CommandHandler /jefe → jefe_directivas_bot.cmd_jefe
+0 CallbackQueryHandler ^jfd_ → jefe_directivas_bot.hacer_handler_boton.handle
+0 MessageHandler <<<<filters.TEXT and <inverted filters.COMMAND>> and <inverted filters.UpdateType.EDITED>> and filters.ChatType.PRIVATE> and jefe_directivas_texto> → jefe_directivas_bot.hacer_handler_texto.handle
+0 MessageHandler <<<<filters.VOICE or filters.AUDIO> and <inverted filters.UpdateType.EDITED>> and filters.ChatType.PRIVATE> and jefe_directivas_voz> → jefe_directivas_bot.hacer_handler_voz.handle
+0 MessageHandler <<<filters.PHOTO and <inverted filters.UpdateType.EDITED>> and filters.ChatType.PRIVATE> and jefe_directivas_foto> → jefe_directivas_bot.hacer_handler_foto.handle
+0 CallbackQueryHandler ^jen_(ver|fr|re):\d+$ → jefe_directivas_bot.hacer_handler_tablero.handle
+0 CommandHandler /criterios → jefe_criterio_bot.hacer_cmd_criterios.cmd
+0 CallbackQueryHandler ^jcr_(ok|no|ret|rtl):\d{1,9}$ → jefe_criterio_bot.hacer_handler_boton.handle
+0 MessageHandler <<filters.TEXT and <inverted filters.COMMAND>> and <inverted filters.UpdateType.EDITED>> → main.handle_link
+0 MessageHandler <filters.PHOTO and filters.CaptionRegex(re.compile('^/set_frases_base'))> → main.cmd_set_frases_base
+0 MessageHandler filters.PHOTO → main.handle_photo_message
+0 MessageHandler <<filters.VOICE or filters.AUDIO> or filters.VIDEO> → entradas_v2.media_o_guardar.handle
+0 MessageHandler filters.Document.ALL → main.handle_document
+0 CallbackQueryHandler ^thread_ → main.handle_thread_button
+0 CallbackQueryHandler ^(src_|srcdel_) → main.handle_sources_button
+0 CallbackQueryHandler ^(edit_|setcat_|pubtoggle_|pub_execute) → main.handle_edit_button
+0 CallbackQueryHandler ^fap_ → main.on_finde_approval_cb
+0 CallbackQueryHandler ^nm_ → main.handle_notamanual_button
+0 CallbackQueryHandler ^ev_ → main.handle_evento_button
+0 CallbackQueryHandler ^iev_ → main.handle_iev_button
+0 CallbackQueryHandler ^vv → main.handle_vv_button
+0 CallbackQueryHandler ^efem_ → main.handle_efem_button
+0 CallbackQueryHandler ^desbloq_ → main.handle_desbloq_button
+0 CallbackQueryHandler ^ortit:\d+$ → main.handle_ortit_button
+0 CallbackQueryHandler ^fpd_(si|no):\d+(?::\d+)?$ → botones_harness_bot.hacer_handler.handle
+0 CallbackQueryHandler ^pfc_(si|no):\d+$ → botones_harness_bot.hacer_handler.handle
+0 CallbackQueryHandler ^h_coti_salto:[a-z0-9_]{1,20}:\d{8}$ → botones_harness_bot.hacer_handler.handle
+0 CallbackQueryHandler ^h_rad_(si|no):\d+$ → botones_harness_bot.hacer_handler.handle
+0 CallbackQueryHandler (cualquier botón) → main.handle_button
+
+[botones]
+harness     agd_ajuste:{}                        agenda_reunion_bot.hacer_handler_boton.handle
+harness     agd_cerrar:{}                        agenda_reunion_bot.hacer_handler_boton.handle
+harness     agd_irr:{}:d                         agenda_reunion_bot.hacer_handler_boton.handle
+harness     agd_irr:{}:e                         agenda_reunion_bot.hacer_handler_boton.handle
+harness     agd_irr:{}:w                         agenda_reunion_bot.hacer_handler_boton.handle
+harness     agd_ok:{}                            agenda_reunion_bot.hacer_handler_boton.handle
+harness     agd_op:{}:{}                         agenda_reunion_bot.hacer_handler_boton.handle
+harness     agd_reac:{}:{}                       agenda_reunion_bot.hacer_handler_boton.handle
+harness     agd_veto:{}:{}                       agenda_reunion_bot.hacer_handler_boton.handle
+harness     agf_el:{}                            agenda_reunion_bot.hacer_handler_boton.handle
+harness     agf_no:{}                            agenda_reunion_bot.hacer_handler_boton.handle
+bot         desbloq___ALL__                      main.handle_desbloq_button
+bot         desbloq_{}                           main.handle_desbloq_button
+bot         edit_cancel                          main.handle_edit_button
+bot         edit_cat                             main.handle_edit_button
+bot         edit_delete                          main.handle_edit_button
+bot         edit_photo                           main.handle_edit_button
+bot         edit_publish                         main.handle_edit_button
+bot         edit_title                           main.handle_edit_button
+bot         edit_wm                              main.handle_edit_button
+bot         edito_activar_{}                     main.handle_edito_button
+bot         edito_add                            main.handle_edito_button
+bot         edito_addnivel_{}                    main.handle_edito_button
+bot         edito_addsub_{}                      main.handle_edito_button
+bot         edito_cerrar_{}                      main.handle_edito_button
+bot         edito_chpadre_{}                     main.handle_edito_button
+bot         edito_close                          main.handle_edito_button
+bot         edito_disc_0                         main.handle_edito_button
+bot         edito_disc_{}                        main.handle_edito_button
+bot         edito_discdel_{}_{}                  main.handle_edito_button
+bot         edito_discok_{}_{}                   main.handle_edito_button
+bot         edito_indep_{}                       main.handle_edito_button
+bot         edito_ln                             main.handle_edito_button
+bot         edito_main                           main.handle_edito_button
+bot         edito_negra_{}                       main.handle_edito_button
+bot         edito_negras                         main.handle_edito_button
+bot         edito_nivel_{}                       main.handle_edito_button
+bot         edito_noop                           main.handle_edito_button
+bot         edito_notas_{}                       main.handle_edito_button
+bot         edito_rebuild                        main.handle_edito_button
+bot         edito_rename_{}                      main.handle_edito_button
+bot         edito_satur_{}                       main.handle_edito_button
+bot         edito_seedwp                         main.handle_edito_button
+bot         edito_setnivel_{}_{}                 main.handle_edito_button
+bot         edito_setpadre_{}_{}                 main.handle_edito_button
+bot         edito_subtemas_{}                    main.handle_edito_button
+bot         edito_tema_{}                        main.handle_edito_button
+bot         edito_temas_0                        main.handle_edito_button
+bot         edito_temas_{}                       main.handle_edito_button
+bot         edito_unif_{}_{}                     main.handle_edito_button
+bot         edito_unificar_{}                    main.handle_edito_button
+bot         efem_angulo                          main.handle_efem_button
+bot         efem_ant:{}                          main.handle_efem_button
+bot         efem_anticip                         main.handle_efem_button
+bot         efem_back                            main.handle_efem_button
+bot         efem_cancel                          main.handle_efem_button
+bot         efem_del                             main.handle_efem_button
+bot         efem_edit:{}                         main.handle_efem_button
+bot         efem_esf:maxima                      main.handle_efem_button
+bot         efem_esf:media                       main.handle_efem_button
+bot         efem_esf:minima                      main.handle_efem_button
+bot         efem_esfuerzo                        main.handle_efem_button
+bot         efem_fecha                           main.handle_efem_button
+bot         efem_list                            main.handle_efem_button
+bot         efem_new                             main.handle_efem_button
+bot         efem_nombre                          main.handle_efem_button
+bot         efem_save                            main.handle_efem_button
+bot         efem_seg:otro                        main.handle_efem_button
+bot         efem_seg:{}                          main.handle_efem_button
+bot         efem_segmento                        main.handle_efem_button
+bot         enc_cancel                           main.handle_button [enc_cancel]
+bot         enc_fb                               main.handle_button [enc_fb]
+bot         enc_foto_auto                        main.handle_button [enc_foto_auto]
+bot         enc_foto_manual                      main.handle_button [enc_foto_manual]
+bot         enc_ig                               main.handle_button [enc_ig]
+bot         enc_li                               main.handle_button [enc_li]
+bot         enc_nl_asunto                        main.handle_button [enc_nl_asunto]
+bot         enc_nl_base:activos                  main.handle_button [enc_nl_base:…]
+bot         enc_nl_base:base                     main.handle_button [enc_nl_base:…]
+bot         enc_nl_base:lectores                 main.handle_button [enc_nl_base:…]
+bot         enc_nl_cancel                        main.handle_button [enc_nl_cancel]
+bot         enc_nl_conf                          main.handle_button [enc_nl_conf]
+bot         enc_nl_sched                         main.handle_button [enc_nl_sched]
+bot         enc_nl_send                          main.handle_button [enc_nl_send]
+bot         enc_pub                              main.handle_button [enc_pub]
+bot         enc_sched                            main.handle_button [enc_sched]
+bot         enc_tg                               main.handle_button [enc_tg]
+bot         enc_tognl                            main.handle_button [enc_tognl]
+bot         enc_wa                               main.handle_button [enc_wa]
+bot         enc_x                                main.handle_button [enc_x]
+bot         ev_cancel                            main.handle_evento_button
+bot         ev_instr                             main.handle_evento_button
+bot         ev_multi                             main.handle_evento_button
+bot         ev_one                               main.handle_evento_button
+bot         ev_process                           main.handle_evento_button
+harness     fap_aprobar:{}                       main.on_finde_approval_cb
+harness     fap_cancel:{}                        main.on_finde_approval_cb
+harness     fap_corregir:{}                      main.on_finde_approval_cb
+harness     fap_nopub:{}                         main.on_finde_approval_cb
+harness     fap_reprog:{}                        main.on_finde_approval_cb
+harness     fpd_no:{}:{}                         botones_harness_bot.hacer_handler.handle
+harness     fpd_si:{}:{}                         botones_harness_bot.hacer_handler.handle
+bot         frase_cancel                         main.handle_button [frase_cancel]
+bot         frase_change_ht                      main.handle_button [frase_change_ht]
+bot         frase_no_tweet                       main.handle_button [frase_no_tweet]
+bot         frase_pub                            main.handle_button [frase_pub]
+bot         frase_schedule                       main.handle_button [frase_schedule]
+bot         frase_set_kicker                     main.handle_button [frase_set_kicker]
+bot         frase_set_tag                        main.handle_button [frase_set_tag]
+bot         frase_set_texto                      main.handle_button [frase_set_texto]
+bot         frase_toggle_igf                     main.handle_button [frase_toggle_…]
+bot         frase_toggle_igs                     main.handle_button [frase_toggle_…]
+bot         frase_toggle_li                      main.handle_button [frase_toggle_…]
+bot         frase_toggle_tg                      main.handle_button [frase_toggle_…]
+bot         frase_toggle_tw                      main.handle_button [frase_toggle_…]
+bot         frase_toggle_wa                      main.handle_button [frase_toggle_…]
+bot         frase_toggle_wp                      main.handle_button [frase_toggle_…]
+bot         frase_tweet                          main.handle_button [frase_tweet]
+bot         fs_back_to_preview                   main.handle_button [fs_back_to_preview]
+bot         fs_change_ht_pre                     main.handle_button [fs_change_ht_pre]
+bot         fs_confirm_custom                    main.handle_button [fs_confirm_custom]
+bot         fs_confirm_ht                        main.handle_button [fs_confirm_ht]
+bot         fs_custom                            main.handle_button [fs_custom]
+bot         fs_evening                           main.handle_button [fs_evening]
+bot         fs_h_{}                              main.handle_button [fs_h_…]
+bot         fs_hour_write                        main.handle_button [fs_hour_write]
+bot         fs_morning                           main.handle_button [fs_morning]
+bot         fs_noon                              main.handle_button [fs_noon]
+bot         fs_to_ht                             main.handle_button [fs_to_ht]
+bot         gv2_g:{}                             entradas_v2.boton
+bot         gv2_j:{}                             entradas_v2.boton
+bot         gv2_n:{}                             entradas_v2.boton
+bot         gv2_v:{}                             entradas_v2.boton
+bot         gv2_x:{}                             entradas_v2.boton
+harness     h_arca_prom:{}                       main.handle_button [h_arca_prom:…]
+harness     h_aud_ajustar:{}                     main.handle_button [h_aud_ajustar:…]
+harness     h_aud_fix:{}                         main.handle_button [h_aud_fix:…]
+harness     h_aud_ok:{}                          main.handle_button [h_aud_ok:…]
+harness     h_bhg_no:{}                          main.handle_button [h_bhg_…]
+harness     h_bhg_ok:{}                          main.handle_button [h_bhg_…]
+harness     h_bhg_sup:{}                         main.handle_button [h_bhg_…]
+harness     h_bv2_frenar:{}                      main.handle_button [h_bv2_…]
+bot         h_c1_causa:{}:{}                     main.handle_button [h_c1_causa:…]
+harness     h_c1_undo:{}:{}                      main.handle_button [h_c1_undo:…]
+harness     h_canalwa_ok:{}                      main.handle_button [h_canalwa_ok:…]
+bot         h_cola_back:{}                       main.handle_button [h_cola_…]
+bot         h_cola_cancel_job:{}                 main.handle_button [h_cola_…]
+bot         h_cola_cats:{}                       main.handle_button [h_cola_…]
+bot         h_cola_change:{}                     main.handle_button [h_cola_…]
+bot         h_cola_change_title:{}               main.handle_button [h_cola_…]
+bot         h_cola_close_list                    main.handle_button [h_cola_…]
+bot         h_cola_confirm:{}                    main.handle_button [h_cola_…]
+bot         h_cola_discard:{}                    main.handle_button [h_cola_…]
+bot         h_cola_formato:{}                    main.handle_button [h_cola_…]
+bot         h_cola_kw_add:{}                     main.handle_button [h_cola_…]
+bot         h_cola_kw_back:{}                    main.handle_button [h_cola_…]
+bot         h_cola_kw_del:{}:{}                  main.handle_button [h_cola_…]
+bot         h_cola_kw_dn:{}:{}                   main.handle_button [h_cola_…]
+bot         h_cola_kw_rm:{}:{}                   main.handle_button [h_cola_…]
+bot         h_cola_kw_up:{}:{}                   main.handle_button [h_cola_…]
+bot         h_cola_main_panel                    main.handle_button [h_cola_…]
+bot         h_cola_notas_a_procesar              main.handle_button [h_cola_…]
+bot         h_cola_portada:{}                    main.handle_button [h_cola_…]
+bot         h_cola_process_all                   main.handle_button [h_cola_…]
+bot         h_cola_process_list                  main.handle_button [h_cola_…]
+bot         h_cola_process_pend                  main.handle_button [h_cola_…]
+bot         h_cola_prog_set:{}:ahora             main.handle_button [h_cola_…]
+bot         h_cola_prog_set:{}:auto              main.handle_button [h_cola_…]
+bot         h_cola_prog_set:{}:fecha             main.handle_button [h_cola_…]
+bot         h_cola_prog_set:{}:finde             main.handle_button [h_cola_…]
+bot         h_cola_prog_set:{}:mejor_horario     main.handle_button [h_cola_…]
+bot         h_cola_prog_set:{}:turno             main.handle_button [h_cola_…]
+bot         h_cola_redes:{}                      main.handle_button [h_cola_…]
+bot         h_cola_set:{}:ahora                  main.handle_button [h_cola_…]
+bot         h_cola_set:{}:auto                   main.handle_button [h_cola_…]
+bot         h_cola_set:{}:fecha                  main.handle_button [h_cola_…]
+bot         h_cola_set:{}:finde                  main.handle_button [h_cola_…]
+bot         h_cola_set:{}:hoy_normal             main.handle_button [h_cola_…]
+bot         h_cola_set:{}:hoy_portada            main.handle_button [h_cola_…]
+bot         h_cola_set:{}:mejor_horario          main.handle_button [h_cola_…]
+bot         h_cola_set:{}:recurrencia_a          main.handle_button [h_cola_…]
+bot         h_cola_set:{}:recurrencia_b          main.handle_button [h_cola_…]
+bot         h_cola_setcat:{}:{}                  main.handle_button [h_cola_…]
+bot         h_cola_skip:{}                       main.handle_button [h_cola_…]
+bot         h_cola_stop_pub                      main.handle_button [h_cola_…]
+bot         h_cola_tags:{}                       main.handle_button [h_cola_…]
+bot         h_cola_ver_pendientes                main.handle_button [h_cola_…]
+bot         h_cola_ver_programadas               main.handle_button [h_cola_…]
+harness     h_coti301:aplicar                    main.handle_button [FINAL «Error: no hay nota pendiente.»]
+harness     h_coti301:no                         main.handle_button [FINAL «Error: no hay nota pendiente.»]
+harness     h_coti_salto:{}:{}                   botones_harness_bot.hacer_handler.handle
+harness     h_cur_approve:{}                     main.handle_button [h_cur_…]
+harness     h_cur_auto_cancel:{}                 main.handle_button [h_cur_…]
+harness     h_cur_auto_cfg                       main.handle_button [h_cur_…]
+harness     h_cur_auto_cfg_cancel                main.handle_button [h_cur_…]
+harness     h_cur_auto_cfg_hor                   main.handle_button [h_cur_…]
+harness     h_cur_auto_cfg_n_ask                 main.handle_button [h_cur_…]
+harness     h_cur_auto_cfg_pause                 main.handle_button [h_cur_…]
+harness     h_cur_auto_cfg_run                   main.handle_button [h_cur_…]
+harness     h_cur_auto_okm:{}:{}                 main.handle_button [h_cur_…]
+harness     h_cur_auto_renew:{}:{}               main.handle_button [h_cur_…]
+harness     h_cur_auto_tog:{}:{}:{}              main.handle_button [h_cur_…]
+harness     h_cur_cancel                         main.handle_button [h_cur_…]
+harness     h_cur_capa:{}:1                      main.handle_button [h_cur_…]
+harness     h_cur_capa:{}:2                      main.handle_button [h_cur_…]
+harness     h_cur_capa:{}:3                      main.handle_button [h_cur_…]
+harness     h_cur_capa:{}:4                      main.handle_button [h_cur_…]
+harness     h_cur_consolidar:{}                  main.handle_button [h_cur_…]
+harness     h_cur_formato:{}                     main.handle_button [h_cur_…]
+harness     h_cur_foto:{}                        main.handle_button [h_cur_…]
+harness     h_cur_frenar:{}                      main.handle_button [h_cur_…]
+harness     h_cur_instruct:{}                    main.handle_button [h_cur_…]
+bot         h_cur_kw:{}                          main.handle_button [h_cur_…]
+bot         h_cur_kw_add:{}                      main.handle_button [h_cur_…]
+bot         h_cur_kw_back:{}                     main.handle_button [h_cur_…]
+bot         h_cur_kw_del:{}:{}                   main.handle_button [h_cur_…]
+bot         h_cur_kw_dn:{}:{}                    main.handle_button [h_cur_…]
+bot         h_cur_kw_rm:{}:{}                    main.handle_button [h_cur_…]
+bot         h_cur_kw_up:{}:{}                    main.handle_button [h_cur_…]
+harness     h_cur_liberar                        main.handle_button [h_cur_…]
+bot+harness h_cur_living:{}                      main.handle_button [h_cur_…]
+bot         h_cur_living:{}:{}:0                 main.handle_button [h_cur_…]
+bot         h_cur_living:{}:{}:{}                main.handle_button [h_cur_…]
+harness     h_cur_more:{}                        main.handle_button [h_cur_…]
+harness     h_cur_nopub:{}                       main.handle_button [h_cur_…]
+harness     h_cur_nutrir:{}                      main.handle_button [h_cur_…]
+harness     h_cur_program:{}                     main.handle_button [h_cur_…]
+bot         h_cur_propln:{}                      main.handle_button [h_cur_…]
+bot         h_cur_publinota:{}                   main.handle_button [h_cur_…]
+harness     h_cur_rebrief:{}                     main.handle_button [h_cur_…]
+bot         h_cur_reject_why:{}:{}               main.handle_button [h_cur_…]
+bot         h_cur_setcat:{}:{}                   main.handle_button [h_cur_…]
+bot         h_cur_setdest:{}:auto                main.handle_button [h_cur_…]
+bot         h_cur_setdest:{}:back                main.handle_button [h_cur_…]
+bot         h_cur_setdest:{}:fecha               main.handle_button [h_cur_…]
+bot         h_cur_setdest:{}:finde               main.handle_button [h_cur_…]
+bot         h_cur_setdest:{}:hoy_normal          main.handle_button [h_cur_…]
+bot         h_cur_setdest:{}:hoy_portada         main.handle_button [h_cur_…]
+bot         h_cur_setdest:{}:mejor_horario       main.handle_button [h_cur_…]
+bot         h_cur_setliving:{}:{}                main.handle_button [h_cur_…]
+harness     h_cur_title:{}                       main.handle_button [h_cur_…]
+bot         h_cur_volver                         main.handle_button [h_cur_…]
+bot         h_cur_volver:{}                      main.handle_button [h_cur_…]
+harness     h_cur_wm:{}                          main.handle_button [h_cur_…]
+harness     h_ea_etapa:{}:{}                     main.handle_button [h_ea_…]
+harness     h_ea_lib:{}                          main.handle_button [h_ea_…]
+harness     h_ea_rev:{}                          main.handle_button [h_ea_…]
+harness     h_ea_vivo:{}                         main.handle_button [h_ea_…]
+harness     h_edit_ajustar:{}:{}                 main.handle_button [h_edit_ajustar:…]
+harness     h_edit_apply:{}:{}                   main.handle_button [h_edit_apply:…]
+harness     h_edit_skip:{}:{}                    main.handle_button [h_edit_skip:…]
+harness     h_esq_ajustar:{}                     main.handle_button [h_esq_ajustar:…]
+harness     h_esq_no:{}                          main.handle_button [h_esq_no:…]
+harness     h_esq_ok:{}                          main.handle_button [h_esq_ok:…]
+harness     h_evt_build:{}:maxima                main.handle_button [h_evt_build:…]
+harness     h_evt_build:{}:media                 main.handle_button [h_evt_build:…]
+harness     h_evt_build:{}:minima                main.handle_button [h_evt_build:…]
+bot         h_evt_cancel:{}                      main.handle_button [h_evt_cancel:…]
+bot         h_evt_finalizar:{}                   main.handle_button [h_evt_finalizar:…]
+bot         h_evt_insumos:{}                     main.handle_button [h_evt_insumos:…]
+harness     h_evt_no:{}                          main.handle_button [h_evt_no:…]
+harness     h_evt_redes:{}                       main.handle_button [h_evt_redes:…]
+harness     h_gd_ap:{}                           main.handle_button [h_gd_…]
+harness     h_gd_mute:{}                         main.handle_button [h_gd_…]
+harness     h_gd_no:{}                           main.handle_button [h_gd_…]
+harness     h_gd_ok:{}                           main.handle_button [h_gd_…]
+harness     h_gd_pa:{}                           main.handle_button [h_gd_…]
+harness     h_gd_run:{}                          main.handle_button [h_gd_…]
+harness     h_gsc_ajustar:{}                     main.handle_button [h_gsc_ajustar:…]
+harness     h_gsc_ln_ajustar:{}                  main.handle_button [h_gsc_ln_ajustar:…]
+harness     h_gsc_ln_esqueleto:{}                main.handle_button [h_gsc_ln_esqueleto:…]
+harness     h_gsc_ln_no:{}                       main.handle_button [h_gsc_ln_no:…]
+harness     h_gsc_ln_ok:{}                       main.handle_button [h_gsc_ln_ok:…]
+harness     h_gsc_lnref:{}:{}                    main.handle_button [h_gsc_lnref:…]
+harness     h_gsc_no:{}                          main.handle_button [h_gsc_no:…]
+harness     h_gsc_ok:{}                          main.handle_button [h_gsc_ok:…]
+bot         h_img_cancel:{}                      main.handle_button [h_img_…]
+bot+harness h_img_search:{}                      main.handle_button [h_img_…]
+bot+harness h_img_url:{}                         main.handle_button [h_img_…]
+bot         h_img_use:{}                         main.handle_button [h_img_…]
+bot         h_img_wpid:{}:{}                     main.handle_button [h_img_…]
+harness     h_imp_ajustar:{}:{}                  main.handle_button [h_imp_ajustar:…]
+harness     h_imp_save:{}:{}                     main.handle_button [h_imp_save:…]
+harness     h_imp_skip:{}:{}                     main.handle_button [h_imp_skip:…]
+bot+harness h_ln_comp:{}                         main.handle_button [h_ln_comp:…]
+bot+harness h_ln_fb:{}                           main.handle_button [h_ln_fb:…]
+bot+harness h_ln_no:{}                           main.handle_button [h_ln_no:…]
+bot+harness h_ln_ok:{}                           main.handle_button [h_ln_ok:…]
+bot         h_lnb:del:{}                         main.handle_button [h_lnb:…]
+bot         h_lnb:pub:{}                         main.handle_button [h_lnb:…]
+bot         h_lnm:menu:0                         main.handle_button [h_lnm:…]
+bot         h_lnm:{}:0                           main.handle_button [h_lnm:…]
+bot         h_lnm:{}:{}                          main.handle_button [h_lnm:…]
+harness     h_nut_rebrief:{}                     main.handle_button [h_nut_rebrief:…]
+harness     h_pesos:a_min:+                      panel_bot.boton_pesos
+harness     h_pesos:a_min:-                      panel_bot.boton_pesos
+harness     h_pesos:a_min:0                      panel_bot.boton_pesos
+harness     h_pesos:fabrica                      panel_bot.boton_pesos
+harness     h_pesos:{}:+                         panel_bot.boton_pesos
+harness     h_pesos:{}:-                         panel_bot.boton_pesos
+harness     h_pesos:{}:0                         panel_bot.boton_pesos
+harness     h_prerelease:{}                      main.handle_button [h_prerelease:…]
+harness     h_preview:{}                         main.handle_button [h_preview:…]
+harness     h_rad_no:{}                          botones_harness_bot.hacer_handler.handle
+harness     h_rad_si:{}                          botones_harness_bot.hacer_handler.handle
+harness     h_recic_301:{}:{}                    main.handle_button [h_recic_301:…]
+harness     h_recic_banner:{}:{}                 main.handle_button [h_recic_banner:…]
+harness     h_recic_no:{}                        main.handle_button [h_recic_no:…]
+harness     h_reco_ajustar:{}                    main.handle_button [h_reco_ajustar:…]
+harness     h_reco_exp:{}                        main.handle_button [h_reco_exp:…]
+harness     h_reco_fix:{}                        main.handle_button [h_reco_fix:…]
+harness     h_reco_no:{}                         main.handle_button [h_reco_no:…]
+harness     h_reco_ok:{}                         main.handle_button [h_reco_ok:…]
+bot         h_reel:{}                            main.handle_button [h_reel:…]
+bot         h_reelp:no:{}                        main.handle_button [h_reelp:…]
+bot         h_reelp:pub:{}                       main.handle_button [h_reelp:…]
+bot         h_reelp:re:{}                        main.handle_button [h_reelp:…]
+harness     h_rw_apply:{}                        main.handle_button [h_rw_apply:…]
+harness     h_rw_skip:{}                         main.handle_button [h_rw_skip:…]
+harness     h_sa_disk_clean                      main.handle_button [h_sa_…]
+harness     h_sa_skip                            main.handle_button [h_sa_…]
+harness     h_sa_skip:{}                         main.handle_button [h_sa_…]
+harness     h_sa_ssl_renew:{}                    main.handle_button [h_sa_…]
+harness     h_sa_upd_plugins                     main.handle_button [h_sa_…]
+harness     h_sa_waf_check                       main.handle_button [h_sa_…]
+harness     h_sa_warp_manual                     main.handle_button [h_sa_…]
+harness     h_social_brief:{}                    main.handle_button [h_social_…]
+harness     h_social_brief_pending               main.handle_button [h_social_…]
+harness     h_social_drop:{}                     main.handle_button [h_social_…]
+harness     h_social_drop_pending                main.handle_button [h_social_…]
+harness     h_sup_ajustar:{}:{}                  main.handle_button [h_sup_ajustar:…]
+harness     h_sup_apply:{}:{}                    main.handle_button [h_sup_apply:…]
+harness     h_sup_patch:{}:{}                    main.handle_button [h_sup_patch:…]
+harness     h_sup_patchok:{}:{}                  main.handle_button [h_sup_patchok:…]
+bot         h_sup_revert:{}                      main.handle_button [h_sup_revert:…]
+harness     h_sup_skip:{}:{}                     main.handle_button [h_sup_skip:…]
+harness     h_tip_fix:{}                         main.handle_button [h_tip_fix:…]
+harness     h_tip_qaok:{}                        main.handle_button [h_tip_qaok:…]
+harness     h_tip_rule:{}                        main.handle_button [FINAL «Error: no hay nota pendiente.»]
+harness     h_tip_skip:{}                        main.handle_button [h_tip_skip:…]
+harness     h_vent_go:{}                         main.handle_button [h_vent_…]
+harness     h_vent_later:{}                      main.handle_button [h_vent_…]
+harness     h_vent_never:{}                      main.handle_button [h_vent_…]
+harness     h_vent_skip:{}                       main.handle_button [h_vent_…]
+harness     h_vent_snz:{}:2                      main.handle_button [h_vent_…]
+harness     h_vent_snz:{}:24                     main.handle_button [h_vent_…]
+harness     h_vent_snz:{}:6                      main.handle_button [h_vent_…]
+bot         h_wp_publish_now:{}                  main.handle_button [FINAL «Error: no hay nota pendiente.»]
+bot         h_wp_reschedule:{}                   main.handle_button [FINAL «Error: no hay nota pendiente.»]
+bot         h_wp_to_draft:{}                     main.handle_button [FINAL «Error: no hay nota pendiente.»]
+bot         iev_cancel                           main.handle_iev_button
+bot         iev_process                          main.handle_iev_button
+harness     jcr_no:{}                            jefe_criterio_bot.hacer_handler_boton.handle
+harness     jcr_ok:{}                            jefe_criterio_bot.hacer_handler_boton.handle
+harness     jcr_ret:{}                           jefe_criterio_bot.hacer_handler_boton.handle
+harness     jcr_rtl:{}                           jefe_criterio_bot.hacer_handler_boton.handle
+harness     jen_fr:{}                            jefe_directivas_bot.hacer_handler_tablero.handle
+harness     jen_re:{}                            jefe_directivas_bot.hacer_handler_tablero.handle
+harness     jen_ver:{}                           jefe_directivas_bot.hacer_handler_tablero.handle
+harness     jfd_ca:{}:{}                         jefe_directivas_bot.hacer_handler_boton.handle
+harness     jfd_cw:{}:{}                         jefe_directivas_bot.hacer_handler_boton.handle
+harness     jfd_mp:{}:{}                         jefe_directivas_bot.hacer_handler_boton.handle
+harness     jfd_no:{}:{}                         jefe_directivas_bot.hacer_handler_boton.handle
+harness     jfd_nt:{}:{}:{}                      jefe_directivas_bot.hacer_handler_boton.handle
+harness     jfd_op:{}:{}:{}                      jefe_directivas_bot.hacer_handler_boton.handle
+harness     jfd_otra:{}:{}                       jefe_directivas_bot.hacer_handler_boton.handle
+harness     jfd_pa:{}:{}:0:{}                    jefe_directivas_bot.hacer_handler_boton.handle
+harness     jfd_pa:{}:{}:1:{}                    jefe_directivas_bot.hacer_handler_boton.handle
+harness     jfd_pc:{}:{}:{}                      jefe_directivas_bot.hacer_handler_boton.handle
+harness     jfd_pf:{}:{}:{}                      jefe_directivas_bot.hacer_handler_boton.handle
+harness     jfd_pn:{}:{}:{}                      jefe_directivas_bot.hacer_handler_boton.handle
+harness     jfd_po:{}:{}:0:{}                    jefe_directivas_bot.hacer_handler_boton.handle
+harness     jfd_pr:{}:{}:0:{}                    jefe_directivas_bot.hacer_handler_boton.handle
+harness     jfd_pr:{}:{}:1:{}                    jefe_directivas_bot.hacer_handler_boton.handle
+harness     jfd_re:{}:{}                         jefe_directivas_bot.hacer_handler_boton.handle
+harness     jfd_re:{}:{}:1                       jefe_directivas_bot.hacer_handler_boton.handle
+harness     jfd_si:{}:{}                         jefe_directivas_bot.hacer_handler_boton.handle
+harness     jfd_si:{}:{}:0                       jefe_directivas_bot.hacer_handler_boton.handle
+harness     jfd_si:{}:{}:1                       jefe_directivas_bot.hacer_handler_boton.handle
+harness     jfd_si:{}:{}:{}                      jefe_directivas_bot.hacer_handler_boton.handle
+harness     jfd_un:{}:{}                         jefe_directivas_bot.hacer_handler_boton.handle
+bot         nm_adj                               main.handle_notamanual_button
+bot         nm_audio                             main.handle_notamanual_button
+bot         nm_back_enf                          main.handle_notamanual_button
+bot         nm_cancel                            main.handle_notamanual_button
+bot         nm_enf:1                             main.handle_notamanual_button
+bot         nm_enf:2                             main.handle_notamanual_button
+bot         nm_enf:3                             main.handle_notamanual_button
+bot         nm_enf:4                             main.handle_notamanual_button
+bot         nm_enf_back                          main.handle_notamanual_button
+bot         nm_enf_manual                        main.handle_notamanual_button
+bot         nm_modo_estilome                     main.handle_notamanual_button
+bot         nm_modo_talcual                      main.handle_notamanual_button
+bot         nm_ok                                main.handle_notamanual_button
+bot         nm_ortog                             main.handle_notamanual_button
+bot         nm_texto                             main.handle_notamanual_button
+bot         nm_usardoc                           main.handle_notamanual_button
+bot         nm_video                             main.handle_notamanual_button
+bot         ortit:{}                             main.handle_ortit_button
+harness     pfc_no:{}                            botones_harness_bot.hacer_handler.handle
+harness     pfc_si:{}                            botones_harness_bot.hacer_handler.handle
+bot         pip_close                            main.handle_button [pip_close]
+bot         pip_cola_pub                         main.handle_button [pip_cola_pub]
+bot         pip_refresh                          main.handle_button [pip_refresh]
+bot         pip_stage_{}                         main.handle_button [pip_stage_…]
+bot         pub_execute                          main.handle_edit_button
+bot         pubtoggle_{}                         main.handle_edit_button
+bot         pubx_cancel                          main.handle_pubx_button
+bot         pubx_del                             main.handle_pubx_button
+bot         pubx_del_confirm                     main.handle_pubx_button
+bot         pubx_dt_{}                           main.handle_pubx_button
+bot         pubx_hora_{}                         main.handle_pubx_button
+bot         pubx_links                           main.handle_pubx_button
+bot         pubx_links_send                      main.handle_pubx_button
+bot         pubx_lt_{}                           main.handle_pubx_button
+bot         pubx_main                            main.handle_pubx_button
+bot         pubx_rep                             main.handle_pubx_button
+bot         pubx_rep_hora                        main.handle_pubx_button
+bot         pubx_rep_now                         main.handle_pubx_button
+bot         pubx_rt_{}                           main.handle_pubx_button
+bot         pz_off                               panel_bot.boton_pausa
+bot         pz_on                                panel_bot.boton_pausa
+bot         rutina_check                         main.handle_button [rutina_check]
+bot         rutina_fuentes                       main.handle_button [rutina_fuentes]
+bot         setcat_{}                            main.handle_edit_button
+bot         src_add                              main.handle_sources_button
+bot         src_cancel                           main.handle_sources_button
+bot         src_del                              main.handle_sources_button
+bot         src_del_confirm                      main.handle_sources_button
+bot         srcdel_{}                            main.handle_sources_button
+bot         thread_cancel                        main.handle_thread_button
+bot         thread_publish                       main.handle_thread_button
+bot         thread_regen                         main.handle_thread_button
+bot         vv_arrancar                          main.handle_vv_button
+bot         vv_back                              main.handle_vv_button
+bot         vv_canales                           main.handle_vv_button
+bot         vv_cancel                            main.handle_vv_button
+bot         vv_ch:{}                             main.handle_vv_button
+bot         vv_ch_back                           main.handle_vv_button
+bot         vv_cierre_cancel                     main.handle_vv_button
+bot         vv_cierre_go                         main.handle_vv_button
+bot         vv_dif_cancel                        main.handle_vv_button
+bot         vv_dif_go                            main.handle_vv_button
+bot         vv_dif_pic:{}                        main.handle_vv_button
+bot         vv_dif_placa                         main.handle_vv_button
+bot         vv_dif_txt                           main.handle_vv_button
+bot         vv_enfoque                           main.handle_vv_button
+bot         vv_foto                              main.handle_vv_button
+bot         vv_links                             main.handle_vv_button
+bot         vv_mail_adj                          main.handle_vv_button
+bot         vv_mail_all                          main.handle_vv_button
+bot         vv_mail_back                         main.handle_vv_button
+bot         vv_mail_cancel                       main.handle_vv_button
+bot         vv_mail_pg:{}                        main.handle_vv_button
+bot         vv_mail_send                         main.handle_vv_button
+bot         vv_mail_tag                          main.handle_vv_button
+bot         vv_mail_tag:{}                       main.handle_vv_button
+bot         vv_placa                             main.handle_vv_button
+bot         vv_port:{}                           main.handle_vv_button
+bot         vv_preview                           main.handle_vv_button
+bot         vv_titulo                            main.handle_vv_button
+bot         vvb_adj                              main.handle_vv_button
+bot         vvb_del                              main.handle_vv_button
+bot         vvb_pos                              main.handle_vv_button
+bot         vvb_pub                              main.handle_vv_button
+bot         vvb_tw                               main.handle_vv_button
+harness     xc_fix                               main.handle_button [xc_fix]
+harness     xc_visto                             main.handle_button [xc_visto]
