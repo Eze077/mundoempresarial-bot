@@ -19,10 +19,12 @@ import datetime
 import difflib
 import logging
 import os
+import socket
 import sys
 import types
 
 import pytest
+import requests
 from telegram import Audio, CallbackQuery, Chat, Document, Message, MessageEntity, PhotoSize, Update, User, Video, Voice
 from telegram.ext import Application, CallbackQueryHandler, CommandHandler, MessageHandler
 
@@ -42,6 +44,53 @@ NS = types.SimpleNamespace
 
 def run(coro):
     return asyncio.run(coro)
+
+
+# ── sin red (propio de este archivo: el bloqueo de conftest vive en el fixture harness_real, que acá no se usa) ─────────────
+
+class SalioALaRed(BaseException):
+    """BaseException a propósito: no la tapa un `except Exception` del bot, y un xfail(raises=AssertionError) no la toma como
+    la falla esperada. Una prueba que quiera salir a la red termina en error."""
+
+
+_LOCAL = ("127.0.0.1", "::1", "localhost")
+
+
+@pytest.fixture(autouse=True)
+def sin_red(monkeypatch):
+    """`connect` solo a la máquina propia (en Windows asyncio arma su socketpair con un connect a 127.0.0.1) y `getaddrinfo` solo
+    de la máquina propia (lo usan requests y httpx antes de conectar; también cubre el loop de Windows, que conecta sin
+    socket.connect)."""
+    conectar, resolver = socket.socket.connect, socket.getaddrinfo
+
+    def _connect(self, direccion, *a, **k):
+        if isinstance(direccion, tuple) and direccion and direccion[0] in _LOCAL:
+            return conectar(self, direccion, *a, **k)
+        raise SalioALaRed("connect a %r" % (direccion,))
+
+    def _getaddrinfo(host, *a, **k):
+        if host in _LOCAL or host in (None, b"localhost"):
+            return resolver(host, *a, **k)
+        raise SalioALaRed("getaddrinfo de %r" % (host,))
+    monkeypatch.setattr(socket.socket, "connect", _connect)
+    monkeypatch.setattr(socket, "getaddrinfo", _getaddrinfo)
+
+
+def test_el_bloqueo_de_red_actua():
+    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        with pytest.raises(SalioALaRed):
+            s.connect(("192.0.2.1", 9))                  # TEST-NET-1 (RFC 5737): no es de nadie
+    finally:
+        s.close()
+    with pytest.raises(SalioALaRed):
+        socket.getaddrinfo("api.telegram.org", 443)
+    with pytest.raises(SalioALaRed):
+        requests.get("https://api.telegram.org/", timeout=1)        # requests no la convierte en su error de conexión
+    a, b = socket.socketpair()                                       # el loopback sigue andando
+    a.close()
+    b.close()
+    assert run(asyncio.sleep(0, result="ok")) == "ok"
 
 
 @pytest.fixture
