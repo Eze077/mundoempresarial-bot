@@ -14,7 +14,7 @@ Bandera B1_ESPERAS (comandos_menu.bandera, como MENU_V2; en /etc/mundoempresaria
 Lo que NO cambia acá (otros pasos, esperan respuestas de Leo): una espera de texto abierta sigue frenando audios y fotos (B1.4),
 no hay vencimiento ni /cancelar (B1.3).
 
-Una prueba (tests/test_ruteo_b1.py, sección B1.1) exige que toda clave `awaiting*`/`waiting*` del código del bot esté
+Una prueba (tests/test_ruteo_b1.py, sección 6) exige que toda clave `awaiting*`/`waiting*` del código del bot esté
 declarada acá, que TEXTO sea exactamente lo que mira handle_link y en su orden, y que FOTO sea lo que mira solo
 handle_photo_message."""
 import comandos_menu

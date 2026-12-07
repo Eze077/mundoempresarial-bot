@@ -29,6 +29,8 @@ import tempfile
 from telegram import Update
 from telegram.ext import CallbackQueryHandler, CommandHandler, ContextTypes, MessageHandler, filters
 
+import esperas_bot
+
 logger = logging.getLogger("agenda_reunion_bot")
 
 HARNESS_DIR = os.environ.get("HARNESS_DIR", "/opt/me-harness")
@@ -118,9 +120,13 @@ _PREFIJOS_OTRO_FLUJO = ("awaiting", "waiting")
 _CLAVES_OTRO_FLUJO = ("evento", "input_evento", "edito_rename_id", "edito_add_tema", "awaiting_ln_feedback")
 
 
-def en_otro_flujo(user_data) -> bool:
+def en_otro_flujo(user_data, tipo="texto") -> bool:
     """Leo está contestando otra cosa del bot (una pregunta `awaiting_*`/`waiting_*`, una cobertura de evento): el mensaje
-    no es de la reunión y sigue su camino."""
+    no es de la reunión y sigue su camino.
+    B1.1 (7/12/2026): con la bandera B1_ESPERAS lo decide esperas_bot.py, que conoce cada espera (las auxiliares no cuentan;
+    las de solo foto, solo con `tipo="foto"`). Apagada, la regla de prefijo de siempre y `tipo` no pesa."""
+    if esperas_bot.activo():
+        return esperas_bot.otro_flujo(user_data, tipo)
     try:
         ud = user_data or {}
         for k, v in ud.items():

@@ -99,8 +99,9 @@ def _pausado() -> bool:
         return False
 
 
-def _otro_flujo(context) -> bool:
-    return _AB.en_otro_flujo(getattr(context, "user_data", None))
+def _otro_flujo(context, tipo="texto") -> bool:
+    """`tipo="foto"` para una foto: con B1_ESPERAS, la espera de solo foto la frena a ella y a nada más (esperas_bot.py)."""
+    return _AB.en_otro_flujo(getattr(context, "user_data", None), tipo)
 
 
 def _jefe_activo() -> bool:
@@ -704,7 +705,7 @@ async def h_texto(update, context):
 async def h_reenviado_con_caption(update, context):
     """Foto, video o archivo reenviado con links en el epígrafe: los links entran como con un texto reenviado."""
     m = update.message
-    if _pausado() or _otro_flujo(context):
+    if _pausado() or _otro_flujo(context, "foto" if getattr(m, "photo", None) else "texto"):
         return await _fallback_de(m)(update, context)
     t = (m.caption or "").strip()
     origen, persona = _origen(m)
@@ -787,7 +788,7 @@ def _limpiar_ocr(t) -> str:
 
 async def h_foto(update, context):
     m = update.message
-    if _pausado() or _otro_flujo(context):
+    if _pausado() or _otro_flujo(context, "foto"):
         return await _DEP["foto"](update, context)
     caption = (m.caption or "").strip()
     path, leido = None, ""

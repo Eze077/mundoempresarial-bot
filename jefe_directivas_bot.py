@@ -398,7 +398,7 @@ def hacer_handler_voz(transcribir, fallback, pausado=None, link=None):
 def hacer_handler_foto(fallback, pausado=None, link=None):
     """La foto con epígrafe para el Jefe: se baja la más grande a un temporal, se le pasa al Jefe con el epígrafe y se borra."""
     async def handle(update: Update, context: ContextTypes.DEFAULT_TYPE):
-        if (pausado and pausado()) or _AB.en_otro_flujo(context.user_data):
+        if (pausado and pausado()) or _AB.en_otro_flujo(context.user_data, "foto"):
             return await fallback(update, context)
         m = update.message
         texto = (m.caption or "").strip()
