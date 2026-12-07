@@ -31,6 +31,7 @@ import borrado_redes as _borrado  # /publicador → Borrar: todas las redes, con
 import panel_bot as _panel  # /estado, /pausa (freno general) y botones h_bv2_/h_ea_ del harness (fase 4 v2.0)
 import notas_harness as _nh  # B2.1 (3/12/2026): los botones que mueven una nota pasan por la guarda de frenado (NOTAS_HARNESS)
 import esperas_bot as _esp  # B1.1 (7/12/2026): las esperas de user_data, declaradas en un solo lugar
+import ruteo_botones as _rb  # B1.2 (7/12/2026): las ramas de handle_button declaradas y el botón sin dueño (B1_BOTONES)
 try:   # Guardia (22/11/2026): lo que el bot manda y lo que le escribe el operador, a tg_registro del harness (GUARDIA apagada: nada)
     import registro_tg_bot as _rtg
 except Exception:  # pragma: no cover — sin el módulo el bot arranca igual, sin registrar
@@ -5324,45 +5325,6 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
         return
 
-    # ── Reprogramar post WP: Leo escribe la nueva fecha ─────────────────────
-    if context.user_data.get("awaiting_reschedule_wp_id"):
-        wp_id_rs = context.user_data.pop("awaiting_reschedule_wp_id")
-        context.user_data.pop("awaiting_reschedule_msg_id", None)
-        import re as _re_rs, requests as _req_rs, base64 as _b64_rs
-        from config import WP_URL as _WP_RS, WP_USER as _WPU_RS, WP_PASS as _WPP_RS
-        raw_date = text_in.strip()
-        # Parsear "DD/MM HH:MM" o ISO directo
-        iso_date = None
-        m_rs = _re_rs.match(r"(\d{1,2})/(\d{1,2})(?:/(\d{4}))?\s+(\d{1,2}):(\d{2})", raw_date)
-        if m_rs:
-            day, mon, yr, hh, mm = m_rs.groups()
-            yr = yr or "2026"
-            iso_date = f"{yr}-{int(mon):02d}-{int(day):02d}T{int(hh):02d}:{mm}:00"
-        elif _re_rs.match(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}", raw_date):
-            iso_date = raw_date
-        if not iso_date:
-            await update.message.reply_text(
-                f"⚠️ Formato no reconocido: <code>{raw_date}</code>\n"
-                f"Usá: <code>15/07 10:00</code>",
-                parse_mode="HTML"
-            )
-            context.user_data["awaiting_reschedule_wp_id"] = wp_id_rs
-            return
-        _tok_rs = _b64_rs.b64encode(f"{_WPU_RS}:{_WPP_RS}".encode()).decode()
-        r_rs = _req_rs.post(
-            f"{_WP_RS}/wp-json/wp/v2/posts/{wp_id_rs}",
-            headers={"Authorization": f"Basic {_tok_rs}", "Content-Type": "application/json"},
-            json={"date": iso_date, "status": "future"}, timeout=15
-        )
-        if r_rs.ok:
-            await update.message.reply_text(
-                f"✅ WP #{wp_id_rs} reprogramado para <b>{iso_date.replace('T',' ')}</b>",
-                parse_mode="HTML"
-            )
-        else:
-            await update.message.reply_text(f"❌ Error WP {r_rs.status_code}: {r_rs.text[:100]}")
-        return
-
     # ── URL de imagen para nota sin foto ────────────────────────────────────
     if context.user_data.get("awaiting_wm_foto_for"):
         _wmf_job = context.user_data.pop("awaiting_wm_foto_for")
@@ -6070,6 +6032,9 @@ async def _xcola_callback(update, context, query):
 
 async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
+    if _rb.activo() and not _rb.tiene_rama(query.data):     # B1.2 (P4): sin rama o retirado → alerta, el mensaje queda
+        await _rb.sin_dueno(query)
+        return
     try:
         await query.answer()
     except Exception as _qa_err:
@@ -7069,6 +7034,7 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     # ── Edición semanal vieja (h_ed_, esquema 14/9/2026): borrada el 30/11/2026 con eventos.edicion_semanal del harness. Sus
     # botones quedan en mensajes viejos del chat: se dice que ya no hacen nada (sin esto caían al final de handle_button).
+    # B1.2: con B1_BOTONES no se llega (ruteo_botones.RETIRADOS); esta rama, la de h_bol_ y la de h_agtrule_ se borran en B1.7.
     if query.data.startswith("h_ed_"):
         await query.edit_message_text("Este botón ya no funciona: el boletín viejo se retiró. "
                                       "Avisá si una edición no salió.")
@@ -7084,7 +7050,7 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await _panel.boton_guardia(query)
         return
     # Botones del esquema viejo (armado conversacional, finde, «Enviar ahora» sin confirmar).
-    # Quedan en mensajes viejos del chat: no hacen nada.
+    # Quedan en mensajes viejos del chat: no hacen nada. B1.2: con B1_BOTONES no se llega (ruteo_botones.RETIRADOS).
     if query.data.startswith("h_bol_"):
         await query.edit_message_text(
             "Este botón es del esquema viejo del boletín y ya no hace nada. Desde el 14/9 hay una "
@@ -7371,6 +7337,7 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
     # El loop "recomendación general → ¿convertir en regla?" se eliminó del Lector: generalizar
     # reglas desde opiniones de notas puntuales era mala señal, y las reglas de agente_curador/
     # publicador no las leía nadie. Este handler queda SOLO para botones viejos en el historial.
+    # B1.2: con B1_BOTONES no se llega (ruteo_botones.RETIRADOS); se borra en B1.7.
     if query.data.startswith("h_agtrule_add:") or query.data.startswith("h_agtrule_skip:"):
         try:
             await query.edit_message_text(
@@ -8644,16 +8611,10 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     ])
 
                 # Posts WP future
-                for wp in wp_future:
-                    wp_id    = wp["id"]
+                for wp in wp_future:          # B1.2 (P5, Leo 7/12): los posts programados en la web, solo para ver
                     wp_title = wp.get("title", {}).get("rendered", "")[:55]
                     wp_date  = wp.get("date", "")[:16].replace("T", " ")
                     lines.append(f"📅 <b>{wp_title}</b>\n  🗓 {wp_date}")
-                    kb_p.append([
-                        {"text": f"🕐 Reprogramar",  "callback_data": f"h_wp_reschedule:{wp_id}"},
-                        {"text": f"⚡ Publicar ya",   "callback_data": f"h_wp_publish_now:{wp_id}"},
-                        {"text": f"📝 Borrador",      "callback_data": f"h_wp_to_draft:{wp_id}"},
-                    ])
 
                 kb_p.append([
                     {"text": "🔄 Actualizar", "callback_data": "h_cola_ver_programadas"},
@@ -8668,52 +8629,6 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 except Exception:
                     pass
                 await query.answer()
-
-            # ── Acciones sobre posts WP future ───────────────────────────────
-            elif action in ("h_wp_publish_now", "h_wp_to_draft", "h_wp_reschedule") and arg:
-                wp_id = int(arg)
-                import requests as _req_wp, base64 as _b64_wp
-                from config import WP_URL as _WP_ACT, WP_USER as _WPU_ACT, WP_PASS as _WPP_ACT
-                _tok_wp = _b64_wp.b64encode(f"{_WPU_ACT}:{_WPP_ACT}".encode()).decode()
-                _hdrs_wp = {"Authorization": f"Basic {_tok_wp}", "Content-Type": "application/json"}
-
-                if action == "h_wp_publish_now":
-                    r_wp = _req_wp.post(
-                        f"{_WP_ACT}/wp-json/wp/v2/posts/{wp_id}",
-                        headers=_hdrs_wp, json={"status": "publish"}, timeout=15
-                    )
-                    if r_wp.ok:
-                        await query.answer("⚡ Publicado ahora", show_alert=False)
-                    else:
-                        await query.answer(f"❌ Error: {r_wp.status_code}", show_alert=True)
-                    # Refrescar listado
-                    query.data = "h_cola_ver_programadas"
-                    await query.answer()
-
-                elif action == "h_wp_to_draft":
-                    r_wp = _req_wp.post(
-                        f"{_WP_ACT}/wp-json/wp/v2/posts/{wp_id}",
-                        headers=_hdrs_wp, json={"status": "draft"}, timeout=15
-                    )
-                    if r_wp.ok:
-                        await query.answer("📝 Movido a borrador", show_alert=False)
-                    else:
-                        await query.answer(f"❌ Error: {r_wp.status_code}", show_alert=True)
-
-                elif action == "h_wp_reschedule":
-                    context.user_data["awaiting_reschedule_wp_id"]     = wp_id
-                    context.user_data["awaiting_reschedule_msg_id"]     = query.message.message_id
-                    await query.answer()
-                    await context.bot.send_message(
-                        chat_id=query.message.chat_id,
-                        text=(f"🗓 <b>Reprogramar WP #{wp_id}</b>\n\n"
-                              f"Escribí la nueva fecha y hora:\n"
-                              f"<code>15/07 10:00</code>  ·  <code>2026-07-15T10:00:00</code>"),
-                        parse_mode="HTML",
-                        reply_markup={"inline_keyboard": [[
-                            {"text": "↩ Volver", "callback_data": "h_cola_ver_programadas"}
-                        ]]}
-                    )
 
             # ── Notas pendientes de procesamiento ─────────────────────────────
             elif action == "h_cola_ver_pendientes":
@@ -10852,7 +10767,11 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
         return  # catch-all frase/fs no manejado
 
-    # Ningún flujo atendió el botón (un botón viejo de un mensaje anterior): el mismo aviso de siempre.
+    # Ningún flujo atendió el botón (un botón viejo de un mensaje anterior). Con B1_BOTONES no se llega: lo contesta la entrada
+    # (ruteo_botones tiene las mismas ramas que esta función: lo exige tests/test_ruteo_b1.py).
+    if _rb.activo():
+        await _rb.sin_dueno(query)
+        return
     logger.info("botón sin handler: %s", (query.data or "")[:30])
     await query.edit_message_text("Error: no hay nota pendiente.")
 
@@ -12828,7 +12747,7 @@ async def handle_efem_button(update: Update, context: ContextTypes.DEFAULT_TYPE)
 
 
 async def cmd_programadas(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Lista las notas programadas en WP con opción de reprogramar."""
+    """Lista las notas programadas: las del harness (✏️ y ❌) y las programadas en WP, estas solo para ver (B1.2, P5)."""
     import requests as _req_pr, base64 as _b64_pr
     from config import WP_URL as _WP_PR, WP_USER as _WPU_PR, WP_PASS as _WPP_PR
     _tok_pr = _b64_pr.b64encode(f"{_WPU_PR}:{_WPP_PR}".encode()).decode()
@@ -12861,16 +12780,10 @@ async def cmd_programadas(update: Update, context: ContextTypes.DEFAULT_TYPE):
             {"text": f"✏️ #{jid_pr} {(title_pr or '')[:25]}", "callback_data": f"h_cola_back:{jid_pr}"},
             {"text": "❌ Cancelar",                             "callback_data": f"h_cola_cancel_job:{jid_pr}"},
         ])
-    for wp_pr in wp_future_pr:
-        wp_id_pr    = wp_pr["id"]
+    for wp_pr in wp_future_pr:          # B1.2 (P5, Leo 7/12): los posts programados en la web, solo para ver
         wp_title_pr = wp_pr.get("title", {}).get("rendered", "")[:55]
         wp_date_pr  = wp_pr.get("date", "")[:16].replace("T", " ")
         lines_pr.append(f"📅 <b>{wp_title_pr}</b>\n  🗓 {wp_date_pr}")
-        kb_pr.append([
-            {"text": "🕐 Reprogramar", "callback_data": f"h_wp_reschedule:{wp_id_pr}"},
-            {"text": "⚡ Publicar ya",  "callback_data": f"h_wp_publish_now:{wp_id_pr}"},
-            {"text": "📝 Borrador",     "callback_data": f"h_wp_to_draft:{wp_id_pr}"},
-        ])
     kb_pr.append([
         {"text": "🔄 Actualizar", "callback_data": "h_cola_ver_programadas"},
         {"text": "↩ Volver",      "callback_data": "pip_close"},

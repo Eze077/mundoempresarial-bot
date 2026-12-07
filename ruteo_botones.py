@@ -1,0 +1,107 @@
+# -*- coding: utf-8 -*-
+"""B1.2 (7/12/2026): de quién es cada botón y qué pasa con el que no es de nadie.
+
+Las ramas de main.handle_button están declaradas acá (EXACTOS y PREFIJOS). tests/test_ruteo_b1.py exige que sean exactamente
+las del código: una rama nueva en handle_button sin anotar acá rompe la prueba.
+
+Bandera B1_BOTONES (comandos_menu.bandera, como MENU_V2; en /etc/mundoempresarial-bot.env + reinicio; sin variable = apagada):
+  · apagada: un botón sin dueño cae al final de handle_button, que reemplaza el mensaje por «Error: no hay nota pendiente.»,
+    y los retirados (RETIRADOS) pisan el mensaje con su aviso, como siempre;
+  · prendida (P4 de Leo, 7/12): un botón que llega a handle_button sin rama, o de algo retirado, se contesta UNA vez, al entrar,
+    con la alerta «Ese botón ya no hace nada», y el mensaje queda como está.
+
+Este archivo no tiene claves ni datos personales: el repo del bot es público."""
+import logging
+
+import comandos_menu
+
+logger = logging.getLogger("ruteo_botones")
+
+BANDERA = "B1_BOTONES"
+ALERTA = "Ese botón ya no hace nada"
+
+# Las ramas de main.handle_button: query.data == valor (o `in` una tupla) …
+EXACTOS = frozenset((
+    "pip_close", "pip_refresh", "pip_cmd_briefing", "pip_cmd_ingesta", "pip_cmd_redaccion", "pip_cola_pub",
+    "rutina_check", "rutina_fuentes",
+    "xc_visto", "xc_fix",
+    "enc_tg", "enc_x", "enc_li", "enc_fb", "enc_ig", "enc_wa", "enc_tognl", "enc_nl_asunto", "enc_nl_cancel", "enc_nl_send",
+    "enc_nl_conf", "enc_nl_sched", "enc_cancel", "enc_foto_auto", "enc_foto_manual", "enc_sched", "enc_pub",
+    "frase_cancel", "frase_pub", "frase_schedule", "fs_back_to_preview", "fs_to_ht", "fs_confirm_ht", "fs_change_ht_pre",
+    "fs_morning", "fs_noon", "fs_evening", "fs_custom", "fs_hour_write", "fs_confirm_custom", "frase_tweet", "frase_no_tweet",
+    "frase_change_ht", "frase_set_kicker", "frase_set_tag", "frase_set_texto",
+))
+# … y query.data.startswith(prefijo), una línea por rama, en el orden de handle_button.
+PREFIJOS = (
+    "pip_stage_",
+    "h_imp_save:", "h_imp_skip:",
+    "h_edit_apply:", "h_edit_skip:",
+    "h_vent_",
+    "h_sup_patch:", "h_sup_patchok:", "h_sup_revert:",
+    "h_sup_apply:", "h_sup_skip:",
+    "h_gsc_ok:", "h_gsc_no:",
+    "h_c1_undo:",
+    "h_c1_causa:",
+    "h_aud_ok:", "h_aud_fix:", "h_aud_ajustar:",
+    "h_recic_301:", "h_recic_banner:", "h_recic_no:",
+    "h_gsc_ln_ok:", "h_gsc_ln_esqueleto:", "h_gsc_ln_no:", "h_gsc_lnref:",
+    "h_gsc_ln_ajustar:",
+    "h_arca_prom:",
+    "h_edit_ajustar:", "h_sup_ajustar:", "h_reco_ajustar:", "h_imp_ajustar:", "h_esq_ajustar:", "h_gsc_ajustar:",
+    "h_reco_ok:", "h_reco_no:", "h_reco_fix:",
+    "h_reco_exp:",
+    "h_esq_ok:", "h_esq_no:", "h_esq_rev:",
+    "h_canalwa_ok:",
+    "h_evt_build:", "h_evt_no:",
+    "h_evt_redes:",
+    "h_evt_insumos:",
+    "h_preview:",
+    "h_prerelease:",
+    "h_evt_finalizar:", "h_evt_cancel:",
+    "h_lnm:",
+    "h_ln_ok:", "h_ln_no:", "h_ln_comp:", "h_ln_fb:",
+    "h_reel:",
+    "h_reelp:",
+    "h_lnb:",
+    "h_ed_",
+    "h_bv2_", "h_bhg_", "h_ea_",
+    "h_gd_",
+    "h_bol_",
+    "enc_nl_base:",
+    "h_tip_accept:", "h_tip_skip:", "h_tip_fix:", "h_tip_qaok:",
+    "h_rw_apply:", "h_rw_skip:",
+    "h_nut_rebrief:",
+    "h_agtrule_add:", "h_agtrule_skip:",
+    "h_sa_",
+    "h_cola_", "h_social_",
+    "h_img_",
+    "h_cur_",
+    "redaccion_2fa_",
+    "frase_toggle_", "fs_day_", "fs_h_",
+)
+
+# Retirados a propósito (sus ramas siguen en handle_button y, con la bandera apagada, pisan el mensaje con su aviso): con la
+# bandera se contestan como un botón sin dueño. Esas ramas se borran en B1.7, con el camino de la bandera apagada.
+#   h_ed_: la edición semanal vieja (30/11) · h_bol_: el boletín viejo (14/9) · h_agtrule_: las reglas de agentes (13/8).
+RETIRADOS = ("h_ed_", "h_bol_", "h_agtrule_add:", "h_agtrule_skip:")
+
+
+def activo() -> bool:
+    return comandos_menu.bandera(BANDERA)
+
+
+def tiene_rama(data) -> bool:
+    """¿handle_button tiene una rama para este botón que no sea de algo retirado?"""
+    d = data if isinstance(data, str) else ""
+    if d.startswith(RETIRADOS):
+        return False
+    return d in EXACTOS or d.startswith(PREFIJOS)
+
+
+async def sin_dueno(query) -> None:
+    """P4: la alerta, y el mensaje como está. Nunca lanza (un toque tardío tras un reinicio ya no se puede contestar)."""
+    logger.info("botón sin handler: %s", (getattr(query, "data", None) or "")[:30])
+    try:
+        await query.answer(ALERTA, show_alert=True)
+    except Exception as e:
+        logger.debug("botón sin dueño: answer: %s", e)

@@ -1,7 +1,8 @@
 # B1.0: quién atiende hoy cada cosa. Lo controla tests/test_ruteo_b1.py; RUTEO_B1_REGENERAR=1 lo reescribe.
 # [registro]: grupo, handler, filtro o patrón → función, en el orden de main() (en un grupo gana el primero).
 # [botones]: quién arma el botón, su callback_data ({} = un valor) → quién lo atiende. En handle_button: la
-# primera rama de arriba cuya condición sobre query.data coincide (FINAL = ninguna).
+# primera rama de arriba cuya condición sobre query.data coincide (FINAL = ninguna). viejo = el bot ya no lo
+# arma, pero puede quedar en un mensaje viejo del chat. Con B1_BOTONES, FINAL y los retirados pasan a P4.
 
 [registro]
 -2 TypeHandler  → registro_tg_bot.manejador_entrante._entrante
@@ -230,6 +231,8 @@ bot         gv2_j:{}                             entradas_v2.boton
 bot         gv2_n:{}                             entradas_v2.boton
 bot         gv2_v:{}                             entradas_v2.boton
 bot         gv2_x:{}                             entradas_v2.boton
+viejo       h_agtrule_add:{}                     main.handle_button [h_agtrule_add:…]
+viejo       h_agtrule_skip:{}                    main.handle_button [h_agtrule_skip:…]
 harness     h_arca_prom:{}                       main.handle_button [h_arca_prom:…]
 harness     h_aud_ajustar:{}                     main.handle_button [h_aud_ajustar:…]
 harness     h_aud_fix:{}                         main.handle_button [h_aud_fix:…]
@@ -237,6 +240,7 @@ harness     h_aud_ok:{}                          main.handle_button [h_aud_ok:�
 harness     h_bhg_no:{}                          main.handle_button [h_bhg_…]
 harness     h_bhg_ok:{}                          main.handle_button [h_bhg_…]
 harness     h_bhg_sup:{}                         main.handle_button [h_bhg_…]
+viejo       h_bol_{}                             main.handle_button [h_bol_…]
 harness     h_bv2_frenar:{}                      main.handle_button [h_bv2_…]
 bot         h_c1_causa:{}:{}                     main.handle_button [h_c1_causa:…]
 harness     h_c1_undo:{}:{}                      main.handle_button [h_c1_undo:…]
@@ -344,6 +348,7 @@ harness     h_ea_etapa:{}:{}                     main.handle_button [h_ea_…]
 harness     h_ea_lib:{}                          main.handle_button [h_ea_…]
 harness     h_ea_rev:{}                          main.handle_button [h_ea_…]
 harness     h_ea_vivo:{}                         main.handle_button [h_ea_…]
+viejo       h_ed_{}                              main.handle_button [h_ed_…]
 harness     h_edit_ajustar:{}:{}                 main.handle_button [h_edit_ajustar:…]
 harness     h_edit_apply:{}:{}                   main.handle_button [h_edit_apply:…]
 harness     h_edit_skip:{}:{}                    main.handle_button [h_edit_skip:…]
@@ -443,9 +448,9 @@ harness     h_vent_skip:{}                       main.handle_button [h_vent_…]
 harness     h_vent_snz:{}:2                      main.handle_button [h_vent_…]
 harness     h_vent_snz:{}:24                     main.handle_button [h_vent_…]
 harness     h_vent_snz:{}:6                      main.handle_button [h_vent_…]
-bot         h_wp_publish_now:{}                  main.handle_button [FINAL «Error: no hay nota pendiente.»]
-bot         h_wp_reschedule:{}                   main.handle_button [FINAL «Error: no hay nota pendiente.»]
-bot         h_wp_to_draft:{}                     main.handle_button [FINAL «Error: no hay nota pendiente.»]
+viejo       h_wp_publish_now:{}                  main.handle_button [FINAL «Error: no hay nota pendiente.»]
+viejo       h_wp_reschedule:{}                   main.handle_button [FINAL «Error: no hay nota pendiente.»]
+viejo       h_wp_to_draft:{}                     main.handle_button [FINAL «Error: no hay nota pendiente.»]
 bot         iev_cancel                           main.handle_iev_button
 bot         iev_process                          main.handle_iev_button
 harness     jcr_no:{}                            jefe_criterio_bot.hacer_handler_boton.handle

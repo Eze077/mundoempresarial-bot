@@ -10,7 +10,9 @@ Arma la Application con el main() REAL (todos los registrar(), en su orden) sin 
   4. la línea de medición de handle_link («B1: la espera X tomó un mensaje (link / texto / jefe)»), sin contenido ni ids;
   5. los casos del punto 4 del relevamiento B1 como xfail(strict=True) con su número: se dan vuelta en B1.1-B1.4;
   6. B1.1: toda espera de user_data está declarada en esperas_bot.py, y cada una en su lugar (texto, foto o auxiliar); con la
-     bandera B1_ESPERAS apagada todo lo de arriba queda igual, y prendida cambian solo las celdas de los casos 2 y 8.
+     bandera B1_ESPERAS apagada todo lo de arriba queda igual, y prendida cambian solo las celdas de los casos 2 y 8;
+  7. B1.2: ruteo_botones.py tiene las mismas ramas que handle_button; con la bandera B1_BOTONES apagada ni una fila de la tabla
+     de botones cambia, y prendida solo pasan a «Ese botón ya no hace nada» (P4) las que caían al final o en un retirado.
 
 1 y 2 están en tests/ruteo_b1_esperado.txt. Si cambia a propósito: RUTEO_B1_REGENERAR=1 lo reescribe; el diff del archivo en el
 commit muestra qué cambió de dueño. Sin red, sin Telegram, sin harness (salvo la prueba que compara la lista fija con una copia
@@ -39,12 +41,14 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import esperas_bot  # noqa: E402
 import ruteo_b1_botones as RB  # noqa: E402
+import ruteo_botones as RBT  # noqa: E402
 
 ESPERADO = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ruteo_b1_esperado.txt")
 CHAT = USUARIO = 1000001                      # inventados
 ID_JEFE = 900                                 # un mensaje del Jefe (el doble del harness lo reconoce)
 BANDERAS = {"AGENDA_REUNION": "1", "MENU_V2": "1", "ENTRADAS_V2": "1", "JEFE_DIRECTIVAS": "1"}   # producción, 30/11
 FINAL = "main.handle_button [FINAL «Error: no hay nota pendiente.»]"
+P4 = "main.handle_button [P4 «Ese botón ya no hace nada»: alerta, el mensaje queda]"       # B1.2, con B1_BOTONES
 NS = types.SimpleNamespace
 
 
@@ -105,7 +109,7 @@ def main(monkeypatch):
         monkeypatch.setenv(k, "falso")
     for k, v in BANDERAS.items():
         monkeypatch.setenv(k, v)
-    for k in ("PAUSA_GENERAL", "HARNESS_DIR", esperas_bot.BANDERA):     # B1_ESPERAS: cada prueba que la quiera, la pone
+    for k in ("PAUSA_GENERAL", "HARNESS_DIR", esperas_bot.BANDERA, RBT.BANDERA):    # B1_ESPERAS, B1_BOTONES: cada prueba que
         monkeypatch.delenv(k, raising=False)
     import main as m
     monkeypatch.setattr(m, "BOT_PAUSED", False)
@@ -116,12 +120,16 @@ def main(monkeypatch):
 BANDERA_B1 = [pytest.param(None, id="sin_B1_ESPERAS"), pytest.param("0", id="B1_ESPERAS=0"), pytest.param("1", id="B1_ESPERAS=1")]
 
 
-def bandera_b1(monkeypatch, valor):
-    """B1_ESPERAS se lee en cada mensaje (comandos_menu.bandera), no al registrar: se puede cambiar con la app armada."""
+def poner(monkeypatch, nombre, valor):
+    """Las banderas B1 se leen en cada mensaje o botón (comandos_menu.bandera), no al registrar: se cambian con la app armada."""
     if valor is None:
-        monkeypatch.delenv(esperas_bot.BANDERA, raising=False)
+        monkeypatch.delenv(nombre, raising=False)
     else:
-        monkeypatch.setenv(esperas_bot.BANDERA, valor)
+        monkeypatch.setenv(nombre, valor)
+
+
+def bandera_b1(monkeypatch, valor):
+    poner(monkeypatch, esperas_bot.BANDERA, valor)
 
 
 def armar(m, monkeypatch, **espias):
@@ -216,29 +224,37 @@ def ramas_handle_button(fuente):
 
 
 def dueno_boton(app, ramas, valor):
+    """Quién atiende el botón. Con B1_BOTONES prendida (ruteo_botones.activo()), lo que en handle_button cae al final o en una
+    rama retirada es P4."""
     q = CallbackQuery("1", User(USUARIO, "Operador", False), "1", data=valor)
     h = atiende(app, Update(1, callback_query=q))
     if h is None:
         return "nadie"
     if quien(h) != "main.handle_button":
         return quien(h)
+    p4 = RBT.activo()
     for conds in ramas:
         for k, v in conds:
             if _coincide([(k, v)], valor):
-                return "main.handle_button [%s%s]" % (v, "…" if k == "*" else "")
-    return FINAL
+                return P4 if (p4 and v in RBT.RETIRADOS) else "main.handle_button [%s%s]" % (v, "…" if k == "*" else "")
+    return P4 if p4 else FINAL
 
 
 # Los que se arman en tiempo de ejecución y el AST no ve (leídos a mano): entradas_v2.ofrecer(antes=[(…, "gv2_n")]).
 EXTRA_BOT = ("gv2_n:{}",)
+# Los que el bot ya no arma pero pueden quedar en mensajes viejos del chat: los h_wp_ de /programadas (B1.2, P5) y los de
+# las ramas retiradas de handle_button (ruteo_botones.RETIRADOS).
+VIEJOS = ("h_wp_reschedule:{}", "h_wp_publish_now:{}", "h_wp_to_draft:{}", "h_ed_{}", "h_bol_{}", "h_agtrule_add:{}",
+          "h_agtrule_skip:{}")
 
 
 def tabla_botones(app, fuente):
     ramas = ramas_handle_button(fuente)
     bot = set(RB.plantillas(RAIZ_BOT)) | set(EXTRA_BOT)
     filas = []
-    for p in sorted(bot | set(RB.HARNESS)):
-        origen = "bot+harness" if (p in bot and p in RB.HARNESS) else ("bot" if p in bot else "harness")
+    for p in sorted(bot | set(RB.HARNESS) | set(VIEJOS)):
+        origen = "bot+harness" if (p in bot and p in RB.HARNESS) else \
+            ("bot" if p in bot else ("harness" if p in RB.HARNESS else "viejo"))
         filas.append("%-11s %-36s %s" % (origen, p, dueno_boton(app, ramas, p.replace("{}", "20261207"))))
     return filas
 
@@ -267,7 +283,8 @@ def _comparar(seccion, hoy):
             f.write("# B1.0: quién atiende hoy cada cosa. Lo controla tests/test_ruteo_b1.py; RUTEO_B1_REGENERAR=1 lo reescribe.\n"
                     "# [registro]: grupo, handler, filtro o patrón → función, en el orden de main() (en un grupo gana el primero).\n"
                     "# [botones]: quién arma el botón, su callback_data ({} = un valor) → quién lo atiende. En handle_button: la\n"
-                    "# primera rama de arriba cuya condición sobre query.data coincide (FINAL = ninguna).\n")
+                    "# primera rama de arriba cuya condición sobre query.data coincide (FINAL = ninguna). viejo = el bot ya no lo\n"
+                    "# arma, pero puede quedar en un mensaje viejo del chat. Con B1_BOTONES, FINAL y los retirados pasan a P4.\n")
             for k in ("registro", "botones"):
                 if k in secs:
                     f.write("\n[%s]\n%s\n" % (k, "\n".join(secs[k])))
@@ -295,11 +312,32 @@ def test_quien_atiende_cada_boton(main, monkeypatch, bandera):
     _comparar("botones", tabla_botones(app, _fuente_main()))
 
 
-def test_ningun_boton_del_bot_cae_al_final_salvo_los_conocidos(main, monkeypatch):
-    """Los h_wp_ de /programadas son el caso 6 (xfail abajo); los demás que caen al final son del harness."""
+def test_ningun_boton_del_bot_cae_al_final(main, monkeypatch):
+    """Desde B1.2 (P5) ningún botón que arma el bot cae al final: los que caen son del harness o de mensajes viejos."""
     app = armar(main, monkeypatch)
     caen = sorted(f.split()[1] for f in tabla_botones(app, _fuente_main()) if f.startswith("bot") and f.endswith(FINAL))
-    assert caen == ["h_wp_publish_now:{}", "h_wp_reschedule:{}", "h_wp_to_draft:{}"]
+    assert caen == []
+
+
+def _con_p4(fila):
+    """Una fila de la tabla esperada como queda con B1_BOTONES: el final y los retirados de handle_button pasan a P4."""
+    origen, plantilla, dueno = fila.split(None, 2)
+    if dueno == FINAL or dueno in ["main.handle_button [%s…]" % r for r in RBT.RETIRADOS]:
+        dueno = P4
+    return "%-11s %-36s %s" % (origen, plantilla, dueno)
+
+
+@pytest.mark.parametrize("valor", [pytest.param("0", id="B1_BOTONES=0"), pytest.param("1", id="B1_BOTONES=1")])
+def test_quien_atiende_cada_boton_con_b1_botones(main, monkeypatch, valor):
+    """Comparación mecánica con tests/ruteo_b1_esperado.txt, fila por fila: apagada, ni una distinta; prendida, cambian solo las
+    que caían al final o en un retirado, y a P4. Los patrones de PTB no dependen de la bandera: cambia solo handle_button."""
+    poner(monkeypatch, RBT.BANDERA, valor)
+    app = armar(main, monkeypatch)
+    esperado = _secciones()["botones"]
+    hoy = tabla_botones(app, _fuente_main())
+    assert hoy == (esperado if valor == "0" else [_con_p4(f) for f in esperado])
+    if valor == "1":
+        assert sum(f.endswith(P4) for f in hoy) == sum(f.endswith(FINAL) for f in esperado) + len(VIEJOS) - 3
 
 
 def test_lista_del_harness_al_dia():
@@ -564,11 +602,11 @@ def test_con_b1_esperas_cambian_solo_las_celdas_de_los_casos_2_y_8():
 def test_la_medicion_mira_las_esperas_en_el_orden_de_handle_link():
     """esperas_bot.TEXTO (lo que mira la medición y, con B1_ESPERAS, en_otro_flujo) es lo que mira handle_link, en su orden.
     OJO: claves_de_handle_link solo ve las sentencias de PRIMER nivel de handle_link (los `if` y las asignaciones de su cuerpo):
-    una rama nueva metida dentro de un `try` o de un `if` anidado no la ve, y esta prueba no avisa. Los 53 fijos hacen que se
+    una rama nueva metida dentro de un `try` o de un `if` anidado no la ve, y esta prueba no avisa. Los 52 fijos hacen que se
     note una rama que se agrega o se saca arriba; una clave nueva en cualquier lado la ataja la prueba de la sección 6 (toda
-    espera del código, declarada)."""
+    espera del código, declarada). B1.2 sacó la de 🕐 Reprogramar (awaiting_reschedule_wp_id): eran 53."""
     claves = claves_de_handle_link(_fuente_main())
-    assert len(claves) == 53
+    assert len(claves) == 52
     assert [k for k, _ in claves] == list(esperas_bot.TEXTO)
     assert {k for k, no_none in claves if no_none} == set(esperas_bot.NO_ES_NONE)
 
@@ -664,36 +702,62 @@ def test_caso5_hay_cancelar(main, monkeypatch):
     assert atiende(app, update_real({"text": "/cancelar"})) is not None
 
 
-@_xf(6, "los tres botones de /programadas caen al final de handle_button y borran el panel")
-@pytest.mark.parametrize("valor", ["h_wp_reschedule:1", "h_wp_publish_now:1", "h_wp_to_draft:1"])
-def test_caso6_botones_de_programadas_tienen_dueno(main, monkeypatch, valor):
-    app = armar(main, monkeypatch)
-    assert dueno_boton(app, ramas_handle_button(_fuente_main()), valor) != FINAL
-
-
 def _query(data):
-    q = NS(data=data, editado=[], message=NS(chat_id=CHAT, message_id=77))
+    """Un toque de botón para handle_button: anota las respuestas (texto, alerta), lo que se editó y si se borró el mensaje."""
+    q = NS(data=data, editado=[], respuestas=[], borrado=[], message=NS(chat_id=CHAT, message_id=77))
 
-    async def answer(*a, **k):
-        return None
+    async def answer(texto=None, show_alert=False, **k):
+        q.respuestas.append((texto, show_alert))
 
     async def edit_message_text(texto, **k):
         q.editado.append(texto)
-    q.answer, q.edit_message_text = answer, edit_message_text
+
+    async def borrar():
+        q.borrado.append(True)
+    q.answer, q.edit_message_text, q.message.delete = answer, edit_message_text, borrar
     return q
 
 
+def _tocar(handler, data):
+    q = _query(data)
+    run(handler(NS(callback_query=q, effective_user=NS(id=USUARIO), effective_chat=NS(id=CHAT)),
+                NS(user_data={}, chat_data={}, bot=NS())))
+    return q
+
+
+def _por_la_app(app, data):
+    """El handler que PTB elige para ese callback_data."""
+    return atiende(app, Update(1, callback_query=CallbackQuery("1", User(USUARIO, "Operador", False), "1", data=data)))
+
+
+SIN_B1_BOTONES = pytest.param(None, id="sin_B1_BOTONES")
+CON_B1_BOTONES = pytest.param("1", id="B1_BOTONES=1")
+
+
+@pytest.mark.parametrize("bandera", [
+    pytest.param(None, id="sin_B1_BOTONES", marks=_xf(6, "los tres botones de /programadas caen al final de handle_button y "
+                                                       "borran el panel")),
+    CON_B1_BOTONES])                                                    # B1.2: dado vuelta con la bandera
+@pytest.mark.parametrize("valor", ["h_wp_reschedule:1", "h_wp_publish_now:1", "h_wp_to_draft:1"])
+def test_caso6_botones_de_programadas_no_borran_el_panel(main, monkeypatch, bandera, valor):
+    """B1.2 (P5): el bot ya no los arma; uno que quedó en un mensaje viejo, con la bandera, avisa y el panel queda."""
+    poner(monkeypatch, RBT.BANDERA, bandera)
+    app = armar(main, monkeypatch)
+    assert quien(_por_la_app(app, valor)) == "main.handle_button"
+    assert _tocar(main.handle_button, valor).editado == []
+
+
 def test_hoy_el_final_de_handle_button_pisa_el_mensaje(main):
-    q = _query("zz_b1_sin_dueno:1")
-    run(main.handle_button(NS(callback_query=q, effective_user=NS(id=USUARIO)), NS(user_data={}, chat_data={}, bot=NS())))
-    assert q.editado == ["Error: no hay nota pendiente."]
+    assert _tocar(main.handle_button, "zz_b1_sin_dueno:1").editado == ["Error: no hay nota pendiente."]
 
 
-@_xf(7, "un botón sin dueño reemplaza el mensaje por «Error: no hay nota pendiente.»")
-def test_caso7_boton_sin_dueno_no_pisa_el_mensaje(main):
-    q = _query("zz_b1_sin_dueno:1")
-    run(main.handle_button(NS(callback_query=q, effective_user=NS(id=USUARIO)), NS(user_data={}, chat_data={}, bot=NS())))
-    assert q.editado == []
+@pytest.mark.parametrize("bandera", [
+    pytest.param(None, id="sin_B1_BOTONES", marks=_xf(7, "un botón sin dueño reemplaza el mensaje por «Error: no hay nota "
+                                                       "pendiente.»")),
+    CON_B1_BOTONES])                                                    # B1.2: dado vuelta con la bandera
+def test_caso7_boton_sin_dueno_no_pisa_el_mensaje(main, monkeypatch, bandera):
+    poner(monkeypatch, RBT.BANDERA, bandera)
+    assert _tocar(main.handle_button, "zz_b1_sin_dueno:1").editado == []
 
 
 @pytest.mark.parametrize("bandera", [
@@ -788,7 +852,7 @@ def test_toda_espera_del_codigo_esta_declarada():
 def test_lo_declarado_esta_en_el_codigo_y_una_sola_vez():
     lits, _ = literales_del_bot()
     decl = _declaradas()
-    assert len(decl) == len(set(decl)) == 65                     # 53 de texto, 2 de foto, 10 auxiliares
+    assert len(decl) == len(set(decl)) == 63                     # 52 de texto, 2 de foto, 9 auxiliares
     assert sorted(k for k in decl if k not in lits) == []        # una declarada que el bot ya no usa: sacala
     assert set(esperas_bot.NO_ES_NONE) <= set(esperas_bot.TEXTO)
     assert set(esperas_bot.AUXILIARES) <= set(esperas_bot.TEXTO)  # cada auxiliar acompaña a una espera de texto
@@ -946,3 +1010,128 @@ def test_caso_de_leo_ajustar_etiquetas_volver_y_jefe(mesa, monkeypatch, harness_
         assert (dueno, enviados) == ("jefe", [])
     else:
         assert enviados == ["No encontré un link en el mensaje. Mandame una URL (http/https)."]
+
+
+# ══ 7: B1.2, los botones: las ramas de handle_button declaradas (ruteo_botones.py) y el botón sin dueño ══════════════════
+
+def _ramas_planas():
+    ramas = ramas_handle_button(_fuente_main())
+    return ramas, {v for c in ramas for k, v in c if k == "=="}, {v for c in ramas for k, v in c if k == "*"}
+
+
+def test_ruteo_botones_tiene_las_ramas_de_handle_button():
+    ramas, exactos, prefijos = _ramas_planas()
+    assert len(ramas) == 63
+    assert set(RBT.EXACTOS) == exactos
+    assert set(RBT.PREFIJOS) == prefijos and len(RBT.PREFIJOS) == len(prefijos)
+    assert set(RBT.RETIRADOS) <= prefijos
+
+
+def _sin_try(cuerpo):
+    for st in cuerpo:
+        if isinstance(st, ast.Try):
+            yield from _sin_try(st.body)
+        else:
+            yield st
+
+
+def test_handle_button_es_solo_ramas_sobre_query_data():
+    """Lo que hace exacto al modelo (y a ruteo_botones.tiene_rama): el cuerpo de handle_button es la entrada, `if` sobre
+    query.data (==, in, startswith, unidos con or) que terminan en return, y el final. Una rama con otra forma rompe esto."""
+    fn = next(n for n in ast.walk(ast.parse(_fuente_main())) if isinstance(n, ast.AsyncFunctionDef) and n.name == "handle_button")
+    otras, sueltas = [], []
+    for st in _sin_try(fn.body):
+        if not isinstance(st, ast.If):
+            sueltas.append(ast.unparse(st))
+        while isinstance(st, ast.If):
+            if _condiciones(st.test):
+                assert not [x for x in ast.walk(st.test) if isinstance(x, (ast.And, ast.Not, ast.NotEq, ast.NotIn))], st.lineno
+                assert isinstance(st.body[-1], ast.Return), st.lineno
+            else:
+                otras.append(ast.unparse(st.test))
+            assert not st.orelse or (len(st.orelse) == 1 and isinstance(st.orelse[0], ast.If)), st.lineno   # sin else suelto
+            st = st.orelse[0] if st.orelse else None
+    assert otras == ["_rb.activo() and (not _rb.tiene_rama(query.data))", "_rb.activo()"]     # la entrada y el final de B1.2
+    assert sueltas == ["query = update.callback_query", "await query.answer()",
+                       "logger.info('botón sin handler: %s', (query.data or '')[:30])",
+                       "await query.edit_message_text('Error: no hay nota pendiente.')"]
+
+
+def test_tiene_rama_es_el_modelo(main, monkeypatch):
+    """Para cada callback_data de la tabla (y unos raros): tiene rama ⇔ el modelo no lo manda al final ni a un retirado."""
+    ramas, _, _ = _ramas_planas()
+    valores = [f.split()[1].replace("{}", "20261207") for f in _secciones()["botones"]]
+    valores += ["", "pip_", "pip_close ", "h_cola", "enc_tg:1", "frase_toggle_x", "h_ed_", "h_agtrule_add", "jv_x:1"]
+    for v in valores:
+        modelo = next((w for c in ramas for k, w in c if _coincide([(k, w)], v)), None)
+        assert RBT.tiene_rama(v) is (modelo is not None and modelo not in RBT.RETIRADOS), v
+    assert RBT.tiene_rama(None) is False
+
+
+SIN_DUENO = ["zz_b1_sin_dueno:1", "h_wp_reschedule:101", "h_wp_publish_now:101", "h_wp_to_draft:101", "h_ed_ok:5",
+             "h_bol_enviar:3", "h_agtrule_add:7", "h_agtrule_skip:7", "h_coti301:aplicar", "h_tip_rule:5"]
+
+
+@pytest.mark.parametrize("data", SIN_DUENO)
+def test_con_b1_botones_el_boton_sin_dueno_avisa_una_vez_y_no_toca_el_mensaje(main, monkeypatch, data):
+    poner(monkeypatch, RBT.BANDERA, "1")
+    q = _tocar(main.handle_button, data)
+    assert (q.editado, q.borrado, q.respuestas) == ([], [], [(RBT.ALERTA, True)])
+
+
+@pytest.mark.parametrize("bandera", [SIN_B1_BOTONES, pytest.param("0", id="B1_BOTONES=0")])
+@pytest.mark.parametrize("data,hoy", [
+    ("zz_b1_sin_dueno:1", "Error: no hay nota pendiente."), ("h_wp_reschedule:101", "Error: no hay nota pendiente."),
+    ("h_coti301:aplicar", "Error: no hay nota pendiente."), ("h_ed_ok:5", "Este botón ya no funciona"),
+    ("h_bol_enviar:3", "Este botón es del esquema viejo"), ("h_agtrule_add:7", "ℹ️ <b>Este mecanismo se retiró (13/8).</b>")])
+def test_sin_b1_botones_el_final_y_los_retirados_como_siempre(main, monkeypatch, bandera, data, hoy):
+    poner(monkeypatch, RBT.BANDERA, bandera)
+    q = _tocar(main.handle_button, data)
+    assert q.respuestas == [(None, False)] and len(q.editado) == 1 and q.editado[0].startswith(hoy)
+
+
+def test_con_b1_botones_un_boton_con_rama_sigue_igual(main, monkeypatch):
+    poner(monkeypatch, RBT.BANDERA, "1")
+    q = _tocar(main.handle_button, "pip_close")                 # su rama: borra el panel y contesta
+    assert q.borrado == [True] and q.respuestas[0] == (None, False) and (RBT.ALERTA, True) not in q.respuestas
+
+
+def test_p5_el_bot_ya_no_arma_los_botones_h_wp():
+    assert [p for p in RB.plantillas(RAIZ_BOT) if p.startswith("h_wp_")] == []
+    assert "h_wp_" not in _fuente_main()
+
+
+def test_p5_programadas_muestra_lo_de_la_web_sin_botones(main, monkeypatch):
+    """/programadas: la nota del harness con ✏️ y ❌, la programada en la web solo para ver (con la bandera o sin ella)."""
+    cfg = types.ModuleType("config")
+    cfg.WP_URL, cfg.WP_USER, cfg.WP_PASS = "https://wp.ejemplo.invalid", "usuario", "clave-falsa"
+    monkeypatch.setitem(sys.modules, "config", cfg)
+    monkeypatch.setattr(main._nh, "listar_filas", lambda *a, **k: [(101, "Una nota del harness", "2026-12-08 10:00", "cola")])
+    web = [{"id": 9001, "title": {"rendered": "Una frase programada"}, "date": "2026-12-08T09:00:00"}]
+    monkeypatch.setattr(requests, "get", lambda url, **k: NS(ok=True, json=lambda: web))
+    enviado = []
+
+    async def reply_text(texto, **k):
+        enviado.append((texto, k.get("reply_markup")))
+    run(main.cmd_programadas(NS(message=NS(reply_text=reply_text)), NS(user_data={}, args=[])))
+    (texto, teclado), = enviado
+    assert "Una frase programada" in texto and "Una nota del harness" in texto
+    datos = sorted(b["callback_data"] for fila in teclado["inline_keyboard"] for b in fila)
+    assert datos == ["h_cola_back:101", "h_cola_cancel_job:101", "h_cola_ver_programadas", "pip_close"]
+
+
+@pytest.mark.parametrize("bandera", [SIN_B1_BOTONES, CON_B1_BOTONES])
+def test_caso_de_leo_botones_viejos_y_raros(main, monkeypatch, bandera):
+    """En seco, por la app: 🕐 de un /programadas viejo, un botón viejo h_ed_ y un jcr_ con formato raro (no lo toma el patrón
+    estricto de jefe_criterio_bot y sigue hasta handle_button). Con B1_BOTONES: la alerta y el mensaje intacto; sin ella, el
+    mensaje se reemplaza, como hoy."""
+    poner(monkeypatch, RBT.BANDERA, bandera)
+    app = armar(main, monkeypatch)
+    for data in ("h_wp_reschedule:101", "h_ed_ok:5", "jcr_ok:abc"):
+        h = _por_la_app(app, data)
+        assert quien(h) == "main.handle_button", data
+        q = _tocar(h.callback, data)
+        if bandera:
+            assert (q.editado, q.borrado, q.respuestas) == ([], [], [(RBT.ALERTA, True)]), data
+        else:
+            assert len(q.editado) == 1, data

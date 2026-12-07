@@ -33,7 +33,7 @@ TEXTO = (
     "awaiting_nm_ajuste", "awaiting_nota_manual", "edito_rename_id", "edito_add_tema", "awaiting_brief_title_for",
     "awaiting_brief_prog_for", "awaiting_cola_prog_for", "awaiting_cola_kw_for", "awaiting_kw_for", "awaiting_tags_for",
     "awaiting_inst_for", "waiting_for_new_source", "waiting_for_edit_title", "waiting_for_edit_photo", "waiting_for_frase_ht",
-    "waiting_for_frase_sched_ht", "waiting_for_frase_custom_hour", "awaiting_reschedule_wp_id", "awaiting_wm_foto_for",
+    "waiting_for_frase_sched_ht", "waiting_for_frase_custom_hour", "awaiting_wm_foto_for",
     "awaiting_img_url_for", "awaiting_manual_harness_title", "awaiting_cola_title_for")
 
 # Las que se miran con «is not None» (pueden valer {} o 0 y estar abiertas); las demás, por valor verdadero.
@@ -48,7 +48,6 @@ AUXILIARES = {
     "awaiting_cola_kw_for": ("awaiting_cola_kw_panel_msg_id", "awaiting_cola_kw_panel_chat_id", "awaiting_cola_kw_prompt_msg_id"),
     "awaiting_cola_title_for": ("awaiting_cola_title_msg_id", "awaiting_cola_title_prompt_id"),
     "awaiting_img_url_for": ("awaiting_img_msg_id",),
-    "awaiting_reschedule_wp_id": ("awaiting_reschedule_msg_id",),
 }
 
 
