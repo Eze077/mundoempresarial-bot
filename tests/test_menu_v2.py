@@ -152,4 +152,4 @@ def test_main_manda_el_menu_que_corresponde_y_registra_menu_v2():
     src = open(os.path.join(RAIZ_BOT, "main.py"), encoding="utf-8").read()
     assert "comandos_menu.menu_telegram()" in src and "for _g, c, d in comandos_menu.MENU]" not in src
     assert "_mv2.registrar(app, publicador=cmd_publicador, link=handle_link" in src
-    assert src.index("_mv2.registrar(") < src.index("app.add_handler(CallbackQueryHandler(handle_button))")
+    assert src.index("_mv2.registrar(") < src.index("_rb.registrar(app, _botones, handle_button)")

@@ -192,7 +192,7 @@ def test_filtros_con_mensajes_de_telegram_de_verdad(mundo):
 
     def msg(**kw):
         return Update(1, message=Message(1, datetime.datetime.now(), chat, from_user=leo, **kw))
-    voz, texto = hs[2], hs[3]
+    voz, texto = hs[1], hs[2]                                     # B1.2: el botón gv2_ ya no se registra acá (ruteo_botones)
     assert voz.check_update(msg(voice=Voice("f", "u", 3)))
     assert not voz.check_update(msg(voice=Voice("f", "u", 3), reply_to_message=Message(2, datetime.datetime.now(), chat, text="x")))
     assert texto.check_update(msg(text="hola"))
@@ -468,8 +468,18 @@ def test_boton_de_un_guardado_que_no_existe(mundo):
 def test_main_registra_entre_la_reunion_y_el_jefe():
     src = open(os.path.join(RAIZ_BOT, "main.py"), encoding="utf-8").read()
     i_agd, i_ev2, i_jefe = src.index("_agenda_bot.registrar("), src.index("_ev2.registrar("), src.index("_jefe_bot.registrar(")
-    assert i_agd < i_ev2 < i_jefe < src.index("handle_link))")
+    assert i_agd < i_ev2 < i_jefe < src.index("~filters.UpdateType.EDITED, handle_link))")
     assert "fallback_media=_media_suelta" in src and "MessageHandler(filters.VOICE | filters.AUDIO | filters.VIDEO, _media_suelta)" in src
+
+
+def test_botones_da_gv2_con_su_formato_estricto():
+    """B1.2: ruteo_botones registra ^gv2_ y valida el formato adentro; con otro formato, el botón sigue a handle_button."""
+    import re
+    import ruteo_botones as RBT
+    assert E.botones() == {"gv2_": (E.boton, E.PATRON_BOTON)} and ("gv2_",) in RBT.TABLA
+    fmt = re.compile(E.PATRON_BOTON)
+    assert all(fmt.match(d) for d in ("gv2_g:1", "gv2_j:22", "gv2_v:3", "gv2_x:4", "gv2_n:5"))
+    assert not any(fmt.match(d) for d in ("gv2_g:", "gv2_g:a", "gv2_z:1", "gv2_g:1:2", "xgv2_g:1"))
 
 
 def test_la_base_de_guardados_queda_fuera_de_git():

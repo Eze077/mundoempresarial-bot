@@ -27,7 +27,7 @@ import sys
 import tempfile
 
 from telegram import Update
-from telegram.ext import CallbackQueryHandler, CommandHandler, ContextTypes, MessageHandler, filters
+from telegram.ext import CommandHandler, ContextTypes, MessageHandler, filters
 
 import esperas_bot
 
@@ -342,11 +342,11 @@ async def cmd_agenda(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.message.reply_text("⚠️ No pude leer el plan: %s" % str(e)[:100])
 
 
-def registrar(app, *, transcribir, fallback_texto, fallback_media, frase_flow, pausado=None):
+def registrar(app, *, transcribir, fallback_texto, fallback_media, pausado=None):
     """Registra los handlers. Llamar ANTES de registrar `handle_link` y `handle_evento_media`: dentro de un mismo grupo
-    gana el primero que coincide, y estos solo coinciden con la reunión abierta."""
+    gana el primero que coincide, y estos solo coinciden con la reunión abierta. Los botones agd_/agf_ los registra
+    ruteo_botones con botones() (B1.2)."""
     app.add_handler(CommandHandler("agenda", cmd_agenda))
-    app.add_handler(CallbackQueryHandler(hacer_handler_boton(frase_flow), pattern=r"^(agd_|agf_)"))
     filtro = FiltroReunion()
     privado = filters.ChatType.PRIVATE                         # la reunión es en el chat privado de Leo, no en grupos ni canales
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND & ~filters.UpdateType.EDITED & privado & filtro,
@@ -354,3 +354,8 @@ def registrar(app, *, transcribir, fallback_texto, fallback_media, frase_flow, p
     app.add_handler(MessageHandler((filters.VOICE | filters.AUDIO) & ~filters.UpdateType.EDITED & privado & filtro,
                                    hacer_handler_voz(transcribir, fallback_media, pausado)))
     logger.info("reunión de agenda registrada (AGENDA_REUNION=%s)", modo())
+
+
+def botones(frase_flow):
+    """Para ruteo_botones.TABLA (B1.2): los botones agd_ (reunión) y agf_ (frases), con `frase_flow` de main.py."""
+    return {"agd_": hacer_handler_boton(frase_flow)}

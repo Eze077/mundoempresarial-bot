@@ -323,16 +323,20 @@ def test_botones_con_la_bandera_en_0_no_hacen_nada(monkeypatch):
 # ── registro en la aplicación ─────────────────────────────────────────────────
 
 def test_registrar_agrega_handlers_que_solo_toman_lo_de_la_reunion():
-    from telegram.ext import Application, CallbackQueryHandler, CommandHandler, MessageHandler
+    import re
+    from telegram.ext import Application, CommandHandler
+    import ruteo_botones as RBT
     app = Application.builder().token("123456:ABC-fake-token-for-tests").build()
     fb, _ = _fallback_registrador()
-    B.registrar(app, transcribir=lambda p, c: "", fallback_texto=fb, fallback_media=fb, frase_flow=None)
+    B.registrar(app, transcribir=lambda p, c: "", fallback_texto=fb, fallback_media=fb)
     hs = app.handlers[0]
-    assert [type(x).__name__ for x in hs] == ["CommandHandler", "CallbackQueryHandler", "MessageHandler", "MessageHandler"]
-    cb = next(x for x in hs if isinstance(x, CallbackQueryHandler))
-    assert cb.pattern.match("agd_ok:20261116") and cb.pattern.match("agf_el:7")
+    assert [type(x).__name__ for x in hs] == ["CommandHandler", "MessageHandler", "MessageHandler"]
+    # B1.2: los botones agd_/agf_ los registra ruteo_botones (botones() da el handler; la fila de TABLA, el patrón)
+    assert list(B.botones(None)) == ["agd_"] and ("agd_", "agf_") in RBT.TABLA
+    pat = re.compile(RBT.patron(("agd_", "agf_")))
+    assert pat.match("agd_ok:20261116") and pat.match("agf_el:7")
     for ajeno in ("edito_x", "pubx_1", "src_1", "nm_a", "desbloq_1", "vv1", "ev_process", "thread_1", "fap_1", "efem_1"):
-        assert not cb.pattern.match(ajeno), ajeno             # no pisa ningún botón que ya existe
+        assert not pat.match(ajeno), ajeno            # no pisa ningún botón que ya existe
     assert next(x for x in hs if isinstance(x, CommandHandler)).commands == frozenset({"agenda"})
 
 
@@ -342,7 +346,7 @@ def test_main_py_registra_la_reunion_antes_de_handle_link_y_sin_tocar_comandos()
     i_agd = src.index("_agenda_bot.registrar(")
     i_link = src.index("MessageHandler(filters.TEXT & ~filters.COMMAND & ~filters.UpdateType.EDITED, handle_link)")
     i_media = src.index("MessageHandler(filters.VOICE | filters.AUDIO | filters.VIDEO, _media_suelta)")   # bot v2: handle_evento_media + 📌
-    i_btn = src.index("app.add_handler(CallbackQueryHandler(handle_button))")
+    i_btn = src.index("_rb.registrar(app, _botones, handle_button)")
     assert i_agd < i_link < i_media and i_agd < i_btn
     assert src.count('CommandHandler("agenda"') == 0 and src.count('CommandHandler("frases", cmd_frases)') == 1   # /frases intacto
 
@@ -507,7 +511,7 @@ def test_los_handlers_son_del_chat_privado_y_no_toman_mensajes_editados(h):
     from telegram.ext import Application, MessageHandler
     app = Application.builder().token("123456:ABC-fake-token-for-tests").build()
     fb, _ = _fallback_registrador()
-    B.registrar(app, transcribir=lambda p, c: "", fallback_texto=fb, fallback_media=fb, frase_flow=None)
+    B.registrar(app, transcribir=lambda p, c: "", fallback_texto=fb, fallback_media=fb)
     texto_h, voz_h = [x for x in app.handlers[0] if isinstance(x, MessageHandler)]
     voz = {"voice": {"file_id": "a", "file_unique_id": "b", "duration": 1}}
     assert texto_h.check_update(_upd_json(text="hola"))

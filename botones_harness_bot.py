@@ -16,8 +16,8 @@ Leo (20/11): «1 2 3 si» (los arreglos del bot del plan v2.0). Sin estos handle
                                ({ok, aceptadas, valor} o {ok: False, motivo}). Antes caía al final de handle_button y pisaba el
                                aviso con «Error: no hay nota pendiente.».
 Los de ficha y perfil devuelven {ok, texto, toast} (mismo contrato que jefe_directivas.boton). El texto se suma al mensaje del
-botón; si no entra (o no se puede editar), va aparte. Se registran ANTES del catch-all handle_button. El acceso es el del bot: el
-filtro global de admin (`_solo_admin`, group=-1) corre antes que todo.
+botón; si no entra (o no se puede editar), va aparte. Los registra ruteo_botones con botones() (B1.2), antes del catch-all
+handle_button. El acceso es el del bot: el filtro global de admin (`_solo_admin`, group=-1) corre antes que todo.
 
 El «⛔ Frenar» del boletín v2 (h_bv2_…) NO va acá: lo despacha panel_bot.boton_harness desde handle_button desde el 18/11
 (→ agents/boletin.callback).
@@ -30,7 +30,7 @@ import os
 import sys
 
 from telegram import Update
-from telegram.ext import CallbackQueryHandler, ContextTypes
+from telegram.ext import ContextTypes
 
 logger = logging.getLogger(__name__)
 
@@ -120,6 +120,6 @@ def hacer_handler(prefijo, cargar_fn=None):
     return handle
 
 
-def registrar(app):
-    for prefijo, patron in PATRONES.items():
-        app.add_handler(CallbackQueryHandler(hacer_handler(prefijo), pattern=patron))
+def botones():
+    """Para ruteo_botones.TABLA (B1.2): cada prefijo con su handler y su formato estricto (PATRONES)."""
+    return {prefijo: (hacer_handler(prefijo), patron) for prefijo, patron in PATRONES.items()}

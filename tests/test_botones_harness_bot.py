@@ -14,6 +14,7 @@ import pytest
 
 import botones_harness_bot as B
 import borrado_redes as R
+import ruteo_botones as RBT
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -87,14 +88,20 @@ def test_si_el_harness_falla_lo_dice_y_no_toca_nada():
     assert q.editado is None and "No pude resolver el botón" in q.message.respuestas[0]
 
 
-def test_registrar_pone_los_cuatro_patrones_en_el_grupo_normal():
+def test_botones_da_los_cuatro_con_su_formato_y_van_al_grupo_normal():
+    """B1.2: los registra ruteo_botones (patrón = el prefijo; el formato estricto, adentro del handler)."""
+    assert [(k, f) for k, (h, f) in B.botones().items()] == [
+        ("fpd_", r"^fpd_(si|no):\d+(?::\d+)?$"), ("pfc_", r"^pfc_(si|no):\d+$"),
+        ("h_coti_salto:", r"^h_coti_salto:[a-z0-9_]{1,20}:\d{8}$"), ("h_rad_", r"^h_rad_(si|no):\d+$")]
     agregados = []
-    app = types.SimpleNamespace(add_handler=lambda h, *a, **k: agregados.append((h.pattern.pattern, a, k)))
-    B.registrar(app)
-    assert [p for p, _, _ in agregados] == [r"^fpd_(si|no):\d+(?::\d+)?$", r"^pfc_(si|no):\d+$",
-                                            r"^h_coti_salto:[a-z0-9_]{1,20}:\d{8}$", r"^h_rad_(si|no):\d+$"]
+    app = types.SimpleNamespace(add_handler=lambda h, *a, **k: agregados.append((h.pattern, h.callback, a, k)))
+    async def final(u, c):
+        pass
+    RBT.registrar(app, B.botones(), final)
+    assert [pt.pattern for pt, _, _, _ in agregados[:-1]] == ["^fpd_", "^pfc_", "^h_coti_salto:", "^h_rad_"]
+    assert [cb.formato.pattern for _, cb, _, _ in agregados[:-1]] == list(B.PATRONES.values())
     # grupo 0 (sin `group`): el filtro de admin del grupo -1 corre antes y frena a cualquier otro
-    assert all(a == () and k == {} for _, a, k in agregados)
+    assert all(a == () and k == {} for _, _, a, k in agregados)
 
 
 # ── h_coti_salto: «Aceptar como movimiento real» de cotizaciones (21/11/2026) ──
@@ -104,9 +111,9 @@ AVISO = "⚠️ <b>Cotizaciones</b>: el <b>Dólar blue</b> llegó dos días con 
 
 
 def _patron(prefijo):
-    agregados = []
-    B.registrar(types.SimpleNamespace(add_handler=lambda h, *a, **k: agregados.append(h)))
-    return next(h.pattern for h in agregados if h.pattern.pattern == B.PATRONES[prefijo])
+    """El formato con el que el botón llega a este módulo (B1.2: lo valida ruteo_botones; si no coincide, va a handle_button)."""
+    import re
+    return re.compile(B.botones()[prefijo][1])
 
 
 @pytest.mark.parametrize("data", [COTI_OK, "h_coti_salto:riesgo_pais:20261231", "h_coti_salto:a3500:20260102",
@@ -124,15 +131,12 @@ def test_el_patron_de_coti_no_toma_otros_botones(data):
 
 
 def test_ningun_handler_anterior_se_queda_con_el_boton_de_coti():
-    """Lo que se registra antes con pattern= (main.py y los módulos del bot) no puede tomar h_coti_salto: ni h_bv2_ (este sigue
-    yendo al handle_button → panel_bot.boton_harness); y fpd_/pfc_ no tocan h_coti_salto:."""
+    """Lo que se registra antes (B1.2: las filas de ruteo_botones.TABLA de arriba) no puede tomar h_coti_salto: ni h_bv2_ (este
+    sigue yendo al handle_button → panel_bot.boton_harness); y fpd_/pfc_ no tocan h_coti_salto:."""
     import re
-    patrones = []
-    for f in os.listdir(RAIZ):
-        if f.endswith(".py") and f != "botones_harness_bot.py":
-            patrones += re.findall(r'pattern\s*=\s*r?"([^"]+)"', open(os.path.join(RAIZ, f), encoding="utf-8").read())
-    patrones += [B.PATRONES["fpd_"], B.PATRONES["pfc_"]]
-    assert {"^jfd_", "^pz_", "^h_pesos", "^(agd_|agf_)", r"^ortit:\d+$"} <= set(patrones)     # el barrido los encuentra
+    filas = RBT.TABLA[:RBT.TABLA.index((B.COTI,))]
+    patrones = [RBT.patron(f) for f in filas]
+    assert {"^jfd_", "^pz_", "^h_pesos", "^(?:agd_|agf_)", "^ortit:", "^fpd_", "^pfc_"} <= set(patrones)
     for p in patrones:
         assert not re.match(p, COTI_OK) and not re.match(p, "h_bv2_frenar:7"), p
 
@@ -224,8 +228,8 @@ def test_un_no_admin_no_llega_al_boton_de_coti():
     assert asyncio.run(solo_admin(upd(1001), None)) is None         # el admin sigue
     # y el filtro corre antes: grupo -1, registrado antes que estos botones y que el handle_button general
     i_guardia = src.index("app.add_handler(TypeHandler(Update, _solo_admin), group=-1)")
-    i_botones = src.index("_bhb.registrar(app)")
-    assert i_guardia < i_botones < src.index("app.add_handler(CallbackQueryHandler(handle_button))")
+    i_botones = src.index("_botones.update(_bhb.botones())")
+    assert i_guardia < i_botones < src.index("_rb.registrar(app, _botones, handle_button)")
 
 
 # ── integración con la copia del harness al lado (si está): agents/cotizaciones.aceptar_salto de verdad, base temporal ──

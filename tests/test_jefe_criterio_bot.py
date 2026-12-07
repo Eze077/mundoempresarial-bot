@@ -90,14 +90,18 @@ def test_criterios_lista_lo_que_devuelve_el_harness():
 
 
 def test_registra_el_comando_y_los_botones_antes_del_catch_all():
-    from telegram.ext import Application, CallbackQueryHandler, CommandHandler
+    """B1.2: registrar() pone /criterios; los botones jcr_ los registra ruteo_botones (con PATRON adentro) antes de handle_button."""
+    from telegram.ext import Application, CommandHandler
+    import ruteo_botones as RBT
     app = Application.builder().token("123456:ABC-fake-token-for-tests").build()
     B.registrar(app)
     hs = app.handlers[0]
-    assert [type(x) for x in hs] == [CommandHandler, CallbackQueryHandler] and "criterios" in hs[0].commands
+    assert [type(x) for x in hs] == [CommandHandler] and "criterios" in hs[0].commands
+    (h, fmt), = B.botones().values()
+    assert list(B.botones()) == ["jcr_"] and fmt == B.PATRON and ("jcr_",) in RBT.TABLA
     src = open(os.path.join(RAIZ, "main.py"), encoding="utf-8").read()
-    assert src.index("_jefe_bot.registrar(") < src.index("_jcr_bot.registrar(app)") < src.index(
-        "app.add_handler(CallbackQueryHandler(handle_button))")
+    assert src.index("_jefe_bot.registrar(") < src.index("_botones.update(_jcr_bot.botones())") < src.index(
+        "_rb.registrar(app, _botones, handle_button)")
 
 
 def test_el_comando_figura_en_la_ayuda():

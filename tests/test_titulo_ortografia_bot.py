@@ -113,6 +113,7 @@ def test_si_leo_cambio_el_titulo_despues_no_se_aplica_nada(main):
 def test_los_tres_caminos_de_titulo_de_la_tarjeta_llaman_al_corrector_y_el_boton_esta_enrutado():
     src = open(os.path.join(RAIZ_BOT, "main.py"), encoding="utf-8").read()
     assert src.count("await _titulo_orto_revisar(update, job_id,") == 3
-    assert 'CallbackQueryHandler(handle_ortit_button, pattern=r"^ortit:\\d+$")' in src
-    # tiene que ir ANTES del manejador general, que se queda con todo lo que no matchea antes
-    assert src.index("handle_ortit_button, pattern") < src.index("app.add_handler(CallbackQueryHandler(handle_button))")
+    assert '"ortit:": (handle_ortit_button, r"^ortit:\\d+$")' in src
+    # tiene que ir ANTES del manejador general, que se queda con todo lo que no matchea antes (B1.2: ruteo_botones registra la
+    # tabla en orden y handle_button al último; tests/test_ruteo_b1.py lo prueba con la app armada)
+    assert src.index('"ortit:": (handle_ortit_button') < src.index("_rb.registrar(app, _botones, handle_button)")

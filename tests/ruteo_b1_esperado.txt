@@ -13,9 +13,7 @@
 0 CommandHandler /resume → main.cmd_resume
 0 CommandHandler /estado → panel_bot.cmd_estado
 0 CommandHandler /pausa → panel_bot.cmd_pausa
-0 CallbackQueryHandler ^pz_ → panel_bot.boton_pausa
 0 CommandHandler /pesos → panel_bot.cmd_pesos
-0 CallbackQueryHandler ^h_pesos → panel_bot.boton_pesos
 0 CommandHandler /nota → menu_v2.cmd_nota
 0 CommandHandler /propio → menu_v2.cmd_propio
 0 CommandHandler /comandos → main.cmd_comandos
@@ -53,35 +51,37 @@
 0 CommandHandler /input_evento → main.cmd_input_evento
 0 CommandHandler /vivo → main.cmd_vivo
 0 CommandHandler /campania → main.cmd_campania
-0 CallbackQueryHandler ^edito_ → main.handle_edito_button
-0 CallbackQueryHandler ^pubx_ → main.handle_pubx_button
 0 CommandHandler /agenda → agenda_reunion_bot.cmd_agenda
-0 CallbackQueryHandler ^(agd_|agf_) → agenda_reunion_bot.hacer_handler_boton.handle
 0 MessageHandler <<<<filters.TEXT and <inverted filters.COMMAND>> and <inverted filters.UpdateType.EDITED>> and filters.ChatType.PRIVATE> and agenda_reunion_abierta> → agenda_reunion_bot.hacer_handler_texto.handle
 0 MessageHandler <<<<filters.VOICE or filters.AUDIO> and <inverted filters.UpdateType.EDITED>> and filters.ChatType.PRIVATE> and agenda_reunion_abierta> → agenda_reunion_bot.hacer_handler_voz.handle
 0 CommandHandler /guardados → entradas_v2.cmd_guardados
-0 CallbackQueryHandler ^gv2_(g|j|v|x|n):\d+$ → entradas_v2.boton
 0 MessageHandler <<<filters.VOICE and filters.ChatType.PRIVATE> and <inverted filters.UpdateType.EDITED>> and entradas_v2_voz> → entradas_v2.h_voz
 0 MessageHandler <<<<filters.TEXT and <inverted filters.COMMAND>> and filters.ChatType.PRIVATE> and <inverted filters.UpdateType.EDITED>> and entradas_v2_texto> → entradas_v2.h_texto
 0 MessageHandler <<filters.ChatType.PRIVATE and <inverted filters.UpdateType.EDITED>> and entradas_v2_reenviado> → entradas_v2.h_reenviado_con_caption
 0 MessageHandler <<<filters.PHOTO and filters.ChatType.PRIVATE> and <inverted filters.UpdateType.EDITED>> and entradas_v2_foto> → entradas_v2.h_foto
 0 MessageHandler <<<filters.Document.ALL and filters.ChatType.PRIVATE> and <inverted filters.UpdateType.EDITED>> and entradas_v2_documento> → entradas_v2.h_documento
 0 CommandHandler /jefe → jefe_directivas_bot.cmd_jefe
-0 CallbackQueryHandler ^jfd_ → jefe_directivas_bot.hacer_handler_boton.handle
 0 MessageHandler <<<<filters.TEXT and <inverted filters.COMMAND>> and <inverted filters.UpdateType.EDITED>> and filters.ChatType.PRIVATE> and jefe_directivas_texto> → jefe_directivas_bot.hacer_handler_texto.handle
 0 MessageHandler <<<<filters.VOICE or filters.AUDIO> and <inverted filters.UpdateType.EDITED>> and filters.ChatType.PRIVATE> and jefe_directivas_voz> → jefe_directivas_bot.hacer_handler_voz.handle
 0 MessageHandler <<<filters.PHOTO and <inverted filters.UpdateType.EDITED>> and filters.ChatType.PRIVATE> and jefe_directivas_foto> → jefe_directivas_bot.hacer_handler_foto.handle
-0 CallbackQueryHandler ^jen_(ver|fr|re):\d+$ → jefe_directivas_bot.hacer_handler_tablero.handle
 0 CommandHandler /criterios → jefe_criterio_bot.hacer_cmd_criterios.cmd
-0 CallbackQueryHandler ^jcr_(ok|no|ret|rtl):\d{1,9}$ → jefe_criterio_bot.hacer_handler_boton.handle
 0 MessageHandler <<filters.TEXT and <inverted filters.COMMAND>> and <inverted filters.UpdateType.EDITED>> → main.handle_link
 0 MessageHandler <filters.PHOTO and filters.CaptionRegex(re.compile('^/set_frases_base'))> → main.cmd_set_frases_base
 0 MessageHandler filters.PHOTO → main.handle_photo_message
 0 MessageHandler <<filters.VOICE or filters.AUDIO> or filters.VIDEO> → entradas_v2.media_o_guardar.handle
 0 MessageHandler filters.Document.ALL → main.handle_document
+0 CallbackQueryHandler ^pz_ → panel_bot.boton_pausa
+0 CallbackQueryHandler ^h_pesos → panel_bot.boton_pesos
+0 CallbackQueryHandler ^edito_ → main.handle_edito_button
+0 CallbackQueryHandler ^pubx_ → main.handle_pubx_button
+0 CallbackQueryHandler ^(?:agd_|agf_) → agenda_reunion_bot.hacer_handler_boton.handle
+0 CallbackQueryHandler ^gv2_ (formato ^gv2_(g|j|v|x|n):\d+$; si no, handle_button) → entradas_v2.boton
+0 CallbackQueryHandler ^jfd_ → jefe_directivas_bot.hacer_handler_boton.handle
+0 CallbackQueryHandler ^jen_ (formato ^jen_(ver|fr|re):\d+$; si no, handle_button) → jefe_directivas_bot.hacer_handler_tablero.handle
+0 CallbackQueryHandler ^jcr_ (formato ^jcr_(ok|no|ret|rtl):\d{1,9}$; si no, handle_button) → jefe_criterio_bot.hacer_handler_boton.handle
 0 CallbackQueryHandler ^thread_ → main.handle_thread_button
-0 CallbackQueryHandler ^(src_|srcdel_) → main.handle_sources_button
-0 CallbackQueryHandler ^(edit_|setcat_|pubtoggle_|pub_execute) → main.handle_edit_button
+0 CallbackQueryHandler ^(?:src_|srcdel_) → main.handle_sources_button
+0 CallbackQueryHandler ^(?:edit_|setcat_|pubtoggle_|pub_execute) → main.handle_edit_button
 0 CallbackQueryHandler ^fap_ → main.on_finde_approval_cb
 0 CallbackQueryHandler ^nm_ → main.handle_notamanual_button
 0 CallbackQueryHandler ^ev_ → main.handle_evento_button
@@ -89,11 +89,11 @@
 0 CallbackQueryHandler ^vv → main.handle_vv_button
 0 CallbackQueryHandler ^efem_ → main.handle_efem_button
 0 CallbackQueryHandler ^desbloq_ → main.handle_desbloq_button
-0 CallbackQueryHandler ^ortit:\d+$ → main.handle_ortit_button
-0 CallbackQueryHandler ^fpd_(si|no):\d+(?::\d+)?$ → botones_harness_bot.hacer_handler.handle
-0 CallbackQueryHandler ^pfc_(si|no):\d+$ → botones_harness_bot.hacer_handler.handle
-0 CallbackQueryHandler ^h_coti_salto:[a-z0-9_]{1,20}:\d{8}$ → botones_harness_bot.hacer_handler.handle
-0 CallbackQueryHandler ^h_rad_(si|no):\d+$ → botones_harness_bot.hacer_handler.handle
+0 CallbackQueryHandler ^ortit: (formato ^ortit:\d+$; si no, handle_button) → main.handle_ortit_button
+0 CallbackQueryHandler ^fpd_ (formato ^fpd_(si|no):\d+(?::\d+)?$; si no, handle_button) → botones_harness_bot.hacer_handler.handle
+0 CallbackQueryHandler ^pfc_ (formato ^pfc_(si|no):\d+$; si no, handle_button) → botones_harness_bot.hacer_handler.handle
+0 CallbackQueryHandler ^h_coti_salto: (formato ^h_coti_salto:[a-z0-9_]{1,20}:\d{8}$; si no, handle_button) → botones_harness_bot.hacer_handler.handle
+0 CallbackQueryHandler ^h_rad_ (formato ^h_rad_(si|no):\d+$; si no, handle_button) → botones_harness_bot.hacer_handler.handle
 0 CallbackQueryHandler (cualquier botón) → main.handle_button
 
 [botones]

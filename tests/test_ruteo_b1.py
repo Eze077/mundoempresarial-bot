@@ -12,7 +12,9 @@ Arma la Application con el main() REAL (todos los registrar(), en su orden) sin 
   6. B1.1: toda espera de user_data está declarada en esperas_bot.py, y cada una en su lugar (texto, foto o auxiliar); con la
      bandera B1_ESPERAS apagada todo lo de arriba queda igual, y prendida cambian solo las celdas de los casos 2 y 8;
   7. B1.2: ruteo_botones.py tiene las mismas ramas que handle_button; con la bandera B1_BOTONES apagada ni una fila de la tabla
-     de botones cambia, y prendida solo pasan a «Ese botón ya no hace nada» (P4) las que caían al final o en un retirado.
+     de botones cambia, y prendida solo pasan a «Ese botón ya no hace nada» (P4) las que caían al final o en un retirado;
+  8. B1.2 (la tabla): todos los botones se registran juntos, en el orden de ruteo_botones.TABLA y con handle_button al último;
+     ningún prefijo pisa a otro, y un botón con el prefijo y otro formato sigue a handle_button como antes.
 
 1 y 2 están en tests/ruteo_b1_esperado.txt. Si cambia a propósito: RUTEO_B1_REGENERAR=1 lo reescribe; el diff del archivo en el
 commit muestra qué cambió de dueño. Sin red, sin Telegram, sin harness (salvo la prueba que compara la lista fija con una copia
@@ -173,6 +175,8 @@ def firma(h):
         det = " ".join("/" + c for c in sorted(h.commands))
     elif isinstance(h, CallbackQueryHandler):
         det = h.pattern.pattern if h.pattern is not None else "(cualquier botón)"
+        if getattr(h.callback, "formato", None) is not None:      # B1.2: el formato estricto, validado en ruteo_botones
+            det += " (formato %s; si no, handle_button)" % h.callback.formato.pattern
     elif isinstance(h, MessageHandler):
         det = str(h.filters)
     else:
@@ -230,6 +234,9 @@ def dueno_boton(app, ramas, valor):
     h = atiende(app, Update(1, callback_query=q))
     if h is None:
         return "nadie"
+    fmt = getattr(h.callback, "formato", None)                    # B1.2: con el prefijo y otro formato, sigue a handle_button
+    if fmt is not None and not fmt.match(valor):
+        h = app.handlers[0][-1]
     if quien(h) != "main.handle_button":
         return quien(h)
     p4 = RBT.activo()
@@ -1122,16 +1129,89 @@ def test_p5_programadas_muestra_lo_de_la_web_sin_botones(main, monkeypatch):
 
 @pytest.mark.parametrize("bandera", [SIN_B1_BOTONES, CON_B1_BOTONES])
 def test_caso_de_leo_botones_viejos_y_raros(main, monkeypatch, bandera):
-    """En seco, por la app: 🕐 de un /programadas viejo, un botón viejo h_ed_ y un jcr_ con formato raro (no lo toma el patrón
-    estricto de jefe_criterio_bot y sigue hasta handle_button). Con B1_BOTONES: la alerta y el mensaje intacto; sin ella, el
-    mensaje se reemplaza, como hoy."""
+    """En seco, por la app: 🕐 de un /programadas viejo, un botón viejo h_ed_ y un jcr_ con formato raro (desde la tabla lo
+    toma el ^jcr_ de ruteo_botones, que no ve su formato y lo pasa a handle_button). Con B1_BOTONES: la alerta y el mensaje
+    intacto; sin ella, el mensaje se reemplaza, como hoy."""
     poner(monkeypatch, RBT.BANDERA, bandera)
     app = armar(main, monkeypatch)
-    for data in ("h_wp_reschedule:101", "h_ed_ok:5", "jcr_ok:abc"):
+    for data, dueno in (("h_wp_reschedule:101", "main.handle_button"), ("h_ed_ok:5", "main.handle_button"),
+                        ("jcr_ok:abc", "jefe_criterio_bot.hacer_handler_boton.handle")):
         h = _por_la_app(app, data)
-        assert quien(h) == "main.handle_button", data
+        assert quien(h) == dueno, data
         q = _tocar(h.callback, data)
         if bandera:
             assert (q.editado, q.borrado, q.respuestas) == ([], [], [(RBT.ALERTA, True)]), data
         else:
             assert len(q.editado) == 1, data
+
+
+# ══ 8: B1.2 (b), la tabla: los botones se registran juntos, en orden, y handle_button al último ════════════════════════
+
+def test_los_botones_se_registran_en_el_orden_de_la_tabla_y_handle_button_al_ultimo(main, monkeypatch):
+    app = armar(main, monkeypatch)
+    g0 = app.handlers[0]
+    cbs = [h for h in g0 if isinstance(h, CallbackQueryHandler)]
+    assert [h.pattern.pattern if h.pattern is not None else None for h in cbs] == [RBT.patron(f) for f in RBT.TABLA] + [None]
+    assert g0[-1] is cbs[-1] and quien(cbs[-1]) == "main.handle_button"        # dueno_boton() cuenta con esto
+    assert g0[len(g0) - len(cbs):] == cbs                                       # juntos, al final del grupo 0
+    assert not [h for g, hs in app.handlers.items() if g != 0 for h in hs if isinstance(h, CallbackQueryHandler)]
+
+
+def test_ningun_prefijo_de_la_tabla_pisa_a_otro_ni_a_una_rama_de_handle_button():
+    """En PTB atiende el primero que coincide: si un prefijo fuera el comienzo de otro (o de una rama de handle_button), el
+    orden de la tabla decidiría. Así, no decide."""
+    tabla = [(i, x) for i, fila in enumerate(RBT.TABLA) for x in fila]
+    assert len({x for _, x in tabla}) == len(tabla)
+    assert [(x, y) for i, x in tabla for j, y in tabla if i != j and y.startswith(x)] == []
+    ramas = sorted(RBT.EXACTOS) + list(RBT.PREFIJOS)
+    assert [(x, r) for _, x in tabla for r in ramas if r.startswith(x) or (r in RBT.PREFIJOS and x.startswith(r))] == []
+
+
+# Con el prefijo de un dueño estricto y otro formato: antes no lo tomaba su patrón; ahora lo toma el prefijo y lo pasa.
+FORMATO_RARO = ["gv2_g:x", "jen_borrar:1", "jcr_ok:abc", "ortit:abc", "fpd_si:", "pfc_ok:1", "h_coti_salto:BLUE:1", "h_rad_si:"]
+
+
+@pytest.mark.parametrize("bandera", [SIN_B1_BOTONES, CON_B1_BOTONES])
+@pytest.mark.parametrize("valor", FORMATO_RARO)
+def test_con_el_prefijo_y_otro_formato_sigue_a_handle_button(main, monkeypatch, bandera, valor):
+    poner(monkeypatch, RBT.BANDERA, bandera)
+    app = armar(main, monkeypatch)
+    h = _por_la_app(app, valor)
+    assert h is not app.handlers[0][-1] and h.callback.formato is not None and not h.callback.formato.match(valor)
+    assert dueno_boton(app, ramas_handle_button(_fuente_main()), valor) == (P4 if bandera else FINAL)
+    q = _tocar(h.callback, valor)                                     # de verdad: el envoltorio y después handle_button
+    if bandera:
+        assert (q.editado, q.borrado, q.respuestas) == ([], [], [(RBT.ALERTA, True)])
+    else:
+        assert q.editado == ["Error: no hay nota pendiente."] and q.borrado == []
+
+
+def test_con_formato_reparte_entre_el_dueno_y_el_final():
+    llegan = []
+
+    async def dueno(u, c):
+        llegan.append(("dueño", u.callback_query.data))
+
+    async def final(u, c):
+        llegan.append(("final", u.callback_query.data))
+    assert RBT.con_formato(dueno, None, final) is dueno                 # sin formato, el handler tal cual
+    h = RBT.con_formato(dueno, r"^x_(a|b):\d+$", final)
+    assert h.__name__ == "dueno" and h.__wrapped__ is dueno
+    for d in ("x_a:1", "x_c:1", "x_b:", "x_b:22"):
+        run(h(NS(callback_query=NS(data=d)), None))
+    run(h(NS(callback_query=NS(data=None)), None))
+    assert llegan == [("dueño", "x_a:1"), ("final", "x_c:1"), ("final", "x_b:"), ("dueño", "x_b:22"), ("final", None)]
+
+
+def test_registrar_saltea_la_fila_sin_dueno_y_avisa_lo_que_no_esta_en_la_tabla(caplog):
+    agregados = []
+    app = NS(add_handler=lambda h, *a, **k: agregados.append((h, a, k)))
+
+    async def f(u, c):
+        pass
+    with caplog.at_level(logging.WARNING, logger="ruteo_botones"):
+        RBT.registrar(app, {"pz_": f, "nm_": (f, r"^nm_\d+$"), "zz_nuevo_": f}, f)
+    assert [h.pattern.pattern if h.pattern is not None else None for h, _, _ in agregados] == ["^pz_", "^nm_", None]
+    assert agregados[0][0].callback is f and agregados[1][0].callback.formato.pattern == r"^nm_\d+$"
+    assert all(a == () and k == {} for _, a, k in agregados)                  # grupo 0, detrás del filtro de admin (grupo -1)
+    assert "zz_nuevo_ sin fila en ruteo_botones.TABLA" in caplog.text

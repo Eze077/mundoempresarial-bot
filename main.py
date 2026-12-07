@@ -19,7 +19,6 @@ from telegram.ext import (
     CommandHandler,
     MessageHandler,
     filters,
-    CallbackQueryHandler,
     ContextTypes,
     TypeHandler,
     ApplicationHandlerStop,
@@ -18285,7 +18284,10 @@ def main():
     app.add_handler(CommandHandler("desbloquear", cmd_desbloquear))
     app.add_handler(CommandHandler("STOP", cmd_stop))
     app.add_handler(CommandHandler("RESUME", cmd_resume))
-    _panel.registrar(app)   # /estado, /pausa y sus botones pz_ (fase 4 v2.0); antes del handle_button general
+    _panel.registrar(app)   # /estado, /pausa y /pesos (fase 4 v2.0)
+    # B1.2: los botones con dueño se juntan acá (primer prefijo de su fila en ruteo_botones.TABLA → handler, o (handler, formato
+    # estricto)) y se registran todos al final, en el orden de la tabla y con handle_button al último (_rb.registrar).
+    _botones = dict(_panel.botones())   # ⏸ /pausa y /pesos
     # Menú de 7 entradas (bot v2, Anexo O, 30/11/2026; bandera MENU_V2, apagada = como siempre): /nota y /propio delegan en
     # handlers que ya existían (el mapa completo está en menu_v2.py).
     try:
@@ -18329,15 +18331,14 @@ def main():
     app.add_handler(CommandHandler("input_evento", cmd_input_evento))
     app.add_handler(CommandHandler("vivo", cmd_vivo))
     app.add_handler(CommandHandler("campania", cmd_campania))
-    app.add_handler(CallbackQueryHandler(handle_edito_button, pattern="^edito_"))
-    app.add_handler(CallbackQueryHandler(handle_pubx_button, pattern="^pubx_"))
+    _botones.update({"edito_": handle_edito_button, "pubx_": handle_pubx_button})
     # Reunión de agenda diaria (fase 4 v2.0): detrás de AGENDA_REUNION (0 | dry | 1; por defecto 0 = no captura nada).
     # Va ANTES de handle_link y handle_evento_media: solo coincide con la reunión de hoy abierta; si no, el mensaje sigue su camino.
     try:
         import agenda_reunion_bot as _agenda_bot
+        _botones.update(_agenda_bot.botones(_agenda_frase_a_preview))
         _agenda_bot.registrar(app, transcribir=_whisper_from_file, fallback_texto=handle_link,
-                              fallback_media=handle_evento_media, frase_flow=_agenda_frase_a_preview,
-                              pausado=_pausado)
+                              fallback_media=handle_evento_media, pausado=_pausado)
     except Exception as _e_agd:
         logger.warning(f"reunión de agenda no registrada: {_e_agd}")
     # Entradas nuevas del bot v2 (Anexo O, 30/11/2026; bandera ENTRADAS_V2, apagada = ningún filtro se cumple): voz suelta → Jefe,
@@ -18346,6 +18347,7 @@ def main():
     _media_suelta = handle_evento_media
     try:
         import entradas_v2 as _ev2
+        _botones.update(_ev2.botones())
         _ev2.registrar(app, transcribir=_whisper_from_file, link=handle_link, media=handle_evento_media,
                        foto=handle_photo_message, documento=handle_document, pausado=_pausado, hilo=extract_hilo_hint,
                        url_kind=detect_url_kind, es_columna=_nm_es_columna, scrape=scrape, opinion=es_entrevista_opinion)
@@ -18356,6 +18358,7 @@ def main():
     # Después de la reunión y antes de handle_link: solo coincide con lo que es para el Jefe; lo demás sigue su camino.
     try:
         import jefe_directivas_bot as _jefe_bot
+        _botones.update(_jefe_bot.botones(handle_link))
         _jefe_bot.registrar(app, transcribir=_whisper_from_file, fallback_texto=handle_link,
                             fallback_media=_media_suelta, pausado=_pausado, fallback_foto=handle_photo_message)
     except Exception as _e_jefe:
@@ -18364,6 +18367,7 @@ def main():
     # Los decide el harness (agents/jefe_criterio.py, bandera JEFE_CRITERIO): apagada, contesta «no están activos» y no toca nada.
     try:
         import jefe_criterio_bot as _jcr_bot
+        _botones.update(_jcr_bot.botones())
         _jcr_bot.registrar(app)
     except Exception as _e_jcr:
         logger.warning(f"criterios del Jefe no registrados: {_e_jcr}")
@@ -18372,26 +18376,27 @@ def main():
     app.add_handler(MessageHandler(filters.PHOTO, handle_photo_message))
     app.add_handler(MessageHandler(filters.VOICE | filters.AUDIO | filters.VIDEO, _media_suelta))
     app.add_handler(MessageHandler(filters.Document.ALL, handle_document))
-    # Patrón más específico para /borrar (confirmar/cancelar), antes del nuevo flow de /editar
-    app.add_handler(CallbackQueryHandler(handle_thread_button, pattern="^thread_"))
-    app.add_handler(CallbackQueryHandler(handle_sources_button, pattern="^(src_|srcdel_)"))
-    app.add_handler(CallbackQueryHandler(handle_edit_button, pattern="^(edit_|setcat_|pubtoggle_|pub_execute)"))
-    app.add_handler(CallbackQueryHandler(on_finde_approval_cb, pattern="^fap_"))
-    app.add_handler(CallbackQueryHandler(handle_notamanual_button, pattern="^nm_"))
-    app.add_handler(CallbackQueryHandler(handle_evento_button, pattern="^ev_"))
-    app.add_handler(CallbackQueryHandler(handle_iev_button, pattern="^iev_"))
-    app.add_handler(CallbackQueryHandler(handle_vv_button, pattern="^vv"))
-    app.add_handler(CallbackQueryHandler(handle_efem_button, pattern="^efem_"))
-    app.add_handler(CallbackQueryHandler(handle_desbloq_button, pattern="^desbloq_"))
-    app.add_handler(CallbackQueryHandler(handle_ortit_button, pattern=r"^ortit:\d+$"))
+    _botones.update({
+        "thread_": handle_thread_button,
+        "src_": handle_sources_button,                  # src_ y srcdel_
+        "edit_": handle_edit_button,                    # edit_, setcat_, pubtoggle_ y pub_execute
+        "fap_": on_finde_approval_cb,
+        "nm_": handle_notamanual_button,
+        "ev_": handle_evento_button,
+        "iev_": handle_iev_button,
+        "vv": handle_vv_button,
+        "efem_": handle_efem_button,
+        "desbloq_": handle_desbloq_button,
+        "ortit:": (handle_ortit_button, r"^ortit:\d+$"),
+    })
     # Botones del harness que nadie atendía (20/11/2026): fpd_ (versión retenida de una ficha), pfc_ (cuenta dudosa de un perfil)
     # y, desde el 21/11, h_coti_salto: («Aceptar como movimiento real» de cotizaciones, bandera COTI_BOTON_SALTO del harness).
     try:
         import botones_harness_bot as _bhb
-        _bhb.registrar(app)
+        _botones.update(_bhb.botones())
     except Exception as _e_bhb:
         logger.warning(f"botones fpd_/pfc_/h_coti_salto no registrados: {_e_bhb}")
-    app.add_handler(CallbackQueryHandler(handle_button))
+    _rb.registrar(app, _botones, handle_button)   # B1.2: los botones en el orden de ruteo_botones.TABLA; handle_button al último
 
     # Programar tareas automáticas en Argentina (UTC-3)
     from datetime import timezone, timedelta

@@ -87,7 +87,7 @@ def test_main_no_atiende_h_pesos_por_su_cuenta():
     """El único que atiende h_pesos es panel_bot (registrado antes del handle_button general): main.py no lo toca."""
     src = open(os.path.join(RAIZ_BOT, "main.py"), encoding="utf-8").read()
     assert "h_pesos" not in src
-    assert src.index("_panel.registrar(app)") < src.index("app.add_handler(CallbackQueryHandler(handle_button))")
+    assert src.index("_botones = dict(_panel.botones())") < src.index("_rb.registrar(app, _botones, handle_button)")
 
 
 # ═══ integración con el harness real (copia al lado) ═════════════════════════════════════════════════════════════════

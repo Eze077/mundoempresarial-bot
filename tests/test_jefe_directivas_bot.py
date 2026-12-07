@@ -442,17 +442,36 @@ def test_tablero_contesta_antes_de_trabajar_y_lo_que_no_pudo_lo_dice_sin_sonido(
 
 
 def test_el_patron_del_tablero_solo_toma_sus_botones(h):
+    """B1.2: ruteo_botones registra ^jfd_ y ^jen_; el formato del tablero (PATRON_TABLERO) se valida adentro: lo de abajo es
+    el handler como queda registrado, con el final a mano (lo que no es del tablero va a handle_button)."""
+    import asyncio
     from telegram.ext import Application
+    import ruteo_botones as RBT
     app = Application.builder().token("123456:ABC-fake-token-for-tests").build()
     fb, _ = _fb()
-    B.registrar(app, transcribir=lambda p, c: "", fallback_texto=fb, fallback_media=fb)
-    tab = app.handlers[0][-1]
+    llegan = []
+
+    async def final(u, c):
+        llegan.append(("final", u.callback_query.data))
+    duenos = B.botones(fb)
+    assert list(duenos) == ["jfd_", "jen_"] and duenos["jen_"][1] == B.PATRON_TABLERO
+
+    async def tablero(u, c):
+        llegan.append(("tablero", u.callback_query.data))
+    RBT.registrar(app, {"jfd_": duenos["jfd_"], "jen_": (tablero, B.PATRON_TABLERO)}, final)
+    hs = app.handlers[0]
+    assert [x.pattern.pattern if x.pattern else None for x in hs] == ["^jfd_", "^jen_", None]
     from telegram import Update
     def cb(data):
         return Update.de_json({"update_id": 1, "callback_query": {"id": "1", "chat_instance": "1", "data": data,
                                                                     "from": {"id": 1, "is_bot": False, "first_name": "L"}}}, None)
-    assert tab.check_update(cb("jen_ver:12")) and tab.check_update(cb("jen_fr:1")) and tab.check_update(cb("jen_re:9"))
-    assert not tab.check_update(cb("jen_borrar:1")) and not tab.check_update(cb("jfd_si:1:0")) and not tab.check_update(cb("jen_fr:1:2"))
+    for d in ("jen_ver:12", "jen_fr:1", "jen_re:9", "jen_borrar:1", "jen_fr:1:2"):
+        u = cb(d)
+        assert hs[1].check_update(u)                                  # el prefijo
+        asyncio.run(hs[1].callback(u, None))
+    assert not hs[1].check_update(cb("jfd_si:1:0"))
+    assert llegan == [("tablero", "jen_ver:12"), ("tablero", "jen_fr:1"), ("tablero", "jen_re:9"),
+                      ("final", "jen_borrar:1"), ("final", "jen_fr:1:2")]
 
 
 # ── registro: orden y filtros reales ──────────────────────────────────────────
@@ -465,13 +484,13 @@ def _upd_json(**kw):
 
 
 def test_los_handlers_registrados_son_del_chat_privado_y_van_antes_que_handle_link(h):
-    from telegram.ext import Application, CallbackQueryHandler, CommandHandler, MessageHandler
+    from telegram.ext import Application, CommandHandler, MessageHandler
     app = Application.builder().token("123456:ABC-fake-token-for-tests").build()
     fb, _ = _fb()
     B.registrar(app, transcribir=lambda p, c: "", fallback_texto=fb, fallback_media=fb)
     hs = app.handlers[0]
-    assert [type(x) for x in hs] == [CommandHandler, CallbackQueryHandler, MessageHandler, MessageHandler, CallbackQueryHandler]
-    texto_h, voz_h = hs[2], hs[3]
+    assert [type(x) for x in hs] == [CommandHandler, MessageHandler, MessageHandler]    # B1.2: los botones, en ruteo_botones
+    texto_h, voz_h = hs[1], hs[2]
     assert texto_h.check_update(_upd_json(text="Jefe, hoy nada de Milei"))
     assert not texto_h.check_update(_upd_json(text="hola"))
     assert not texto_h.check_update(_upd_json(text="Jefe, hoy nada", chat="supergroup"))           # un grupo no es el Jefe
@@ -597,7 +616,7 @@ def test_main_registra_la_foto_para_el_jefe_antes_que_handle_photo_message(h):
     app = Application.builder().token("123456:ABC-fake-token-for-tests").build()
     fb, _ = _fb()
     B.registrar(app, transcribir=lambda p, c: "", fallback_texto=fb, fallback_media=fb, fallback_foto=fb)
-    foto_h = app.handlers[0][4]
+    foto_h = app.handlers[0][3]
     assert isinstance(foto_h, MessageHandler)
     foto = {"photo": [{"file_id": "a", "file_unique_id": "b", "width": 1, "height": 1}], "caption": "Jefe, poné esta"}
     assert foto_h.check_update(_upd_json(**foto)) and not foto_h.check_update(_upd_json(chat="group", **foto))

@@ -20,7 +20,7 @@ import os
 import sys
 
 from telegram import Update
-from telegram.ext import CallbackQueryHandler, CommandHandler, ContextTypes
+from telegram.ext import CommandHandler, ContextTypes
 
 logger = logging.getLogger("jefe_criterio_bot")
 
@@ -107,8 +107,12 @@ def hacer_cmd_criterios(cargar_fn=None):
     return cmd
 
 
+def botones(cargar_fn=None):
+    """Para ruteo_botones.TABLA (B1.2): los botones jcr_, con su formato estricto."""
+    return {"jcr_": (hacer_handler_boton(cargar_fn), PATRON)}
+
+
 def registrar(app, cargar_fn=None):
-    """Registra /criterios y los botones jcr_. Llamar ANTES del catch-all handle_button."""
+    """Registra /criterios (los botones jcr_, ruteo_botones con botones())."""
     app.add_handler(CommandHandler("criterios", hacer_cmd_criterios(cargar_fn)))
-    app.add_handler(CallbackQueryHandler(hacer_handler_boton(cargar_fn), pattern=PATRON))
     logger.info("criterios del Jefe registrados (jcr_, /criterios)")

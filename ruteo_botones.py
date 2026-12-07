@@ -1,6 +1,10 @@
 # -*- coding: utf-8 -*-
 """B1.2 (7/12/2026): de quién es cada botón y qué pasa con el que no es de nadie.
 
+TABLA: cada prefijo de callback_data → su dueño, registrados acá, juntos y en orden (registrar()), y main.handle_button al
+último. Un dueño puede traer su formato estricto: el patrón de PTB es solo el prefijo y el formato se valida acá adentro;
+con el prefijo y otro formato, el botón sigue a handle_button (lo mismo que cuando el patrón estricto no coincidía).
+
 Las ramas de main.handle_button están declaradas acá (EXACTOS y PREFIJOS). tests/test_ruteo_b1.py exige que sean exactamente
 las del código: una rama nueva en handle_button sin anotar acá rompe la prueba.
 
@@ -11,7 +15,9 @@ Bandera B1_BOTONES (comandos_menu.bandera, como MENU_V2; en /etc/mundoempresaria
     con la alerta «Ese botón ya no hace nada», y el mensaje queda como está.
 
 Este archivo no tiene claves ni datos personales: el repo del bot es público."""
+import functools
 import logging
+import re
 
 import comandos_menu
 
@@ -19,6 +25,21 @@ logger = logging.getLogger("ruteo_botones")
 
 BANDERA = "B1_BOTONES"
 ALERTA = "Ese botón ya no hace nada"
+
+# Los botones con dueño propio, en el orden en que se registran (en PTB, dentro de un grupo atiende el primero que coincide;
+# ningún prefijo de acá es el comienzo de otro de la tabla ni de una rama de handle_button). El dueño se busca por el primer
+# prefijo de cada fila: main.py y cada módulo lo dan con su botones() (handler, o (handler, formato estricto)).
+TABLA = (
+    ("pz_",), ("h_pesos",),                                                 # panel_bot: ⏸ /pausa y /pesos
+    ("edito_",), ("pubx_",),                                                # main: editor de temas y publicar en X
+    ("agd_", "agf_"),                                                       # agenda_reunion_bot: la reunión y sus frases
+    ("gv2_",),                                                              # entradas_v2: 📌 guardados (estricto)
+    ("jfd_",), ("jen_",),                                                   # jefe_directivas_bot (jen_: tablero, estricto)
+    ("jcr_",),                                                              # jefe_criterio_bot (estricto)
+    ("thread_",), ("src_", "srcdel_"), ("edit_", "setcat_", "pubtoggle_", "pub_execute"), ("fap_",), ("nm_",), ("ev_",),
+    ("iev_",), ("vv",), ("efem_",), ("desbloq_",), ("ortit:",),             # main (ortit: estricto)
+    ("fpd_",), ("pfc_",), ("h_coti_salto:",), ("h_rad_",),                  # botones_harness_bot (estrictos)
+)
 
 # Las ramas de main.handle_button: query.data == valor (o `in` una tupla) …
 EXACTOS = frozenset((
@@ -105,3 +126,42 @@ async def sin_dueno(query) -> None:
         await query.answer(ALERTA, show_alert=True)
     except Exception as e:
         logger.debug("botón sin dueño: answer: %s", e)
+
+
+def patron(prefijos) -> str:
+    """El patrón de PTB de una fila de TABLA: solo el prefijo."""
+    alt = [re.escape(x) for x in prefijos]
+    return "^" + alt[0] if len(alt) == 1 else "^(?:%s)" % "|".join(alt)
+
+
+def con_formato(handler, formato, final):
+    """`handler` con su formato estricto validado adentro: un botón con el prefijo y otro formato no es suyo y sigue a `final`
+    (handle_button: apagada, su final de siempre; prendida, P4). Conserva el nombre del handler (los registros lo muestran)."""
+    if not formato:
+        return handler
+    regex = re.compile(formato)
+
+    @functools.wraps(handler)
+    async def handle(update, context):
+        if regex.match(getattr(update.callback_query, "data", None) or ""):
+            return await handler(update, context)
+        return await final(update, context)
+    handle.formato = regex   # para las pruebas (tests/test_ruteo_b1.py modela quién atiende cada botón)
+    return handle
+
+
+def registrar(app, duenos, final):
+    """Registra los botones de TABLA en su orden y `final` (main.handle_button) al último, para todo lo demás. `duenos`: primer
+    prefijo de la fila → handler o (handler, formato estricto). Una fila sin dueño (un módulo que no se pudo importar) no se
+    registra: sus botones siguen a `final`, como antes."""
+    from telegram.ext import CallbackQueryHandler
+    primeros = {fila[0] for fila in TABLA}
+    for k in sorted(set(duenos) - primeros):
+        logger.warning("botón %s sin fila en ruteo_botones.TABLA: no se registra", k)
+    for fila in TABLA:
+        d = duenos.get(fila[0])
+        if d is None:
+            continue
+        handler, formato = d if isinstance(d, tuple) else (d, None)
+        app.add_handler(CallbackQueryHandler(con_formato(handler, formato, final), pattern=patron(fila)))
+    app.add_handler(CallbackQueryHandler(final))

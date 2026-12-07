@@ -47,7 +47,7 @@ import sys
 import tempfile
 
 from telegram import Update
-from telegram.ext import CallbackQueryHandler, CommandHandler, ContextTypes, MessageHandler, filters
+from telegram.ext import CommandHandler, ContextTypes, MessageHandler, filters
 
 import agenda_reunion_bot as _AB
 
@@ -560,12 +560,21 @@ def hacer_handler_tablero():
     return handle
 
 
+# Jefe v3 (25/11/2026): los botones del tablero fijo. Sin tablero en el harness (JEFE_TABLERO apagada) ningún mensaje los lleva.
+PATRON_TABLERO = r"^jen_(ver|fr|re):\d+$"
+
+
+def botones(fallback_texto):
+    """Para ruteo_botones.TABLA (B1.2): jfd_ (directivas) y jen_ (tablero, con su formato estricto)."""
+    return {"jfd_": hacer_handler_boton(fallback_texto), "jen_": (hacer_handler_tablero(), PATRON_TABLERO)}
+
+
 def registrar(app, *, transcribir, fallback_texto, fallback_media, pausado=None, fallback_foto=None):
     """Registra los handlers. Llamar DESPUÉS de registrar agenda_reunion_bot y ANTES de `handle_link` y `handle_evento_media`:
-    dentro de un mismo grupo gana el primero que coincide, y estos solo coinciden con lo que es para el Jefe."""
+    dentro de un mismo grupo gana el primero que coincide, y estos solo coinciden con lo que es para el Jefe. Los botones
+    (jfd_, jen_) los registra ruteo_botones con botones() (B1.2)."""
     _LINK["f"] = fallback_texto                  # el camino del link pegado solo (handle_link): los links que deriva el Jefe
     app.add_handler(CommandHandler("jefe", cmd_jefe))
-    app.add_handler(CallbackQueryHandler(hacer_handler_boton(fallback_texto), pattern=r"^jfd_"))
     privado = filters.ChatType.PRIVATE
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND & ~filters.UpdateType.EDITED & privado & FiltroTexto(),
                                    hacer_handler_texto(fallback_texto, pausado, link=fallback_texto)))
@@ -574,6 +583,4 @@ def registrar(app, *, transcribir, fallback_texto, fallback_media, pausado=None,
     if fallback_foto is not None:            # 27/11: «Jefe, poné esta foto en <link>» con la foto adjunta
         app.add_handler(MessageHandler(filters.PHOTO & ~filters.UpdateType.EDITED & privado & FiltroFoto(),
                                        hacer_handler_foto(fallback_foto, pausado, link=fallback_texto)))
-    # Jefe v3 (25/11/2026): los botones del tablero fijo. Sin tablero en el harness (JEFE_TABLERO apagada) ningún mensaje los lleva.
-    app.add_handler(CallbackQueryHandler(hacer_handler_tablero(), pattern=r"^jen_(ver|fr|re):\d+$"))
     logger.info("directivas al Jefe registradas (JEFE_DIRECTIVAS=%s)", modo())

@@ -137,8 +137,9 @@ def test_main_py_usa_pausado_en_todos_los_lugares_de_bot_paused():
     # el despacho de los botones del harness va ANTES del de h_bol_ (que contesta «botón viejo»)
     i = src.index('if query.data.startswith(("h_bv2_", "h_bhg_", "h_ea_")):')
     assert i < src.index('if query.data.startswith("h_bol_"):') and "await _panel.boton_harness(query)" in src[i:i + 200]
-    # /estado y /pausa registrados antes del handle_button general
-    assert src.index("_panel.registrar(app)") < src.index("app.add_handler(CallbackQueryHandler(handle_button))")
+    # /estado y /pausa registrados, y sus botones juntados para ruteo_botones (B1.2), antes del handle_button general
+    i_fin = src.index("_rb.registrar(app, _botones, handle_button)")
+    assert src.index("_panel.registrar(app)") < src.index("_botones = dict(_panel.botones())") < i_fin
 
 
 def test_estado_y_pausa_estan_en_el_menu():
@@ -148,13 +149,16 @@ def test_estado_y_pausa_estan_en_el_menu():
 
 
 def test_registrar_agrega_los_comandos_y_los_botones_pz_y_h_pesos():
-    from telegram.ext import Application, CallbackQueryHandler, CommandHandler
+    """B1.2: registrar() pone los comandos; los botones pz_ y h_pesos los registra ruteo_botones, primeros de su TABLA."""
+    from telegram.ext import Application, CommandHandler
+    import ruteo_botones as RBT
     app = Application.builder().token("1:x").build()
     B.registrar(app)
     hs = app.handlers[0]
-    assert [type(x) for x in hs] == [CommandHandler, CommandHandler, CallbackQueryHandler, CommandHandler, CallbackQueryHandler]
+    assert [type(x) for x in hs] == [CommandHandler, CommandHandler, CommandHandler]
     assert {c for x in hs if isinstance(x, CommandHandler) for c in x.commands} == {"estado", "pausa", "pesos"}
-    assert [x.pattern.pattern for x in hs if isinstance(x, CallbackQueryHandler)] == ["^pz_", "^h_pesos"]
+    assert B.botones() == {"pz_": B.boton_pausa, "h_pesos": B.boton_pesos}
+    assert [RBT.patron(f) for f in RBT.TABLA[:2]] == ["^pz_", "^h_pesos"]
 
 
 # ═══ 2. /pausa con la bandera prendida ═══════════════════════════════════════════════════════════════════════════════

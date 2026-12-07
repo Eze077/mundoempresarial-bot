@@ -495,10 +495,13 @@ async def boton_pesos(update, context):
 
 
 def registrar(app):
-    """Registra /estado, /pausa, /pesos y los botones pz_ y h_pesos (antes del handle_button general)."""
-    from telegram.ext import CallbackQueryHandler, CommandHandler
+    """Registra /estado, /pausa y /pesos. Sus botones (pz_, h_pesos) los registra ruteo_botones con botones() (B1.2)."""
+    from telegram.ext import CommandHandler
     app.add_handler(CommandHandler("estado", cmd_estado))
     app.add_handler(CommandHandler("pausa", cmd_pausa))
-    app.add_handler(CallbackQueryHandler(boton_pausa, pattern="^pz_"))
     app.add_handler(CommandHandler("pesos", cmd_pesos))
-    app.add_handler(CallbackQueryHandler(boton_pesos, pattern="^h_pesos"))
+
+
+def botones():
+    """Para ruteo_botones.TABLA (B1.2): primer prefijo → handler."""
+    return {"pz_": boton_pausa, "h_pesos": boton_pesos}

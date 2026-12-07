@@ -56,7 +56,7 @@ import types
 from contextlib import closing
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
-from telegram.ext import CallbackQueryHandler, CommandHandler, MessageHandler, filters
+from telegram.ext import CommandHandler, MessageHandler, filters
 
 import agenda_reunion_bot as _AB
 import comandos_menu
@@ -899,16 +899,24 @@ class FiltroDocumento(_Suelto):
         return getattr(m, "document", None) is not None
 
 
+PATRON_BOTON = r"^gv2_(g|j|v|x|n):\d+$"
+
+
+def botones():
+    """Para ruteo_botones.TABLA (B1.2): los botones gv2_, con su formato estricto."""
+    return {"gv2_": (boton, PATRON_BOTON)}
+
+
 def registrar(app, *, transcribir, link, media, foto, documento, pausado, hilo, url_kind, es_columna, scrape=None, opinion=None):
-    """Registra /guardados, sus botones gv2_ y las entradas. Llamar DESPUÉS de la reunión de agenda (que captura primero con la
-    reunión abierta) y ANTES de las directivas al Jefe (su filtro de audios toma cualquier voz) y de handle_link y compañía.
+    """Registra /guardados y las entradas (sus botones gv2_, ruteo_botones con botones()). Llamar DESPUÉS de la reunión de
+    agenda (que captura primero con la reunión abierta) y ANTES de las directivas al Jefe (su filtro de audios toma cualquier
+    voz) y de handle_link y compañía.
     `scrape` y `opinion` (main.scrape y main.es_entrevista_opinion): para ver si un link + texto sería capa 3."""
     _DEP.update(transcribir=transcribir, link=link, media=media, foto=foto, documento=documento, pausado=pausado, hilo=hilo,
                 url_kind=url_kind, es_columna=es_columna, scrape=scrape, opinion=opinion)
     privado = filters.ChatType.PRIVATE
     nuevo = ~filters.UpdateType.EDITED
     app.add_handler(CommandHandler("guardados", cmd_guardados))
-    app.add_handler(CallbackQueryHandler(boton, pattern=r"^gv2_(g|j|v|x|n):\d+$"))
     app.add_handler(MessageHandler(filters.VOICE & privado & nuevo & FiltroVoz(), h_voz))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND & privado & nuevo & FiltroTexto(), h_texto))
     app.add_handler(MessageHandler(privado & nuevo & FiltroCaptionReenviado(), h_reenviado_con_caption))
