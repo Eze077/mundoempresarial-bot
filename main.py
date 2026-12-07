@@ -4326,9 +4326,6 @@ def _b1_medir(user_data, texto) -> None:
 
 async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE):
     global ADMIN_CHAT_ID
-    # Ignorar mensajes de canales (el bot es admin del canal; no debe procesar sus posts)
-    if update.message and update.message.chat.type == "channel":
-        return
     if _pausado():
         await update.message.reply_text(_txt_pausado())
         return
@@ -16197,9 +16194,7 @@ def _chunks(s: str, n: int = 3900) -> list:
     return out or [""]
 
 
-_NM_ESPERAS = ("awaiting_nota_manual_title", "awaiting_nota_manual_bajada",
-               "awaiting_nota_manual_tags", "awaiting_nota_manual_sched",
-               "awaiting_nm_enfoque", "awaiting_nm_ajuste")
+_NM_ESPERAS = ("awaiting_nm_enfoque", "awaiting_nm_ajuste")
 
 
 def _nm_espera(context, flag: str = None):
