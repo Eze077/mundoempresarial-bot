@@ -9,6 +9,11 @@ bot (repo público), así que su lista va fija acá, en HARNESS. Para ver si que
 Sale con 0 si coincide y con 1 si no, y dice qué plantillas sumar o sacar de HARNESS. La prueba
 `test_lista_del_harness_al_dia` hace lo mismo cuando hay una copia del harness al lado (HARNESS_DIR_PRUEBA o ../me-harness).
 
+Vigilancia (pendiente, fuera de este repo): para que la mire la guarda de frenado, sumar `tests/test_ruteo_b1.py` a PRUEBAS del
+hook pre-push del bot, a la lista del workflow guarda_frenadas_bot.yml de me-harness y a la copia del hook en la skill
+verificar-antes-de-terminar. Los tres ya pasan HARNESS_DIR_PRUEBA; el archivo no tiene pruebas salteadas con el harness (sus
+xfail no cuentan como «skipped»).
+
 Una «plantilla» es el callback_data con `{}` donde va un valor (f"h_cur_kw_add:{job_id}" → "h_cur_kw_add:{}"). Quedan afuera los
 que se arman enteros en tiempo de ejecución (una variable, o f"{a}:{b}"): no se pueden rutear sin correr el código. Jarvis tiene
 su propio bot y no pasa por este ruteo: sus archivos no se leen."""
