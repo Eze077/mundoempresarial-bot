@@ -329,7 +329,8 @@ def _derivador(update, context, link):
 def hacer_handler_texto(fallback, pausado=None, link=None):
     """`link`: el camino del link pegado solo (handle_link); por defecto, `fallback` (en main.py es el mismo)."""
     async def handle(update: Update, context: ContextTypes.DEFAULT_TYPE):
-        if (pausado and pausado()) or _AB.en_otro_flujo(context.user_data, "jefe"):    # B1.4: una pregunta no se lo come
+        if (pausado and pausado()) or _AB.en_otro_flujo(context.user_data, "jefe", mensaje=update.message):   # B1.4: una
+            # pregunta no se lo come (salvo que sea un reply a ella: es su respuesta)
             return await fallback(update, context)
         texto = (update.message.text or "").strip()
         canal = "jefe" if empieza_con_jefe(texto) else "respuesta"

@@ -123,9 +123,9 @@ def en_otro_flujo(user_data, tipo="texto", texto=None, mensaje=None) -> bool:
     no es de la reunión y sigue su camino.
     B1.1 (7/12/2026): con la bandera B1_ESPERAS lo decide esperas_bot.py, que conoce cada espera (las auxiliares no cuentan;
     las de solo foto, solo con `tipo="foto"`). Apagada, la regla de prefijo de siempre y `tipo` no pesa.
-    B1.4 (8/12/2026): con B1_DIRIGIDO, esperas_bot.se_lo_queda: lo dirigido (`tipo` "jefe", "audio", "foto", o un link de
-    noticia en `texto` / `mensaje`) sigue a su destino aunque haya una pregunta abierta. Sin B1_DIRIGIDO, `texto` y `mensaje`
-    no pesan y "jefe" / "audio" cuentan como "texto"."""
+    B1.4 (8/12/2026): con B1_DIRIGIDO (y B1_ESPERAS_2, que necesita), esperas_bot.se_lo_queda: lo dirigido (`tipo` "jefe",
+    "audio", "foto", o un link de noticia en `texto` / `mensaje`) sigue a su destino aunque haya una pregunta abierta, salvo
+    un reply a la pregunta (`mensaje`). Sin las dos, `texto` y `mensaje` no pesan y "jefe" / "audio" cuentan como "texto"."""
     if esperas_bot.dirigido():
         return esperas_bot.se_lo_queda(user_data, tipo, texto, mensaje)
     if esperas_bot.activo():

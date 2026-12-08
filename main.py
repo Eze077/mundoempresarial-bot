@@ -12134,9 +12134,13 @@ async def handle_photo_message(update: Update, context: ContextTypes.DEFAULT_TYP
 
     # ── Flujo edición de nota existente ─────────────────────────────────────
     if not context.user_data.get("waiting_for_edit_photo"):
-        if _esp.dirigido():   # B1.4 (regla del 30/11): ninguna foto de Leo sin respuesta
-            await update.message.reply_text(_txt_pausado() if _pausado() else
-                                            "📷 Recibí la foto, pero no te estaba pidiendo ninguna: no hice nada con ella.")
+        if _esp.dirigido():   # B1.4 (regla del 30/11): ninguna foto de Leo sin respuesta; un álbum, una sola línea
+            _album = getattr(update.message, "media_group_id", None)
+            if _album is None or context.user_data.get("b1_album_avisado") != _album:
+                if _album is not None:
+                    context.user_data["b1_album_avisado"] = _album
+                await update.message.reply_text(_txt_pausado() if _pausado() else
+                                                "📷 Recibí la foto, pero no te estaba pidiendo ninguna: no hice nada con ella.")
         return
     post = context.user_data.get("edit_post")
     if not post:
@@ -18327,6 +18331,7 @@ def main():
             _esp.instalar_anclas()
         except Exception as _e_anc:   # el bot arranca igual, sin anclas: un reply a una pregunta vieja no la despierta
             logger.warning("esperas: sin anclas de reply (%s)", type(_e_anc).__name__)
+    _esp.aviso_al_arrancar()   # B1.4: B1_DIRIGIDO sin B1_ESPERAS_2 no tiene efecto (un warning acá, ninguno por mensaje)
     app.add_handler(CommandHandler("borrar", cmd_borrar))
     app.add_handler(CommandHandler("editar", cmd_editar))
     app.add_handler(CommandHandler("hilo", cmd_hilo))
