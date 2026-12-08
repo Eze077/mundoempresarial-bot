@@ -14,7 +14,8 @@ hook pre-push del bot, a la lista del workflow guarda_frenadas_bot.yml de me-har
 verificar-antes-de-terminar. Los tres ya pasan HARNESS_DIR_PRUEBA; el archivo no tiene pruebas salteadas con el harness (sus
 xfail no cuentan como «skipped»).
 
-Una «plantilla» es el callback_data con `{}` donde va un valor (f"h_cur_kw_add:{job_id}" → "h_cur_kw_add:{}"). Quedan afuera los
+Una «plantilla» es el callback_data con `{}` donde va un valor (f"h_cur_kw_add:{job_id}" → "h_cur_kw_add:{}"); un `A if c else B`
+da las de sus dos ramas (f"h_vent_skip:{t}" if t else f"h_evt_no:{e}" → las dos, desde el 8/12/2026). Quedan afuera los
 que se arman enteros en tiempo de ejecución (una variable, o f"{a}:{b}"): no se pueden rutear sin correr el código. Jarvis tiene
 su propio bot y no pasa por este ruteo: sus archivos no se leen."""
 import ast
@@ -105,6 +106,13 @@ def _plantilla(v, cts=None):
     return None if (not s or s.startswith("{}")) else s
 
 
+def _ramas(v):
+    """Un `A if c else B` (también anidado) da sus dos ramas, cada una con su plantilla; lo demás, él mismo."""
+    if isinstance(v, ast.IfExp):
+        return _ramas(v.body) + _ramas(v.orelse)
+    return [v]
+
+
 _FORMA = re.compile(r"^[a-z][a-z0-9]*_[a-z0-9_]*(?::|$)")    # «jfd_si:{}:{}»: para los `_boton(texto, data)` del harness
 
 
@@ -148,9 +156,9 @@ def plantillas(raiz, recursivo=False):
             continue
         cts = _constantes(arbol)
         for v, forma in _valores(arbol):
-            s = _plantilla(v, cts)
-            if s is not None and (not forma or _FORMA.match(s)):
-                out.setdefault(s, []).append(rel)
+            for s in (_plantilla(r, cts) for r in _ramas(v)):
+                if s is not None and (not forma or _FORMA.match(s)):
+                    out.setdefault(s, []).append(rel)
     return out
 
 

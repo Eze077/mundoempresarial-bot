@@ -370,6 +370,15 @@ def test_lista_del_harness_al_dia():
     assert (faltan, sobran) == ([], []), "la lista del harness cambió: corré python tests/ruteo_b1_botones.py %s" % d
 
 
+def test_el_lector_da_las_dos_ramas_de_un_if_else(tmp_path):
+    """Un callback_data `A if c else B` (también anidado) da las plantillas de las dos ramas (el «No esta vez» de las
+    efemérides del harness, 8/12/2026)."""
+    (tmp_path / "botones.py").write_text(
+        'b = [{"text": "Sí", "callback_data": f"aa:{x}" if c else f"bb:{y}"},\n'
+        '     {"text": "No", "callback_data": f"cc:{x}" if c else ("dd:fijo" if d else f"ee:{x}:{y}")}]\n', encoding="utf-8")
+    assert sorted(RB.plantillas(str(tmp_path))) == ["aa:{}", "bb:{}", "cc:{}", "dd:fijo", "ee:{}:{}"]
+
+
 # ══ 3: la matriz de entradas × estados ════════════════════════════════════════════════════════════════════════════════
 
 def claves_de_handle_link(fuente):
