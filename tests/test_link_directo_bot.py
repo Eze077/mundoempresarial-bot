@@ -429,7 +429,8 @@ def test_main_py_no_aplica_el_aprendizaje_ni_dice_ok_si_confirm_cola_no_cambio_n
 # ── que main.py esté cableado como corresponde ─────────────────────────────────
 
 def test_main_py_usa_el_resolver_en_los_dos_caminos_del_link_externo_y_maneja_el_boton():
-    src = open(os.path.join(RAIZ_BOT, "main.py"), encoding="utf-8").read()
+    # B1.5: las ramas de las esperas de handle_link (la del título del link sin título, _jid_mh) viven en esperas_texto.py
+    src = "\n".join(open(os.path.join(RAIZ_BOT, f), encoding="utf-8").read() for f in ("main.py", "esperas_texto.py"))
     assert src.count("await _link_leo_resolver(update, job_id_hl)") == 1
     assert src.count("await _link_leo_resolver(update, _jid_mh)") == 1
     assert 'action == "h_cur_frenar"' in src and "_ldb_f.frenar(query, int(arg))" in src

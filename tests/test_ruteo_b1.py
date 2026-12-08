@@ -26,6 +26,9 @@ Arma la Application con el main() REAL (todos los registrar(), en su orden) sin 
      abierta (MATRIZ_B1_DIRIGIDO); un reply a la pregunta es su respuesta. Las reglas (a) qué es un link de noticia y (b) qué
      es para el Jefe, (c) lo que se quedan los modos y las preguntas de foto o audio, (d) una línea para lo dirigido que nadie
      toma (una por álbum), y los dos casos de Leo, en seco, con los handlers de verdad.
+ 12. B1.5: las ramas de las esperas de texto salieron de handle_link a esperas_texto.py (una función por espera, en el orden de
+     siempre); main.py las ata a sus globals sin importar main. Lo que leía handle_link con ast (3, 4, 6) lo lee abierto: el
+     `for` de las ramas se abre en sus cuerpos. La comparación con el handle_link de antes es tests/b15_mudanza.py.
 
 1 y 2 están en tests/ruteo_b1_esperado.txt. Si cambia a propósito: RUTEO_B1_REGENERAR=1 lo reescribe; el diff del archivo en el
 commit muestra qué cambió de dueño. Sin red, sin Telegram, sin harness (salvo la prueba que compara la lista fija con una copia
@@ -53,6 +56,7 @@ sys.path.insert(0, RAIZ_BOT)
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import esperas_bot  # noqa: E402
+import esperas_texto  # noqa: E402
 import ruteo_b1_botones as RB  # noqa: E402
 import ruteo_botones as RBT  # noqa: E402
 
@@ -399,12 +403,44 @@ def test_el_lector_da_las_dos_ramas_de_un_if_else(tmp_path):
 
 # ══ 3: la matriz de entradas × estados ════════════════════════════════════════════════════════════════════════════════
 
+def _fuente_esperas_texto():
+    with open(os.path.join(RAIZ_BOT, "esperas_texto.py"), encoding="utf-8") as f:
+        return f.read()
+
+
+def cuerpo_de_handle_link(fuente):
+    """Las sentencias de primer nivel que evalúa handle_link (de main.py, `fuente`), en su orden. Desde B1.5 sus ramas viven en
+    esperas_texto.py: el `for _rama in _ESPERAS_TEXTO` se abre en los cuerpos de las funciones de esperas_texto.ORDEN, en ese
+    orden y sin el `return NotImplemented` del final, como estaban antes adentro de handle_link."""
+    fn = next(n for n in ast.walk(ast.parse(fuente)) if isinstance(n, ast.AsyncFunctionDef) and n.name == "handle_link")
+    et = ast.parse(_fuente_esperas_texto())
+    funcs = {n.name: n for n in et.body if isinstance(n, ast.AsyncFunctionDef)}
+    orden = next(n.value for n in et.body if isinstance(n, ast.Assign) and ast.unparse(n.targets[0]) == "ORDEN")
+    out = []
+    for st in fn.body:
+        if isinstance(st, ast.For) and ast.unparse(st.iter) == "_ESPERAS_TEXTO":
+            for e in orden.elts:
+                assert ast.unparse(funcs[e.id].body[-1]) == "return NotImplemented", e.id
+                out += funcs[e.id].body[:-1]
+        else:
+            out.append(st)
+    return out
+
+
+def _handle_link_abierta():
+    """handle_link con sus ramas adentro (cuerpo_de_handle_link), para mirarle los literales."""
+    return ast.Module(body=cuerpo_de_handle_link(_fuente_main()), type_ignores=[])
+
+
 def claves_de_handle_link(fuente):
     """(clave, se mira con «is not None») de cada rama de arriba de handle_link que mira user_data, en su orden: la primera
     abierta se come el texto. Las de f-string (f"awaiting_vv_{c}" for c in ("titulo", …)) se abren en sus cuatro claves."""
-    fn = next(n for n in ast.walk(ast.parse(fuente)) if isinstance(n, ast.AsyncFunctionDef) and n.name == "handle_link")
+    return _claves_de(cuerpo_de_handle_link(fuente))
+
+
+def _claves_de(sentencias):
     out = []
-    for st in fn.body:
+    for st in sentencias:
         if not isinstance(st, (ast.If, ast.Assign)):
             continue
         nodo = st.test if isinstance(st, ast.If) else st.value
@@ -999,7 +1035,7 @@ def _literales(nodo):
 
 def test_las_de_solo_foto_las_mira_handle_photo_message_y_no_handle_link():
     assert set(esperas_bot.FOTO) <= _literales(_funcion("handle_photo_message"))
-    assert not set(esperas_bot.FOTO) & _literales(_funcion("handle_link"))
+    assert not set(esperas_bot.FOTO) & _literales(_handle_link_abierta())
     assert not set(esperas_bot.FOTO) & _literales(_funcion("handle_evento_media"))
     assert not set(esperas_bot.FOTO) & _literales(_funcion("handle_document"))
 
@@ -1008,7 +1044,7 @@ def test_las_auxiliares_no_son_ramas_de_handle_link():
     """handle_link las lee DENTRO de la rama de su espera (para rehacer el panel), nunca como condición de una rama."""
     ramas = {k for k, _ in claves_de_handle_link(_fuente_main())}
     assert not set(_auxiliares()) & ramas
-    assert set(_auxiliares()) <= _literales(_funcion("handle_link"))
+    assert set(_auxiliares()) <= _literales(_handle_link_abierta())
 
 
 @pytest.mark.parametrize("ud,clave", [
@@ -2172,9 +2208,10 @@ def test_b14_prendida_la_matriz(mesa, monkeypatch, reloj, esperas):
 def test_b14_lo_primero_de_handle_link_es_lo_que_modela_la_mesa():
     """La mesa reemplaza handle_link por un espía que modela su comienzo (esperas_bot.desvio antes de las esperas): acá se ata
     ese modelo a main.py, y la de abajo corre el handle_link de verdad."""
-    cuerpo = [ast.unparse(st) for st in _funcion("handle_link").body[:5]]
-    assert cuerpo[2] == "text_in = update.message.text.strip()" and cuerpo[4] == "_b1_medir(context.user_data, text_in)"
-    assert cuerpo[3].startswith("if _esp.dirigido():\n    _dsv = _esp.desvio(context.user_data, text_in, update.message)\n"
+    cuerpo = [ast.unparse(st) for st in _funcion("handle_link").body[:4]]     # B1.5: sin el `global ADMIN_CHAT_ID` de arriba
+    assert cuerpo[0].startswith("if _pausado():")
+    assert cuerpo[1] == "text_in = update.message.text.strip()" and cuerpo[3] == "_b1_medir(context.user_data, text_in)"
+    assert cuerpo[2].startswith("if _esp.dirigido():\n    _dsv = _esp.desvio(context.user_data, text_in, update.message)\n"
                                 "    if _dsv and _dsv[0] == 'link':\n        await _link_camino(update, context, text_in)\n"
                                 "        return\n    if _dsv:\n")
     camino = _funcion("_link_camino")
@@ -2501,3 +2538,68 @@ def test_b14_responde_a_mira_solo_las_anclas_de_esa_pregunta_despierta(monkeypat
     assert not esperas_bot.responde_a(ud, "awaiting_brief_title_for", otro) and esperas_bot.desvio(ud, URL, otro)[0] == "link"
     assert not esperas_bot.responde_a(ud, "awaiting_brief_title_for", _Msg({"text": URL}, [])) and \
         not esperas_bot.responde_a({}, "awaiting_brief_title_for", m)
+
+
+# ══ 12: B1.5, las ramas de las esperas de texto en esperas_texto.py ════════════════════════════════════════════════════
+
+GRUPOS_B15 = {"awaiting_vv_panel": ["awaiting_vv_titulo", "awaiting_vv_placa", "awaiting_vv_enfoque", "awaiting_vv_links"],
+              "awaiting_efem": ["awaiting_efem_nombre", "awaiting_efem_fecha", "awaiting_efem_angulo", "awaiting_efem_segmento"]}
+
+
+def test_b15_cada_espera_de_texto_tiene_su_rama_y_en_el_orden_de_siempre():
+    """esperas_texto.RAMAS: cada espera de esperas_bot.TEXTO → la función que la atiende (se llama como ella; las cuatro del
+    panel de /vivo y las cuatro de las efemérides comparten la suya, como antes), ni una más ni una menos. En ORDEN salen en
+    el orden de TEXTO, con el guardado del chat del operador en su lugar, y cada una mira exactamente sus esperas."""
+    ET = esperas_texto
+    assert list(ET.RAMAS) == list(esperas_bot.TEXTO)
+    vistas = list(dict.fromkeys(ET.RAMAS.values()))
+    assert [f for f in ET.ORDEN if f in vistas] == vistas
+    assert [f.__name__ for f in ET.ORDEN if f not in vistas] == ["chat_del_operador"]
+    arbol = {n.name: n for n in ast.parse(_fuente_esperas_texto()).body if isinstance(n, ast.AsyncFunctionDef)}
+    for f in ET.ORDEN:
+        suyas = [k for k, g in ET.RAMAS.items() if g is f]
+        assert suyas == GRUPOS_B15.get(f.__name__, [f.__name__] if suyas else [])
+        assert [k for k, _ in _claves_de(arbol[f.__name__].body)] == suyas, f.__name__
+
+
+def test_b15_handle_link_es_pausa_espera_link():
+    """handle_link quedó como pausa → (B1.4) lo dirigido → la medición → las esperas, en su orden → el camino del link."""
+    cuerpo = [ast.unparse(st) for st in _funcion("handle_link").body]
+    assert len(cuerpo) == 6
+    assert cuerpo[0].startswith("if _pausado():") and cuerpo[2].startswith("if _esp.dirigido():")
+    assert cuerpo[4] == ("for _rama in _ESPERAS_TEXTO:\n    if await _rama(update, context, text_in) is not NotImplemented:\n"
+                         "        return")
+    assert cuerpo[5] == "await _link_camino(update, context, text_in)"
+
+
+def test_b15_esperas_texto_no_importa_main():
+    """En producción main.py corre como __main__: un `import main` desde esperas_texto cargaría otra copia del bot, con otros
+    globals. Las ramas usan los nombres de main.py porque main.py se las ata (atar(globals()))."""
+    arbol = ast.parse(_fuente_esperas_texto())
+    mods = {a.name.split(".")[0] for n in ast.walk(arbol) if isinstance(n, ast.Import) for a in n.names} | \
+        {(n.module or "").split(".")[0] for n in ast.walk(arbol) if isinstance(n, ast.ImportFrom)}
+    assert not mods & {"main", "__main__"}
+    assert [ast.unparse(n) for n in arbol.body if isinstance(n, (ast.Import, ast.ImportFrom))] == ["import types"]
+
+
+def test_b15_main_las_ata_a_sus_globals(main, monkeypatch):
+    """main._ESPERAS_TEXTO: las mismas funciones (mismo código, en ORDEN) con los globals de main.py; lo que una prueba (o
+    producción, como __main__) tiene en main es lo que ven las ramas."""
+    assert [g.__name__ for g in main._ESPERAS_TEXTO] == [f.__name__ for f in esperas_texto.ORDEN]
+    for g, f in zip(main._ESPERAS_TEXTO, esperas_texto.ORDEN):
+        assert g.__code__ is f.__code__ and g.__globals__ is vars(main)
+    guardados = []
+    monkeypatch.setattr(main, "ADMIN_CHAT_ID", "")
+    monkeypatch.setattr(main, "_persist_admin_chat_id", guardados.append)
+    chat = next(g for g in main._ESPERAS_TEXTO if g.__name__ == "chat_del_operador")
+    msg = _Msg({"text": "hola"}, [])
+    assert run(chat(NS(message=msg, effective_message=msg), NS(user_data={}, chat_data={}), "hola")) is NotImplemented
+    assert guardados == [str(CHAT)]
+
+
+def test_b15_sin_espera_ninguna_rama_lo_toma_ni_toca_nada(main):
+    """Sin ninguna espera abierta cada rama devuelve NotImplemented («no me toca»), no contesta nada y no toca user_data."""
+    ud, msg = {}, _Msg({"text": "Mañana miramos el dólar"}, [])
+    for g in main._ESPERAS_TEXTO:
+        assert run(g(NS(message=msg, effective_message=msg), NS(user_data=ud, chat_data={}), msg.text)) is NotImplemented, g
+    assert ud == {} and msg.enviados == []

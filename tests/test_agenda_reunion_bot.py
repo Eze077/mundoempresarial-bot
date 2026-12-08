@@ -421,7 +421,8 @@ def test_las_claves_waiting_y_awaiting_del_main_estan_cubiertas():
     """Cualquier clave `waiting*`/`awaiting*` que main.py use hoy o mañana queda cubierta por el prefijo."""
     import re
     raiz = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    claves = set(re.findall(r'["\']((?:waiting|awaiting)[a-z_0-9]*)["\']', open(os.path.join(raiz, "main.py"), encoding="utf-8").read()))
+    fuentes = "\n".join(open(os.path.join(raiz, f), encoding="utf-8").read() for f in ("main.py", "esperas_texto.py"))   # B1.5
+    claves = set(re.findall(r'["\']((?:waiting|awaiting)[a-z_0-9]*)["\']', fuentes))
     assert len(claves) > 55          # 59 desde B1.2 (se fueron las dos de 🕐 Reprogramar de /programadas)
     assert all(B.en_otro_flujo({k: True}) for k in claves)
 

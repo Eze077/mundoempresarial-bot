@@ -19,7 +19,7 @@ import notas_harness as nh  # noqa: E402
 # ── lo que se borró ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
 def test_el_boton_publicar_sin_foto_ya_no_existe():
-    src = open(os.path.join(RAIZ_BOT, "main.py"), encoding="utf-8").read()
+    src = "\n".join(open(os.path.join(RAIZ_BOT, _f), encoding="utf-8").read() for _f in ("main.py", "esperas_texto.py"))   # B1.5: y las ramas de handle_link
     for viejo in ("h_img_skip", "skip_image", "Publicar sin foto", "publicando sin imagen"):
         assert viejo not in src, viejo
     for queda in ('action_img == "h_img_search"', 'action_img == "h_img_url"', 'action_img == "h_img_wpid"',
@@ -29,7 +29,7 @@ def test_el_boton_publicar_sin_foto_ya_no_existe():
 
 def test_cada_escritura_de_etapa_o_content_de_los_grupos_A_B_C_E_pasa_por_notas_harness():
     """Las 13 escrituras viejas siguen (bandera apagada), pero cada una detrás de un `_nh.cambiar`/`_save_state` que corre antes."""
-    src = open(os.path.join(RAIZ_BOT, "main.py"), encoding="utf-8").read()
+    src = "\n".join(open(os.path.join(RAIZ_BOT, _f), encoding="utf-8").read() for _f in ("main.py", "esperas_texto.py"))   # B1.5: y las ramas de handle_link
     assert src.count("_nh.cambiar(") >= 20 and src.count("_nh.no_se_movio(") >= 30
     assert "import notas_harness as _nh" in src
 
@@ -37,7 +37,7 @@ def test_cada_escritura_de_etapa_o_content_de_los_grupos_A_B_C_E_pasa_por_notas_
 def test_los_botones_que_mueven_la_etapa_miran_desde_donde():
     """Revisión de B2.1 (🟡1 y 🟡4): la guarda de frenado no cubre un botón viejo sobre una nota que ya salió (o que volvió al
     circuito porque Leo reenvió el link). Cada uno dice desde qué etapas puede mover la nota."""
-    src = open(os.path.join(RAIZ_BOT, "main.py"), encoding="utf-8").read()
+    src = "\n".join(open(os.path.join(RAIZ_BOT, _f), encoding="utf-8").read() for _f in ("main.py", "esperas_texto.py"))   # B1.5: y las ramas de handle_link
     assert src.count('desde=("descubrimiento",)') == 2                  # /edito: promover y descartar
     assert src.count("excepto=_nh.TERMINALES") == 1                     # cancelar un pendiente o una programada
     assert src.count("desde=_nh.DESDE_FOTO") == 3                       # h_img_wpid, h_img_use y la foto después de h_img_url

@@ -7,7 +7,7 @@ RAIZ_BOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 def _src():
-    return open(os.path.join(RAIZ_BOT, "main.py"), encoding="utf-8").read()
+    return "\n".join(open(os.path.join(RAIZ_BOT, _f), encoding="utf-8").read() for _f in ("main.py", "esperas_texto.py"))   # B1.5: y las ramas de handle_link
 
 
 def test_no_queda_el_flujo_viejo():

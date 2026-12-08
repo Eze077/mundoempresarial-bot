@@ -26,8 +26,8 @@ RUTA = "/opt/me-harness/harness.db"
 
 
 def _fuente():
-    with open(os.path.join(RAIZ_BOT, "main.py"), encoding="utf-8") as f:
-        return f.read()
+    # B1.5: con las ramas de las esperas de handle_link, que viven en esperas_texto.py
+    return "\n".join(open(os.path.join(RAIZ_BOT, _f), encoding="utf-8").read() for _f in ("main.py", "esperas_texto.py"))
 
 
 @pytest.fixture

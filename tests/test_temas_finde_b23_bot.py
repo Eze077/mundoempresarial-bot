@@ -339,7 +339,7 @@ def test_apagada_no_toca_el_broker(bot):
 
 def test_el_bloque_muerto_de_etiquetas_en_la_cola_ya_no_esta():
     """awaiting_cola_tags_for: nadie lo ponía (B2.3 lo borró en vez de pasarlo por el broker)."""
-    src = open(os.path.join(RAIZ_BOT, "main.py"), encoding="utf-8").read()
+    src = "\n".join(open(os.path.join(RAIZ_BOT, _f), encoding="utf-8").read() for _f in ("main.py", "esperas_texto.py"))   # B1.5: y las ramas de handle_link
     assert "awaiting_cola_tags_for" not in src
 
 

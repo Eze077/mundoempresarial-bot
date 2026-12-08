@@ -111,16 +111,21 @@ def test_restaurar_titulo():
 
 def test_cada_escritura_de_los_grupos_D_F_G_H_pasa_por_notas_harness():
     """Las escrituras viejas siguen (NOTAS_HARNESS_2 apagada), cada una detrás de un `_nh.cambiar`/`_nh.alta` que corre antes."""
-    src = open(os.path.join(RAIZ_BOT, "main.py"), encoding="utf-8").read()
-    assert src.count("decidir=_nh.fijar_titulo(") == 3                    # briefing, tarjeta («título: …») y cola
-    assert src.count("decidir=_nh.restaurar_titulo()") == 1
-    assert src.count("decidir=_orto_decidir") == 1
-    assert src.count('columnas={"instructions": text_in}') == 1
-    assert src.count('columnas={"instructions": instr} if instr else {}') == 1
-    assert src.count('columnas={"hilo": _nuevo_hilo}') == 1
-    assert src.count("_nh.alta(") == 2                                   # tweet y evento
+    # B1.5: las ramas de las esperas de handle_link viven en esperas_texto.py: se cuentan los dos archivos, cada uno por su lado
+    srcs = [open(os.path.join(RAIZ_BOT, f), encoding="utf-8").read() for f in ("main.py", "esperas_texto.py")]
+
+    def cuenta(s):
+        return sum(src.count(s) for src in srcs)
+    assert cuenta("decidir=_nh.fijar_titulo(") == 3                       # briefing, tarjeta («título: …») y cola
+    assert cuenta("decidir=_nh.restaurar_titulo()") == 1
+    assert cuenta("decidir=_orto_decidir") == 1
+    assert cuenta('columnas={"instructions": text_in}') == 1
+    assert cuenta('columnas={"instructions": instr} if instr else {}') == 1
+    assert cuenta('columnas={"hilo": _nuevo_hilo}') == 1
+    assert cuenta("_nh.alta(") == 2                                      # tweet y evento
     # cada INSERT/UPDATE de título, instrucción o capa que queda está en el camino de la bandera apagada
-    for viejo in ("UPDATE jobs SET hilo", "UPDATE jobs SET instructions", "INSERT INTO jobs"):
-        for i in [k for k in range(len(src)) if src.startswith(viejo, k)]:
-            antes = src[max(0, i - 1500):i]
-            assert "NOTAS_HARNESS_2 apagada" in antes or "_nh.alta(" in antes, (viejo, src[i - 200:i + 60])
+    for src in srcs:
+        for viejo in ("UPDATE jobs SET hilo", "UPDATE jobs SET instructions", "INSERT INTO jobs"):
+            for i in [k for k in range(len(src)) if src.startswith(viejo, k)]:
+                antes = src[max(0, i - 1500):i]
+                assert "NOTAS_HARNESS_2 apagada" in antes or "_nh.alta(" in antes, (viejo, src[i - 200:i + 60])

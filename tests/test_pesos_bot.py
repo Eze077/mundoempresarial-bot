@@ -85,7 +85,7 @@ def test_pesos_esta_en_el_menu_y_en_la_ayuda():
 
 def test_main_no_atiende_h_pesos_por_su_cuenta():
     """El único que atiende h_pesos es panel_bot (registrado antes del handle_button general): main.py no lo toca."""
-    src = open(os.path.join(RAIZ_BOT, "main.py"), encoding="utf-8").read()
+    src = "\n".join(open(os.path.join(RAIZ_BOT, _f), encoding="utf-8").read() for _f in ("main.py", "esperas_texto.py"))   # B1.5: y las ramas de handle_link
     assert "h_pesos" not in src
     assert src.index("_botones = dict(_panel.botones())") < src.index("_rb.registrar(app, _botones, handle_button)")
 
