@@ -18,6 +18,7 @@
 0 CommandHandler /propio → menu_v2.cmd_propio
 0 CommandHandler /comandos → main.cmd_comandos
 0 CommandHandler /help → main.cmd_comandos
+0 CommandHandler /cancelar → esperas_bot.cmd_cancelar
 0 CommandHandler /borrar → main.cmd_borrar
 0 CommandHandler /editar → main.cmd_editar
 0 CommandHandler /hilo → main.cmd_hilo

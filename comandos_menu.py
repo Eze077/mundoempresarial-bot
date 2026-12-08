@@ -85,10 +85,12 @@ OCULTOS = [
     ("nota", "/nota &lt;link&gt; — link externo → nota nueva; link o número de una nota nuestra → links, republicar, borrar"),
     ("propio", "Contenido propio: columna (= /notamanual) · /propio evento &lt;nombre&gt; (= /evento) · /propio encuesta (= /encuesta)"),
     ("guardados", "Lo que guardaste con 📌 para después (mensajes que el bot no supo encaminar)"),
+    ("cancelar", "Cierra lo que el bot te preguntó y no contestaste (si no, se cierra solo a los 30 minutos; /evento e "
+                 "/input_evento se cierran con sus botones)"),
 ]
 
 # Comandos que solo existen con su bandera prendida: con la bandera apagada no contestan y no se nombran en /help.
-SOLO_CON_BANDERA = {"nota": "MENU_V2", "propio": "MENU_V2", "guardados": "ENTRADAS_V2"}
+SOLO_CON_BANDERA = {"nota": "MENU_V2", "propio": "MENU_V2", "guardados": "ENTRADAS_V2", "cancelar": "B1_ESPERAS_2"}
 
 
 def _existe(cmd: str) -> bool:

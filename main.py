@@ -120,6 +120,10 @@ async def _solo_admin(update, context):
                 await asyncio.to_thread(_uso_anotar, *k)
         except Exception as e:
             logger.debug("registro de uso: %s", e)
+        try:
+            await _esp.al_entrar(update, context)   # B1.3 (B1_ESPERAS_2): vence, sigue el reply, anota; apagada no hace nada
+        except Exception as e:
+            logger.warning("esperas al entrar: %s", e)
         return  # operador → flujo normal
     logger.warning("ACCESO DENEGADO: user=%s (@%s) tipo=%s",
                    user.id, getattr(user, "username", "?"),
@@ -4326,7 +4330,7 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 "📝 Instrucción guardada para el evento.",
                 parse_mode="HTML", reply_markup=_evento_kb())
         return
-    if context.user_data.get("evento") is not None:
+    if context.user_data.get("evento") is not None and not _esp.cede(context.user_data, "evento"):   # T3 (B1_ESPERAS_2)
         await _evento_add_text(update, context, text_in)
         return
 
@@ -4357,7 +4361,7 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     # ── /input_evento: texto de una tanda EN VIVO ────────────────────────────────
-    if context.user_data.get("input_evento") is not None:
+    if context.user_data.get("input_evento") is not None and not _esp.cede(context.user_data, "input_evento"):   # T3
         await _iev_add_text(update, context, text_in)
         return
 
@@ -11994,13 +11998,13 @@ async def handle_photo_message(update: Update, context: ContextTypes.DEFAULT_TYP
         return
 
     # ── /input_evento: foto de una tanda EN VIVO (al inbox, con pie) ─────────
-    if context.user_data.get("input_evento") is not None:
+    if context.user_data.get("input_evento") is not None and not _esp.cede(context.user_data, "input_evento", "foto"):  # T3
         await _iev_foto(update, context)
         return
 
     # ── /evento: foto del evento (va a la portada) ───────────────────────────
     _ev = context.user_data.get("evento")
-    if _ev is not None:
+    if _ev is not None and not _esp.cede(context.user_data, "evento", "foto"):   # T3 (B1_ESPERAS_2)
         msg = await update.message.reply_text("⏳ Subiendo la foto del evento a WordPress…")
         try:
             photo = update.message.photo[-1]
@@ -18289,6 +18293,9 @@ def main():
         logger.warning(f"menú v2 no registrado: {_e_mv2}")
     app.add_handler(CommandHandler("comandos", cmd_comandos))
     app.add_handler(CommandHandler("help", cmd_comandos))
+    app.add_handler(CommandHandler("cancelar", _esp.cmd_cancelar))   # B1.3: con B1_ESPERAS_2; apagada no contesta, como antes
+    if _esp.activo_2():
+        _esp.instalar_anclas()   # B1.3 (T2): anota los ids de lo que manda el bot, para que un reply encuentre su pregunta
     app.add_handler(CommandHandler("borrar", cmd_borrar))
     app.add_handler(CommandHandler("editar", cmd_editar))
     app.add_handler(CommandHandler("hilo", cmd_hilo))

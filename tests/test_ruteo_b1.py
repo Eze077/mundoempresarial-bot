@@ -15,7 +15,11 @@ Arma la Application con el main() REAL (todos los registrar(), en su orden) sin 
      de botones cambia, y prendida solo pasan a «Ese botón ya no hace nada» (P4) las que caían al final o en un retirado;
   8. B1.2 (la tabla): todos los botones se registran juntos, en el orden de ruteo_botones.TABLA y con handle_button al último;
      ningún prefijo pisa a otro, y un botón con el prefijo y otro formato sigue a handle_button como antes;
-  9. B1.3: ninguna espera se escribe ni se saca a mano (todo pasa por esperas_bot.poner / sacar / una_sola).
+  9. B1.3: ninguna espera se escribe ni se saca a mano (todo pasa por esperas_bot.poner / sacar / una_sola);
+ 10. B1.3 (b), bandera B1_ESPERAS_2: apagada, la matriz de 3 queda igual aunque cada mensaje pase por _solo_admin (grupo -1);
+     prendida, una pregunta a la vez (P1), vencimiento a los 30 minutos con aviso de una línea (P2), /cancelar, el reply a
+     una pregunta va a esa pregunta (T2), los ids sueltos se borran (T1) y los modos ceden ante una pregunta más nueva (T3).
+     Los dos casos de Leo del relevamiento, en seco, con los botones de verdad. El reloj de las esperas se mueve a mano.
 
 1 y 2 están en tests/ruteo_b1_esperado.txt. Si cambia a propósito: RUTEO_B1_REGENERAR=1 lo reescribe; el diff del archivo en el
 commit muestra qué cambió de dueño. Sin red, sin Telegram, sin harness (salvo la prueba que compara la lista fija con una copia
@@ -106,6 +110,12 @@ def test_el_bloqueo_de_red_actua():
     assert run(asyncio.sleep(0, result="ok")) == "ok"
 
 
+@pytest.fixture(autouse=True)
+def _sin_b1_esperas_2(monkeypatch):
+    """B1_ESPERAS_2 apagada salvo en las pruebas que la prenden (las de 9 comparan poner / sacar con un dict)."""
+    monkeypatch.delenv(esperas_bot.BANDERA_2, raising=False)
+
+
 @pytest.fixture
 def main(monkeypatch):
     for k in ("TELEGRAM_TOKEN", "WP_USER", "WP_PASS"):
@@ -150,6 +160,8 @@ def armar(m, monkeypatch, **espias):
     monkeypatch.setattr(m, "_wait_for_lock_release", lambda *a, **k: None)
     monkeypatch.setattr(m, "_restore_scheduled_jobs", lambda app: None)
     monkeypatch.setattr(m._f1, "instalar_medicion_respuestas", lambda **k: None)
+    # B1.3: con B1_ESPERAS_2, main() envuelve los envíos de ExtBot (la clase, para todo el proceso): acá nunca.
+    monkeypatch.setattr(esperas_bot, "instalar_anclas", espias.pop("instalar_anclas", lambda clase=None: False))
     for nombre, f in espias.items():
         monkeypatch.setattr(m, nombre, f)
     apps = []
@@ -369,7 +381,8 @@ def claves_de_handle_link(fuente):
         if not isinstance(st, (ast.If, ast.Assign)):
             continue
         nodo = st.test if isinstance(st, ast.If) else st.value
-        no_none = isinstance(st, ast.If) and isinstance(st.test, ast.Compare) and isinstance(st.test.ops[0], ast.IsNot)
+        prueba = nodo.values[0] if isinstance(nodo, ast.BoolOp) else nodo      # B1.3: «… is not None and not _esp.cede(…)»
+        no_none = isinstance(st, ast.If) and isinstance(prueba, ast.Compare) and isinstance(prueba.ops[0], ast.IsNot)
         for n in ast.walk(nodo):
             a = None
             if isinstance(n, ast.Call) and getattr(n.func, "attr", None) in ("get", "pop") \
@@ -480,6 +493,8 @@ class _Msg:
         self.document = _Media(file_name="columna.pdf", mime_type="application/pdf") if e.get("document") else None
         self.reply_to_message = NS(message_id=ID_JEFE, from_user=NS(is_bot=True), text="¿Lo hago?", caption=None) \
             if e.get("reply_jefe") else None
+        if e.get("responde_a"):                    # B1.3: un reply a un mensaje del bot que no es del Jefe (una pregunta)
+            self.reply_to_message = NS(message_id=e["responde_a"], from_user=NS(is_bot=True), text="✏️", caption=None)
 
     async def reply_text(self, texto, **kw):
         self.enviados.append(texto)
@@ -517,6 +532,8 @@ def update_real(e, editado=False):
         kw["forward_origin"] = MessageOriginHiddenUser(ahora, "Un contacto")
     if e.get("reply_jefe"):
         kw["reply_to_message"] = Message(ID_JEFE, ahora, chat, from_user=User(2000002, "bot", True), text="¿Lo hago?")
+    if e.get("responde_a"):
+        kw["reply_to_message"] = Message(e["responde_a"], ahora, chat, from_user=User(2000002, "bot", True), text="✏️")
     msg = Message(4242, ahora, chat, from_user=User(USUARIO, "Operador", False), **kw)
     msg.set_bot(NS(username="bot_de_prueba", defaults=None))      # CommandHandler mira el @usuario del bot en «/cmd@bot»
     return Update(1, edited_message=msg) if editado else Update(1, message=msg)
@@ -563,13 +580,16 @@ def mesa(main, monkeypatch):
     monkeypatch.setattr(agenda_reunion_bot, "_deliberar_y_responder", reunion)
     monkeypatch.setattr(entradas_v2, "ofrecer", ofrecer)
     monkeypatch.setattr(entradas_v2, "ocr_imagen", lambda path: "")
+    monkeypatch.setattr(m, "_uso_anotar", lambda *a: None)     # _solo_admin (pasar(entrar=True)) no escribe uso_bot.db
     espias = {"handle_link": esp("link"), "handle_photo_message": esp("foto"), "handle_evento_media": esp("media"),
               "handle_document": esp("doc"), "cmd_set_frases_base": esp("set_frases_base"), "_whisper_from_file": transcribir}
 
     def preparar(reales=()):
         t.app = armar(m, monkeypatch, **{k: v for k, v in espias.items() if k not in reales})
 
-    def pasar(entrada, estado, user_data=None):
+    def pasar(entrada, estado, user_data=None, entrar=False):
+        """`entrar`: antes, el grupo -1 de verdad (main._solo_admin, que con B1_ESPERAS_2 llama esperas_bot.al_entrar), en el
+        mismo toque (la misma tarea, como en PTB)."""
         e = ENTRADAS[entrada] if isinstance(entrada, str) else entrada
         t.dice = e.get("dice", "")
         rastro.clear()
@@ -583,7 +603,12 @@ def mesa(main, monkeypatch):
         upd = NS(message=msg, effective_message=msg, effective_chat=msg.chat, effective_user=msg.from_user, callback_query=None)
         ud = dict(ESTADOS[estado]) if user_data is None else user_data
         ctx = NS(user_data=ud, chat_data={}, bot=NS(), args=[], application=NS())
-        run(h.callback(upd, ctx))
+
+        async def toque():
+            if entrar:
+                await m._solo_admin(upd, ctx)
+            await h.callback(upd, ctx)
+        run(toque())
         return (rastro[-1] if rastro else "sin espía: " + quien(h)), enviados, len(trans)
 
     t.preparar, t.pasar = preparar, pasar
@@ -702,17 +727,38 @@ def test_caso3b_jefe_con_titulo_abierto_va_al_jefe(mesa):
     assert mesa.pasar("jefe", "espera")[0] == "jefe"
 
 
-@_xf(4, "gana la pregunta más vieja, no la última")
-def test_caso4_gana_la_ultima_pregunta(mesa):
+SIN_B1_ESPERAS_2 = pytest.param(None, id="sin_B1_ESPERAS_2")
+CON_B1_ESPERAS_2 = pytest.param("1", id="B1_ESPERAS_2=1")
+
+
+@pytest.mark.parametrize("bandera", [
+    pytest.param(None, id="sin_B1_ESPERAS_2", marks=_xf(4, "gana la pregunta más vieja, no la última")),
+    CON_B1_ESPERAS_2])                                                  # B1.3: dado vuelta con la bandera (P1)
+def test_caso4_gana_la_ultima_pregunta(mesa, monkeypatch, bandera):
+    poner(monkeypatch, esperas_bot.BANDERA_2, bandera)
     mesa.preparar()
-    ud = {"awaiting_ajuste": 7, "awaiting_brief_title_for": 101}    # primero ✏️ Ajustar, después ✏️ Título
-    assert mesa.pasar("texto", "nada", user_data=ud)[0] == "link:awaiting_brief_title_for"
+    ud = {}
+    esperas_bot.poner(ud, "awaiting_ajuste", 7)                     # primero ✏️ Ajustar,
+    esperas_bot.poner(ud, "awaiting_brief_title_for", 101)          # después ✏️ Título
+    assert mesa.pasar("texto", "nada", user_data=ud, entrar=True)[0] == "link:awaiting_brief_title_for"
 
 
-@_xf("5 y 3e", "una espera no se puede cerrar: no hay /cancelar")
-def test_caso5_hay_cancelar(main, monkeypatch):
+@pytest.mark.parametrize("bandera", [
+    pytest.param(None, id="sin_B1_ESPERAS_2", marks=_xf("5 y 3e", "una espera no se puede cerrar: no hay /cancelar")),
+    CON_B1_ESPERAS_2])                                                  # B1.3: dado vuelta con la bandera (P2)
+def test_caso5_hay_cancelar(main, monkeypatch, bandera):
+    """Desde B1.3 /cancelar está registrado siempre (como /nota o /guardados): apagada no contesta ni cierra nada, como cuando
+    no existía. Por eso la prueba mira lo que hace, no si hay handler."""
+    poner(monkeypatch, esperas_bot.BANDERA_2, bandera)
     app = armar(main, monkeypatch)
-    assert atiende(app, update_real({"text": "/cancelar"})) is not None
+    h = atiende(app, update_real({"text": "/cancelar"}))
+    assert h is not None
+    ud, enviados = {}, []
+    esperas_bot.poner(ud, "awaiting_enc_hora", True)                # «📅 Programar» de la encuesta, sin contestar
+    msg = _Msg({"text": "/cancelar"}, enviados)
+    run(h.callback(NS(message=msg, effective_message=msg, effective_user=msg.from_user), NS(user_data=ud, args=[])))
+    assert esperas_bot.que_toma(ud) is None, "la espera sigue abierta"
+    assert enviados == ["✖️ Listo, cerré lo que te había pedido (la hora de la encuesta)."]
 
 
 def _query(data):
@@ -1299,3 +1345,559 @@ def test_una_sola_es_lo_que_hacian_los_helpers():
             viejo[clave] = True
         esperas_bot.una_sola(ud, fam, clave)
         assert ud == viejo, clave
+
+
+# ══ 10: B1.3 (b), bandera B1_ESPERAS_2: una pregunta a la vez ═══════════════════════════════════════════════════════════════
+
+_INSTALAR_ANCLAS = esperas_bot.instalar_anclas
+
+
+def b1_esperas_2(monkeypatch, valor="1"):
+    poner(monkeypatch, esperas_bot.BANDERA_2, valor)
+
+
+@pytest.fixture
+def reloj(monkeypatch):
+    """El reloj de las esperas, a mano (sin sleep): reloj.pasar(minutos)."""
+    t = NS(ahora=1_800_000_000.0)
+    monkeypatch.setattr(esperas_bot, "ahora", lambda: t.ahora)
+
+    def pasar(minutos):
+        t.ahora += minutos * 60
+    t.pasar = pasar
+    return t
+
+
+def _matriz(mesa, **kw):
+    return {ent: tuple(mesa.pasar(ent, est, **kw)[0] for est in ESTADOS) for ent in ENTRADAS}
+
+
+def _un_toque(ud, hacer=None, boton=None, e=None):
+    """Un toque de Leo (un botón del mensaje `boton`, o el mensaje `e`): esperas_bot.al_entrar y después `hacer()` (lo que haría
+    el handler), en la misma tarea, como en PTB. Devuelve lo que el bot le contestó al entrar."""
+    enviados = []
+    if boton is not None:
+        upd = NS(callback_query=NS(message=NS(message_id=boton)), message=None)
+    else:
+        upd = NS(callback_query=None, message=_Msg(e or {"text": "hola"}, enviados))
+
+    async def toque():
+        await esperas_bot.al_entrar(upd, NS(user_data=ud))
+        r = hacer() if hacer else None
+        if asyncio.iscoroutine(r):
+            await r
+    run(toque())
+    return enviados
+
+
+class _TgIds(_Tg):
+    """Como _Tg, con un id distinto por cada mensaje que manda (600, 601, …)."""
+
+    def __init__(self):
+        super().__init__()
+        self.n = 599
+
+    async def send_message(self, chat_id=None, text=None, **kw):
+        self.salida.append(text)
+        self.n += 1
+        return NS(message_id=self.n, chat_id=chat_id)
+
+
+def _bot_con_anclas():
+    """Un _TgIds con los envíos envueltos por esperas_bot.instalar_anclas (en una subclase: _Tg queda como estaba)."""
+    class Bot(_TgIds):
+        pass
+    assert _INSTALAR_ANCLAS(Bot)                      # la de verdad (armar la reemplaza en esperas_bot para main())
+    return Bot()
+
+
+def _tocar_de_verdad(m, app, data, ctx, mensaje=77):
+    """Un toque de botón como en PTB: el grupo -1 de verdad (_solo_admin → al_entrar) y el handler que la app elige para ese
+    callback_data, en el mismo toque. `mensaje`: el id del mensaje del botón; contestarlo es mandar por ctx.bot."""
+    h = atiende(app, Update(1, callback_query=CallbackQuery("1", User(USUARIO, "Operador", False), "1", data=data)))
+    respuestas = []
+
+    async def answer(texto=None, **k):
+        respuestas.append(texto)
+
+    async def edit_message_text(texto, **k):
+        ctx.bot.salida.append(texto)
+        return NS(message_id=mensaje)
+
+    async def reply_text(texto, **k):
+        return await ctx.bot.send_message(chat_id=CHAT, text=texto)
+    q = NS(data=data, answer=answer, edit_message_text=edit_message_text,
+           message=NS(chat_id=CHAT, message_id=mensaje, reply_text=reply_text))
+    upd = NS(callback_query=q, message=None, effective_user=NS(id=USUARIO), effective_chat=NS(id=CHAT))
+
+    async def toque():
+        await m._solo_admin(upd, ctx)
+        await h.callback(upd, ctx)
+    run(toque())
+    assert not [r for r in respuestas if r and "Error" in r], respuestas
+
+
+def _harness_de_mentira(monkeypatch, m):
+    """Lo que la rama h_cur_ importa del harness (curador y broker; la del título no los usa) y lo que la espera del título le
+    pide (fijar el título con la guarda de frenado): de mentira. Devuelve la lista de las notas a las que se les fijó título."""
+    import notas_harness
+    cur = types.ModuleType("agents.curador")
+    ag = types.ModuleType("agents")
+    ag.__path__, ag.curador = [], cur
+    monkeypatch.setitem(sys.modules, "agents", ag)
+    monkeypatch.setitem(sys.modules, "agents.curador", cur)
+    monkeypatch.setitem(sys.modules, "broker", types.ModuleType("broker"))
+    monkeypatch.setattr(notas_harness, "en_path", lambda agents=False: None)
+    fijados = []
+
+    def cambiar(job_id, **k):
+        fijados.append(job_id)
+        return {"ok": True}
+
+    async def no_se_movio(*a, **k):
+        return False
+
+    async def nada(*a, **k):
+        return None
+    monkeypatch.setattr(notas_harness, "cambiar", cambiar)
+    monkeypatch.setattr(notas_harness, "no_se_movio", no_se_movio)
+    monkeypatch.setattr(m, "_titulo_orto_revisar", nada)
+    return fijados
+
+
+AVISO = "⏱ Lo que te pedí (%s) venció: tu mensaje sigue por el camino normal."
+
+
+# ── apagada = como hoy ────────────────────────────────────────────────────────────────────────────────────────────────────
+
+@pytest.mark.parametrize("bandera_2", [SIN_B1_ESPERAS_2, pytest.param("0", id="B1_ESPERAS_2=0")])
+@pytest.mark.parametrize("bandera,esperada", [pytest.param(None, MATRIZ, id="sin_B1_ESPERAS"),
+                                               pytest.param("0", MATRIZ, id="B1_ESPERAS=0"),
+                                               pytest.param("1", MATRIZ_B1_ESPERAS, id="B1_ESPERAS=1")])
+def test_apagada_la_matriz_es_la_de_hoy_aunque_pase_por_solo_admin(mesa, monkeypatch, bandera_2, bandera, esperada):
+    """APAGADA = la conducta de hoy, con B1_ESPERAS prendida y apagada: cada mensaje pasa antes por el grupo -1 de verdad
+    (_solo_admin, que llama esperas_bot.al_entrar) y la matriz de 3 es la misma; user_data no se toca."""
+    b1_esperas_2(monkeypatch, bandera_2)
+    bandera_b1(monkeypatch, bandera)
+    mesa.preparar()
+    assert _matriz(mesa, entrar=True) == esperada
+    for est in ESTADOS:
+        ud = {k: (dict(v) if isinstance(v, dict) else v) for k, v in ESTADOS[est].items()}
+        mesa.pasar("texto", est, user_data=ud, entrar=True)
+        assert ud == ESTADOS[est], est
+
+
+@pytest.mark.parametrize("bandera", [None, "0"])
+def test_apagada_poner_sacar_y_cancelar_no_hacen_nada_nuevo(main, monkeypatch, reloj, bandera):
+    b1_esperas_2(monkeypatch, bandera)
+    ud = {}
+    _un_toque(ud, lambda: [esperas_bot.poner(ud, "awaiting_ajuste", 7), esperas_bot.poner(ud, "awaiting_brief_title_for", 101)],
+              boton=77)
+    reloj.pasar(90)
+    assert _un_toque(ud) == [] and ud == {"awaiting_ajuste": 7, "awaiting_brief_title_for": 101}
+    assert esperas_bot.cede({"evento": {}, "awaiting_brief_title_for": 1}, "evento") is False
+    enviados = []
+    run(esperas_bot.cmd_cancelar(NS(message=_Msg({"text": "/cancelar"}, enviados)), NS(user_data=ud)))
+    assert enviados == [] and ud == {"awaiting_ajuste": 7, "awaiting_brief_title_for": 101}
+    assert "/cancelar" not in __import__("comandos_menu").texto_ayuda()
+
+
+@pytest.mark.parametrize("bandera", [None, "1"])
+def test_main_envuelve_los_envios_solo_con_la_bandera(main, monkeypatch, bandera):
+    llamadas = []
+    b1_esperas_2(monkeypatch, bandera)
+    app = armar(main, monkeypatch, instalar_anclas=lambda clase=None: llamadas.append(clase))
+    assert llamadas == ([None] if bandera else [])
+    assert app.persistence is None          # user_data vive en memoria: un reinicio cierra todas las preguntas (como siempre)
+
+
+def test_si_al_entrar_falla_el_mensaje_sigue(main, monkeypatch):
+    async def rompe(*a, **k):
+        raise RuntimeError("registro roto")
+    monkeypatch.setattr(main, "_uso_anotar", lambda *a: None)
+    monkeypatch.setattr(esperas_bot, "al_entrar", rompe)
+    msg = _Msg({"text": "hola"}, [])
+    assert run(main._solo_admin(NS(message=msg, effective_user=msg.from_user, callback_query=None), NS(user_data={}))) is None
+
+
+# ── prendida: la matriz, la declaración ───────────────────────────────────────────────────────────────────────────────────
+
+@pytest.mark.parametrize("bandera,base", [pytest.param(None, MATRIZ, id="sin_B1_ESPERAS"),
+                                           pytest.param("1", MATRIZ_B1_ESPERAS, id="B1_ESPERAS=1")])
+def test_prendida_sin_que_venza_nada_cambia_solo_la_columna_de_las_sueltas(mesa, monkeypatch, reloj, bandera, base):
+    """Prendida y sin que pase el tiempo, la matriz es la de hoy salvo «sueltas», que queda igual a «nada»: los ids sin su
+    pregunta se borran al entrar (T1), así que el caso 2 también se arregla sin B1_ESPERAS."""
+    b1_esperas_2(monkeypatch)
+    bandera_b1(monkeypatch, bandera)
+    mesa.preparar()
+    cols = list(ESTADOS)
+    esperada = {ent: tuple(fila[cols.index("nada")] if c == "sueltas" else fila[i] for i, c in enumerate(cols))
+                for ent, fila in base.items()}
+    assert _matriz(mesa, entrar=True) == esperada
+
+
+def test_cada_pregunta_tiene_nombre_y_lo_declarado_cierra():
+    E = esperas_bot
+    assert set(E.NOMBRES) == set(E.PREGUNTAS) and len(E.PREGUNTAS) == 52
+    assert set(E.MODOS) <= set(E.NO_ES_NONE) and not set(E.MODOS) & set(E.PREGUNTAS)
+    assert set(E._CON_NUMERO) <= set(E.PREGUNTAS) and set(E.COMPANERAS) <= set(E.PREGUNTAS)
+    assert {k for v in E.COMPANERAS.values() for k in v} <= _literales(ast.parse(_fuente_main()))
+    assert E.PLAZO_S == 30 * 60
+
+
+@pytest.mark.parametrize("clave,valor,texto", [
+    ("awaiting_brief_title_for", 101, "el título de la nota #101"), ("awaiting_ajuste", {"flow": "edit", "id": 7, "idx": 0},
+                                                                     "el ajuste de la propuesta #7"),
+    ("awaiting_ln_feedback", 0, "tu comentario de la living note"), ("awaiting_finde_corr", "2026-12-12",
+                                                                     "la corrección del resumen del finde"),
+    ("awaiting_enc_hora", True, "la hora de la encuesta")])
+def test_describir(clave, valor, texto):
+    assert esperas_bot.describir(clave, valor) == texto
+
+
+def test_handle_photo_message_mira_despues_de_los_modos_lo_que_dice_esperas_bot():
+    """T3 con fotos: los modos de handle_photo_message preguntan cede(…, "foto"), y lo que mira después de ellos es
+    TOMAN_FOTO_DESPUES_DE_LOS_MODOS, en su orden."""
+    fn = _funcion("handle_photo_message")
+    gets = sorted((n.lineno, n.col_offset, n.args[0].value) for n in ast.walk(fn)
+                  if isinstance(n, ast.Call) and getattr(n.func, "attr", None) == "get" and n.args
+                  and getattr(n.func.value, "attr", None) == "user_data" and isinstance(n.args[0], ast.Constant))
+    orden = []
+    for _l, _c, k in gets:
+        if k in esperas_bot.PREGUNTAS + esperas_bot.MODOS and k not in orden:
+            orden.append(k)
+    assert orden[orden.index("evento") + 1:] == list(esperas_bot.TOMAN_FOTO_DESPUES_DE_LOS_MODOS)
+    cedes = sorted(ast.unparse(n) for n in ast.walk(fn) if isinstance(n, ast.Call) and getattr(n.func, "attr", None) == "cede")
+    assert cedes == ["_esp.cede(context.user_data, 'evento', 'foto')", "_esp.cede(context.user_data, 'input_evento', 'foto')"]
+
+
+# ── los dos casos de Leo, en seco ─────────────────────────────────────────────────────────────────────────────────────────
+
+@pytest.mark.parametrize("bandera", [None, "1"], ids=["sin_B1_ESPERAS", "B1_ESPERAS=1"])
+def test_caso_de_leo_ajustar_sin_contestar_y_despues_titulo(mesa, main, monkeypatch, reloj, bandera):
+    """«✏️ Ajustar sin contestar → ✏️ Título → escribe el título: va a esa tarjeta.» Con los botones de verdad (handle_button)
+    y la espera del título de verdad (handle_link): el título queda fijado en la nota #202 y el ajuste queda dormido."""
+    b1_esperas_2(monkeypatch)
+    bandera_b1(monkeypatch, bandera)
+    fijados = _harness_de_mentira(monkeypatch, main)
+    mesa.preparar(reales=("handle_link",))
+    ud, tg = {}, _bot_con_anclas()
+    ctx = NS(user_data=ud, chat_data={}, bot=tg, args=[], application=NS())
+    _tocar_de_verdad(main, mesa.app, "h_edit_ajustar:7:0", ctx, mensaje=77)
+    assert ud["awaiting_ajuste"] == {"flow": "edit", "id": 7, "idx": 0}
+    reloj.pasar(3)
+    _tocar_de_verdad(main, mesa.app, "h_cur_title:202", ctx, mensaje=88)
+    assert ud["awaiting_brief_title_for"] == 202 and "awaiting_ajuste" not in ud          # P1: el ajuste se durmió
+    reloj.pasar(2)
+    _, enviados, _ = mesa.pasar({"text": "Un título para la nota"}, "nada", user_data=ud, entrar=True)
+    assert fijados == [202]
+    assert enviados == ["✏️ Título fijado y <b>bloqueado</b> — nota #202:\n<b>Un título para la nota</b>\n"
+                        "El redactor lo usa tal cual."]
+    assert esperas_bot.que_toma(ud) is None
+
+
+def test_hoy_ajustar_y_despues_titulo_el_titulo_va_al_ajuste(mesa, main, monkeypatch):
+    """El mismo caso sin B1_ESPERAS_2: lo de siempre (caso 4 del relevamiento)."""
+    _harness_de_mentira(monkeypatch, main)
+    mesa.preparar()
+    ud, tg = {}, _TgIds()
+    ctx = NS(user_data=ud, chat_data={}, bot=tg, args=[], application=NS())
+    _tocar_de_verdad(main, mesa.app, "h_edit_ajustar:7:0", ctx, mensaje=77)
+    _tocar_de_verdad(main, mesa.app, "h_cur_title:202", ctx, mensaje=88)
+    assert mesa.pasar({"text": "Un título para la nota"}, "nada", user_data=ud, entrar=True)[0] == "link:awaiting_ajuste"
+
+
+@pytest.mark.parametrize("bandera_2,minutos,dueno,aviso", [
+    pytest.param(None, 31, "link:awaiting_enc_hora", [], id="sin_B1_ESPERAS_2-31min"),
+    pytest.param("1", 29, "link:awaiting_enc_hora", [], id="B1_ESPERAS_2-29min"),
+    pytest.param("1", 31, "link", [AVISO % "la hora de la encuesta"], id="B1_ESPERAS_2-31min")])
+@pytest.mark.parametrize("bandera", [None, "1"], ids=["sin_B1_ESPERAS", "B1_ESPERAS=1"])
+def test_caso_de_leo_programar_la_encuesta_y_un_link_despues(mesa, main, monkeypatch, reloj, bandera, bandera_2, minutos,
+                                                            dueno, aviso):
+    """«📅 Programar» de la encuesta (el botón de verdad) y, `minutos` después, Leo pega un link. Con B1_ESPERAS_2 y 31
+    minutos: es nota nueva (handle_link sin espera: «link») y el bot avisa en una línea. A los 29 todavía es la hora."""
+    b1_esperas_2(monkeypatch, bandera_2)
+    bandera_b1(monkeypatch, bandera)
+    mesa.preparar()
+    ud, tg = {"enc": {"pregunta": "¿Sube el dólar?", "opciones": ["Sí", "No"]}}, _bot_con_anclas()
+    ctx = NS(user_data=ud, chat_data={}, bot=tg, args=[], application=NS())
+    _tocar_de_verdad(main, mesa.app, "enc_sched", ctx, mensaje=77)
+    assert ud["awaiting_enc_hora"] is True and tg.salida[-1].startswith("📅 Escribí cuándo publicarla")
+    reloj.pasar(minutos)
+    assert mesa.pasar("link", "nada", user_data=ud, entrar=True)[:2] == (dueno, aviso)
+
+
+# ── P1, P2 y /cancelar ────────────────────────────────────────────────────────────────────────────────────────────────────
+
+def test_p2_vence_a_los_30_minutos_de_preguntada_con_su_equipaje(monkeypatch, reloj):
+    b1_esperas_2(monkeypatch)
+    ud = {}
+    _un_toque(ud, lambda: [esperas_bot.poner(ud, "awaiting_kw_for", 5), esperas_bot.poner(ud, "awaiting_kw_panel_msg_id", 70),
+                           esperas_bot.poner(ud, "awaiting_kw_panel_chat_id", CHAT)], boton=70)
+    reloj.pasar(29)
+    assert _un_toque(ud) == [] and ud["awaiting_kw_for"] == 5
+    reloj.pasar(1)
+    assert _un_toque(ud) == [AVISO % "las etiquetas de la nota #5"]
+    assert ud == {}                                                     # con sus ids (T1) y sin el registro
+
+
+def test_p2_las_dormidas_vencen_sin_aviso_y_preguntar_de_nuevo_reinicia_el_plazo(monkeypatch, reloj):
+    b1_esperas_2(monkeypatch)
+    ud = {}
+    _un_toque(ud, lambda: esperas_bot.poner(ud, "awaiting_ajuste", 7), boton=77)
+    reloj.pasar(10)
+    _un_toque(ud, lambda: esperas_bot.poner(ud, "awaiting_brief_title_for", 101), boton=88)
+    reloj.pasar(21)                                                     # el ajuste tiene 31 minutos y estaba dormido
+    assert _un_toque(ud) == [] and [e["clave"] for e in ud[esperas_bot.REGISTRO]["entradas"]] == ["awaiting_brief_title_for"]
+    _un_toque(ud, lambda: [esperas_bot.sacar(ud, "awaiting_brief_title_for"),          # «Eso es un link…»: vuelve a preguntar
+                           esperas_bot.poner(ud, "awaiting_brief_title_for", 101)])
+    reloj.pasar(25)
+    assert _un_toque(ud) == [] and ud["awaiting_brief_title_for"] == 101
+
+
+def test_p2_una_espera_de_antes_de_prender_la_bandera_cuenta_desde_el_primer_mensaje(monkeypatch, reloj):
+    """Con el bot andando, prender la bandera necesita reiniciarlo (como toda bandera del .env) y el reinicio vacía user_data;
+    igual, una espera abierta sin anotar (o puesta a mano) cuenta desde el primer mensaje que la ve."""
+    b1_esperas_2(monkeypatch)
+    ud = {"awaiting_enc_hora": True}
+    assert _un_toque(ud) == [] and ud["awaiting_enc_hora"] is True
+    reloj.pasar(30)
+    assert _un_toque(ud) == [AVISO % "la hora de la encuesta"] and ud == {}
+
+
+def test_p1_la_ultima_pregunta_gana_y_la_misma_otra_vez_no_se_duplica(monkeypatch, reloj):
+    b1_esperas_2(monkeypatch)
+    ud = {"enc": {"x": 1}}
+    _un_toque(ud, lambda: esperas_bot.poner(ud, "awaiting_ajuste", 7), boton=77)
+    _un_toque(ud, lambda: esperas_bot.poner(ud, "awaiting_brief_title_for", 101), boton=88)
+    _un_toque(ud, lambda: esperas_bot.poner(ud, "awaiting_brief_title_for", 101), boton=88)    # el mismo botón dos veces
+    assert esperas_bot.que_toma(ud) == "awaiting_brief_title_for" and "awaiting_ajuste" not in ud and ud["enc"] == {"x": 1}
+    assert [(e["clave"], e["dormida"] is None) for e in ud[esperas_bot.REGISTRO]["entradas"]] == [
+        ("awaiting_ajuste", False), ("awaiting_brief_title_for", True)]
+    _un_toque(ud, lambda: esperas_bot.poner(ud, "awaiting_brief_title_for", 102), boton=99)    # otra tarjeta: duerme la 101
+    assert ud["awaiting_brief_title_for"] == 102
+    _un_toque(ud, e={"text": "Título", "responde_a": 88})
+    assert ud["awaiting_brief_title_for"] == 101                       # el reply a la tarjeta 101 la despierta
+
+
+def test_p1_las_companeras_se_duermen_con_su_pregunta(monkeypatch, reloj):
+    b1_esperas_2(monkeypatch)
+    ud = {}
+
+    def tweet():
+        ud["tweet_nota"] = {"url": "https://x.example/1"}
+        esperas_bot.poner(ud, "awaiting_tweet_directiva", True)
+    _un_toque(ud, tweet, e={"text": "https://x.example/1"})
+    _un_toque(ud, lambda: esperas_bot.poner(ud, "awaiting_enc_hora", True), boton=77)
+    assert "tweet_nota" not in ud and "awaiting_tweet_directiva" not in ud
+    reloj.pasar(31)
+    assert _un_toque(ud) == [AVISO % "la hora de la encuesta"] and ud == {}
+
+
+def test_cancelar_cierra_las_preguntas_y_no_los_modos(monkeypatch, reloj):
+    b1_esperas_2(monkeypatch)
+    ud = {}
+    enviados = []
+
+    def cancelar():
+        return esperas_bot.cmd_cancelar(NS(message=_Msg({"text": "/cancelar"}, enviados)), NS(user_data=ud))
+    _un_toque(ud, cancelar, e={"text": "/cancelar"})
+    assert enviados == ["No tenía ninguna pregunta abierta."]
+    _un_toque(ud, lambda: esperas_bot.poner(ud, "evento", {"nombre": "Una cobertura"}), e={"text": "/evento"})
+    _un_toque(ud, lambda: esperas_bot.poner(ud, "awaiting_ajuste", 7), boton=77)
+    _un_toque(ud, lambda: [esperas_bot.poner(ud, "awaiting_kw_for", 5), esperas_bot.poner(ud, "awaiting_kw_panel_msg_id", 70)],
+              boton=70)
+    _un_toque(ud, cancelar, e={"text": "/cancelar"})
+    assert enviados[-1] == ("✖️ Listo, cerré lo que te había pedido (las etiquetas de la nota #5). /evento sigue abierto: se "
+                            "cierra con su botón.")
+    assert ud == {"evento": {"nombre": "Una cobertura"}, esperas_bot.REGISTRO: ud[esperas_bot.REGISTRO]}
+    assert [e["clave"] for e in ud[esperas_bot.REGISTRO]["entradas"]] == ["evento"]       # el ajuste dormido también se fue
+    assert "/cancelar" in __import__("comandos_menu").texto_ayuda()
+
+
+# ── T1, T2 y T3 ───────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+def test_t1_los_ids_sueltos_se_borran_al_entrar_y_contesta_el_jefe(mesa, monkeypatch):
+    b1_esperas_2(monkeypatch)
+    mesa.preparar()
+    ud = dict(ESTADOS["sueltas"])
+    assert mesa.pasar("jefe", "nada", user_data=ud, entrar=True)[0] == "jefe" and ud == {}
+
+
+def test_t1_t2_los_ids_duermen_y_despiertan_con_su_pregunta_y_un_boton_suyo_la_alcanza(monkeypatch, reloj):
+    b1_esperas_2(monkeypatch)
+    ud = {}
+
+    def etiquetas():                                                 # h_cur_kw_add: la espera, sus ids y el aviso (600)
+        esperas_bot.poner(ud, "awaiting_kw_for", 5)
+        esperas_bot.poner(ud, "awaiting_kw_panel_msg_id", 70)
+        esperas_bot.poner(ud, "awaiting_kw_panel_chat_id", CHAT)
+        esperas_bot.anotar_enviado(NS(message_id=600))
+        esperas_bot.poner(ud, "awaiting_kw_prompt_msg_id", 600)
+    _un_toque(ud, etiquetas, boton=70)
+    _un_toque(ud, lambda: esperas_bot.poner(ud, "awaiting_brief_title_for", 202), boton=88)
+    assert sorted(ud) == [esperas_bot.REGISTRO, "awaiting_brief_title_for"]          # los tres ids duermen con su pregunta
+    _un_toque(ud, e={"text": "pymes, arca", "responde_a": 600})                       # T2: reply al aviso de las etiquetas
+    assert (ud["awaiting_kw_for"], ud["awaiting_kw_panel_msg_id"], ud["awaiting_kw_prompt_msg_id"]) == (5, 70, 600)
+    assert "awaiting_brief_title_for" not in ud
+    _un_toque(ud, e={"text": "Un título", "responde_a": 88})                          # y de vuelta al título
+    assert ud["awaiting_brief_title_for"] == 202 and "awaiting_kw_for" not in ud
+    sacados = []                                                                       # «↩ Volver» del aviso dormido (600)
+    _un_toque(ud, lambda: sacados.extend(esperas_bot.sacar(ud, k, None) for k in (
+        "awaiting_kw_panel_msg_id", "awaiting_kw_panel_chat_id", "awaiting_kw_for", "awaiting_kw_prompt_msg_id")), boton=600)
+    assert sacados == [70, CHAT, 5, 600] and ud["awaiting_brief_title_for"] == 202
+    _un_toque(ud, e={"text": "otra cosa", "responde_a": 600})
+    assert "awaiting_kw_for" not in ud                                                 # cerrada: el reply ya no la despierta
+    leidos = []                                                                        # un mensaje nunca saca una dormida
+    _un_toque(ud, lambda: esperas_bot.poner(ud, "awaiting_ajuste", 7), boton=77)
+    _un_toque(ud, lambda: leidos.append(esperas_bot.sacar(ud, "awaiting_brief_title_for", None)), e={"text": "hola"})
+    assert leidos == [None]
+
+
+def test_t2_lo_que_el_handler_duerme_y_despues_cierra_se_cierra(monkeypatch, reloj):
+    """cmd_evento abre el modo y después saca la instrucción (que el modo acaba de dormir): queda cerrada, sin reply posible."""
+    b1_esperas_2(monkeypatch)
+    ud = {}
+
+    def instr():
+        esperas_bot.poner(ud, "awaiting_evento_instr", True)
+        esperas_bot.anotar_enviado(NS(message_id=610))
+    _un_toque(ud, instr, boton=77)
+    _un_toque(ud, lambda: [esperas_bot.poner(ud, "evento", {}), esperas_bot.sacar(ud, "awaiting_evento_instr", None)],
+              e={"text": "/evento"})
+    _un_toque(ud, e={"text": "otra", "responde_a": 610})
+    assert "awaiting_evento_instr" not in ud and [e["clave"] for e in ud[esperas_bot.REGISTRO]["entradas"]] == ["evento"]
+
+
+def test_t2_un_reply_a_una_pregunta_vencida_va_por_el_camino_normal(mesa, main, monkeypatch, reloj):
+    b1_esperas_2(monkeypatch)
+    _harness_de_mentira(monkeypatch, main)
+    mesa.preparar()
+    ud, tg = {}, _bot_con_anclas()
+    ctx = NS(user_data=ud, chat_data={}, bot=tg, args=[], application=NS())
+    _tocar_de_verdad(main, mesa.app, "h_edit_ajustar:7:0", ctx, mensaje=77)        # el bot pregunta con el 600
+    _tocar_de_verdad(main, mesa.app, "h_cur_title:202", ctx, mensaje=88)           # y con el 601
+    assert tg.salida[0].startswith("✏️ Escribí tu ajuste") and tg.salida[1].startswith("✏️ <b>Título — nota #202")
+    assert mesa.pasar({"text": "más corto", "responde_a": 600}, "nada", user_data=ud, entrar=True)[0] == "link:awaiting_ajuste"
+    assert "awaiting_brief_title_for" not in ud
+    assert mesa.pasar({"text": "Otro", "responde_a": 601}, "nada", user_data=ud, entrar=True)[0] == "link:awaiting_brief_title_for"
+    assert mesa.pasar({"text": "más corto", "responde_a": 77}, "nada", user_data=ud, entrar=True)[0] == "link:awaiting_ajuste"
+    assert mesa.pasar({"text": "sin reply"}, "nada", user_data=ud, entrar=True)[0] == "link:awaiting_ajuste"
+    assert mesa.pasar({"text": "a otro", "responde_a": 999}, "nada", user_data=ud, entrar=True)[0] == "link:awaiting_ajuste"
+    reloj.pasar(31)
+    normal = mesa.pasar({"text": "Tarde", "responde_a": 601}, "nada", user_data={})[0]    # el mismo reply, sin ninguna espera
+    assert mesa.pasar({"text": "Tarde", "responde_a": 601}, "nada", user_data=ud, entrar=True)[:2] == (
+        normal, [AVISO % "el ajuste de la propuesta #7"])
+    assert esperas_bot.que_toma(ud) is None and esperas_bot.REGISTRO not in ud
+
+
+@pytest.mark.parametrize("bandera,a_donde", [(None, ["evento", "evento"]), ("1", [202, "evento"])])
+def test_t3_una_pregunta_pedida_despues_le_gana_al_modo(mesa, main, monkeypatch, reloj, bandera, a_donde):
+    """Con /evento abierto, ✏️ Título de una tarjeta: el texto va al título (y el siguiente, al /evento otra vez). Sin la
+    bandera, como hoy: el /evento se come el título."""
+    b1_esperas_2(monkeypatch, bandera)
+    fijados = _harness_de_mentira(monkeypatch, main)
+    textos = []
+
+    async def al_evento(update, context, texto):
+        textos.append(texto)
+    monkeypatch.setattr(main, "_evento_add_text", al_evento)
+    mesa.preparar(reales=("handle_link",))
+    ud = {}
+    _un_toque(ud, lambda: esperas_bot.poner(ud, "evento", {"nombre": "Una cobertura"}), e={"text": "/evento"})
+    reloj.pasar(45)                                                     # un modo no vence
+    _un_toque(ud, lambda: esperas_bot.poner(ud, "awaiting_brief_title_for", 202), boton=88)
+    vio = []
+    for texto in ("Un título", "lo que dijo el orador"):
+        antes = (len(textos), len(fijados))
+        mesa.pasar({"text": texto}, "nada", user_data=ud, entrar=True)
+        vio.append("evento" if len(textos) > antes[0] else fijados[-1] if len(fijados) > antes[1] else None)
+    assert vio == a_donde
+    assert esperas_bot.abierta(ud, "evento")
+
+
+def test_t3_la_tanda_nueva_no_le_gana_a_la_pregunta_y_la_foto_cede_solo_a_una_de_foto(monkeypatch, reloj):
+    b1_esperas_2(monkeypatch)
+    ud = {}
+    _un_toque(ud, lambda: esperas_bot.poner(ud, "input_evento", {"textos": [], "audios": [], "fotos": []}), e={"text": "/x"})
+    _un_toque(ud, lambda: esperas_bot.poner(ud, "awaiting_brief_title_for", 202), boton=88)
+    _un_toque(ud, lambda: esperas_bot.poner(ud, "input_evento", {"textos": [], "audios": [], "fotos": []}), boton=90)  # 🔄
+    assert esperas_bot.cede(ud, "input_evento") and esperas_bot.que_toma(ud) == "awaiting_brief_title_for"
+    assert not esperas_bot.cede(ud, "input_evento", "foto")             # una foto sigue yendo a la tanda
+    _un_toque(ud, lambda: esperas_bot.poner(ud, "awaiting_wm_foto_for", 202), boton=88)
+    assert esperas_bot.cede(ud, "input_evento", "foto")
+    reloj.pasar(31)
+    _un_toque(ud)
+    assert not esperas_bot.cede(ud, "input_evento") and esperas_bot.que_toma(ud) == "input_evento"
+
+
+# ── los envíos del bot: las anclas (T2) ───────────────────────────────────────────────────────────────────────────────────
+
+def test_instalar_anclas_no_cambia_lo_que_devuelve_ni_lo_que_lanza(monkeypatch, reloj):
+    b1_esperas_2(monkeypatch)
+
+    class Bot:
+        async def send_message(self, chat_id=None, text=None, **k):
+            return NS(message_id=610, text=text)
+
+        async def edit_message_text(self, *a, **k):
+            return True                                                 # un mensaje inline: True, sin id
+
+        async def send_photo(self, *a, **k):
+            raise RuntimeError("sin red")
+    assert esperas_bot.instalar_anclas(Bot) is True and esperas_bot.instalar_anclas(Bot) is False
+    b, ud = Bot(), {}
+
+    async def handler():
+        esperas_bot.poner(ud, "awaiting_enc_hora", True)
+        r = await b.send_message(chat_id=CHAT, text="📅")
+        assert (r.message_id, r.text) == (610, "📅")
+        assert await b.edit_message_text("x") is True
+        with pytest.raises(RuntimeError):
+            await b.send_photo(chat_id=CHAT, photo=b"")
+    _un_toque(ud, handler, boton=77)
+    assert ud[esperas_bot.REGISTRO]["entradas"][0]["anclas"] == [77, 610]
+
+
+def test_las_anclas_con_el_extbot_de_verdad(monkeypatch, reloj):
+    """El ExtBot de PTB (en una subclase: la clase de verdad no se toca) con una conexión de mentira: lo que manda por
+    Message.reply_text y por send_message queda como ancla de la pregunta que se abre en ese toque."""
+    import json
+    from telegram.ext import ExtBot
+    from telegram.request import BaseRequest
+    b1_esperas_2(monkeypatch)
+    ids = iter(range(700, 800))
+
+    class Conexion(BaseRequest):
+        async def initialize(self):
+            pass
+
+        async def shutdown(self):
+            pass
+
+        async def do_request(self, url, method, request_data=None, **k):
+            metodo = url.rsplit("/", 1)[-1]
+            if metodo == "getMe":
+                r = {"id": 2000002, "is_bot": True, "first_name": "bot", "username": "bot_de_prueba"}
+            else:
+                r = {"message_id": next(ids), "date": 0, "chat": {"id": CHAT, "type": "private"}, "text": "x"}
+            return 200, json.dumps({"ok": True, "result": r}).encode()
+
+    class Bot(ExtBot):
+        pass
+    assert all(callable(getattr(ExtBot, n, None)) for n in esperas_bot._ENVIOS)
+    esperas_bot.instalar_anclas(Bot)
+    bot = Bot("1:prueba", request=Conexion(), get_updates_request=Conexion())
+    ud = {}
+
+    async def handler():
+        await bot.initialize()
+        msg = Message(77, datetime.datetime.now(datetime.timezone.utc), Chat(CHAT, "private"))
+        msg.set_bot(bot)
+        esperas_bot.poner(ud, "awaiting_ajuste", 7)
+        await msg.reply_text("✏️ Escribí tu ajuste")
+        await bot.send_message(chat_id=CHAT, text="otra")
+        await bot.shutdown()
+    _un_toque(ud, handler, boton=77)
+    assert ud[esperas_bot.REGISTRO]["entradas"][0]["anclas"] == [77, 700, 701]
+    assert not getattr(ExtBot.send_message, "_b1_anclas", False)
