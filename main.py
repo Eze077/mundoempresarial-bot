@@ -32,6 +32,7 @@ import notas_harness as _nh  # B2.1 (3/12/2026): los botones que mueven una nota
 import esperas_bot as _esp  # B1.1 (7/12/2026): las esperas de user_data, declaradas en un solo lugar
 import esperas_texto as _et  # B1.5 (8/12/2026): las ramas de las esperas de texto, fuera de handle_link (se atan a estos globals)
 import ruteo_botones as _rb  # B1.2 (7/12/2026): las ramas de handle_button declaradas y el botón sin dueño (B1_BOTONES)
+import mensajes_bot as _mb  # B1.6 (8/12/2026): con B1_MENSAJES, un despachador de mensajes por tipo con su lista declarada
 try:   # Guardia (22/11/2026): lo que el bot manda y lo que le escribe el operador, a tg_registro del harness (GUARDIA apagada: nada)
     import registro_tg_bot as _rtg
 except Exception:  # pragma: no cover — sin el módulo el bot arranca igual, sin registrar
@@ -17130,6 +17131,11 @@ def main():
         _rtg.registrar_entrantes(app, lambda u: getattr(getattr(u, "effective_user", None), "id", None) in _admin_ids())
     app.add_error_handler(_f1.crear_manejador_errores(lambda: ADMIN_CHAT_ID, logger))
     _f1.instalar_medicion_respuestas(logger=logger)   # B3: mide (3/12) y manda al privado las alertas que no se ven (5/12, B3_AVISO_CHAT)
+    # B1.6: con B1_MENSAJES (se lee al arrancar), los satélites dan sus pasos a mensajes_bot en lugar de registrar handlers de
+    # mensajes (_pasos), y lo primero del grupo 0 es la guarda de los editados (T4). Apagada, _pasos = None: todo como antes.
+    _pasos = [] if _mb.activo() else None
+    if _pasos is not None:
+        _mb.guarda_editados(app)
     app.add_handler(CommandHandler("start", cmd_start))
     app.add_handler(CommandHandler("desbloquear", cmd_desbloquear))
     app.add_handler(CommandHandler("STOP", cmd_stop))
@@ -17195,7 +17201,7 @@ def main():
         import agenda_reunion_bot as _agenda_bot
         _botones.update(_agenda_bot.botones(_agenda_frase_a_preview))
         _agenda_bot.registrar(app, transcribir=_whisper_from_file, fallback_texto=handle_link,
-                              fallback_media=handle_evento_media, pausado=_pausado)
+                              fallback_media=handle_evento_media, pausado=_pausado, pasos=_pasos)
     except Exception as _e_agd:
         logger.warning(f"reunión de agenda no registrada: {_e_agd}")
     # Entradas nuevas del bot v2 (Anexo O, 30/11/2026; bandera ENTRADAS_V2, apagada = ningún filtro se cumple): voz suelta → Jefe,
@@ -17207,7 +17213,8 @@ def main():
         _botones.update(_ev2.botones())
         _ev2.registrar(app, transcribir=_whisper_from_file, link=handle_link, media=handle_evento_media,
                        foto=handle_photo_message, documento=handle_document, pausado=_pausado, hilo=extract_hilo_hint,
-                       url_kind=detect_url_kind, es_columna=_nm_es_columna, scrape=scrape, opinion=es_entrevista_opinion)
+                       url_kind=detect_url_kind, es_columna=_nm_es_columna, scrape=scrape, opinion=es_entrevista_opinion,
+                       pasos=_pasos)
         _media_suelta = _ev2.media_o_guardar(handle_evento_media)
     except Exception as _e_ev2:
         logger.warning(f"entradas v2 no registradas: {_e_ev2}")
@@ -17217,7 +17224,7 @@ def main():
         import jefe_directivas_bot as _jefe_bot
         _botones.update(_jefe_bot.botones(handle_link))
         _jefe_bot.registrar(app, transcribir=_whisper_from_file, fallback_texto=handle_link,
-                            fallback_media=_media_suelta, pausado=_pausado, fallback_foto=handle_photo_message)
+                            fallback_media=_media_suelta, pausado=_pausado, fallback_foto=handle_photo_message, pasos=_pasos)
     except Exception as _e_jefe:
         logger.warning(f"directivas al Jefe no registradas: {_e_jefe}")
     # Criterios del Jefe (Jefe v3, etapa 5, 25/11/2026): botones jcr_ (✅/❌ de los criterios de la semana, 🗑 Retirar) y /criterios.
@@ -17228,11 +17235,20 @@ def main():
         _jcr_bot.registrar(app)
     except Exception as _e_jcr:
         logger.warning(f"criterios del Jefe no registrados: {_e_jcr}")
-    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND & ~filters.UpdateType.EDITED, handle_link))
-    app.add_handler(MessageHandler(filters.PHOTO & filters.CaptionRegex(r"^/set_frases_base"), cmd_set_frases_base))
-    app.add_handler(MessageHandler(filters.PHOTO, handle_photo_message))
-    app.add_handler(MessageHandler(filters.VOICE | filters.AUDIO | filters.VIDEO, _media_suelta))
-    app.add_handler(MessageHandler(filters.Document.ALL, handle_document))
+    if _pasos is None:
+        app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND & ~filters.UpdateType.EDITED, handle_link))
+        app.add_handler(MessageHandler(filters.PHOTO & filters.CaptionRegex(r"^/set_frases_base"), cmd_set_frases_base))
+        app.add_handler(MessageHandler(filters.PHOTO, handle_photo_message))
+        app.add_handler(MessageHandler(filters.VOICE | filters.AUDIO | filters.VIDEO, _media_suelta))
+        app.add_handler(MessageHandler(filters.Document.ALL, handle_document))
+    else:   # B1.6: los caminos de siempre son el último paso de cada tipo; los 5 despachadores, acá (después de los comandos)
+        _pasos += [_mb.paso("siempre", ("texto",), None, handle_link, "handle_link"),
+                   _mb.paso("siempre", ("foto",), _mb.si(filters.CaptionRegex(r"^/set_frases_base")), cmd_set_frases_base,
+                            "/set_frases_base"),
+                   _mb.paso("siempre", ("foto",), None, handle_photo_message, "handle_photo_message"),
+                   _mb.paso("siempre", ("voz", "video"), None, _media_suelta, "_media_suelta"),
+                   _mb.paso("siempre", ("documento",), None, handle_document, "handle_document")]
+        _mb.registrar(app, _pasos, pausado=_pausado)
     _botones.update({
         "thread_": handle_thread_button,
         "src_": handle_sources_button,                  # src_ y srcdel_

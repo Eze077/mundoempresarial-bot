@@ -219,10 +219,20 @@ async def _deliberar_y_responder(update, texto, tipo):
     return True
 
 
+def cede_texto(update, context, pausado=None) -> bool:
+    """Lo que el handler de texto le deja a su fallback antes de mirar nada: la pausa, o lo que se queda una pregunta abierta
+    (B1.4: un «Jefe, …» o un link de noticia vienen acá). B1.6: con B1_MENSAJES, eso es lo que su paso no quiere."""
+    return bool((pausado and pausado()) or en_otro_flujo(context.user_data, mensaje=update.message))
+
+
+def cede_voz(update, context, pausado=None) -> bool:
+    return bool((pausado and pausado()) or en_otro_flujo(context.user_data, "audio"))
+
+
 def hacer_handler_texto(fallback, pausado=None):
     async def handle(update: Update, context: ContextTypes.DEFAULT_TYPE):
-        if (pausado and pausado()) or en_otro_flujo(context.user_data, mensaje=update.message):   # B1.4: un «Jefe, …» o un link
-            return await fallback(update, context)                                              # de noticia vienen acá
+        if cede_texto(update, context, pausado):
+            return await fallback(update, context)
         texto = (update.message.text or "").strip()
         try:
             tipo = "link" if es_solo_links(texto) else "texto"
@@ -242,7 +252,7 @@ def hacer_handler_texto(fallback, pausado=None):
 def hacer_handler_voz(transcribir, fallback, pausado=None):
     """`transcribir(path, contexto) -> str` es `_whisper_from_file` del bot (gpt-4o-transcribe con respaldo whisper-1)."""
     async def handle(update: Update, context: ContextTypes.DEFAULT_TYPE):
-        if (pausado and pausado()) or en_otro_flujo(context.user_data, "audio"):
+        if cede_voz(update, context, pausado):
             return await fallback(update, context)
         m = update.message
         media = m.voice or m.audio
@@ -347,17 +357,25 @@ async def cmd_agenda(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.message.reply_text("⚠️ No pude leer el plan: %s" % str(e)[:100])
 
 
-def registrar(app, *, transcribir, fallback_texto, fallback_media, pausado=None):
+def registrar(app, *, transcribir, fallback_texto, fallback_media, pausado=None, pasos=None):
     """Registra los handlers. Llamar ANTES de registrar `handle_link` y `handle_evento_media`: dentro de un mismo grupo
     gana el primero que coincide, y estos solo coinciden con la reunión abierta. Los botones agd_/agf_ los registra
-    ruteo_botones con botones() (B1.2)."""
+    ruteo_botones con botones() (B1.2).
+    B1.6: con `pasos` (una lista; main.py con B1_MENSAJES) no registra handlers de mensajes: suma a la lista sus dos pasos
+    para mensajes_bot (el filtro de antes y no lo que cede, y el mismo handler)."""
     app.add_handler(CommandHandler("agenda", cmd_agenda))
     filtro = FiltroReunion()
     privado = filters.ChatType.PRIVATE                         # la reunión es en el chat privado de Leo, no en grupos ni canales
-    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND & ~filters.UpdateType.EDITED & privado & filtro,
-                                   hacer_handler_texto(fallback_texto, pausado)))
-    app.add_handler(MessageHandler((filters.VOICE | filters.AUDIO) & ~filters.UpdateType.EDITED & privado & filtro,
-                                   hacer_handler_voz(transcribir, fallback_media, pausado)))
+    texto, voz = hacer_handler_texto(fallback_texto, pausado), hacer_handler_voz(transcribir, fallback_media, pausado)
+    if pasos is not None:
+        import mensajes_bot as _mb
+        pasos.append(_mb.paso("reunion", ("texto",), _mb.si(privado, filtro, cede=lambda u, c: cede_texto(u, c, pausado)),
+                              texto, "reunión (texto)"))
+        pasos.append(_mb.paso("reunion", ("voz",), _mb.si(privado, filtro, cede=lambda u, c: cede_voz(u, c, pausado)),
+                              voz, "reunión (voz)"))
+    else:
+        app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND & ~filters.UpdateType.EDITED & privado & filtro, texto))
+        app.add_handler(MessageHandler((filters.VOICE | filters.AUDIO) & ~filters.UpdateType.EDITED & privado & filtro, voz))
     logger.info("reunión de agenda registrada (AGENDA_REUNION=%s)", modo())
 
 

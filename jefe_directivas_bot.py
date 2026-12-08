@@ -326,11 +326,25 @@ def _derivador(update, context, link):
     return lambda urls: derivar_links(update.message, update, context, urls, link)
 
 
+def cede(tipo, pausado=None):
+    """Lo que un handler del Jefe le deja a su fallback antes de mirar nada: la pausa, o lo que se queda una pregunta abierta
+    (`tipo` "jefe" para el texto, B1.4: una pregunta no se lo come, salvo que sea un reply a ella; "audio"; "foto").
+    B1.6: con B1_MENSAJES, eso es lo que su paso no quiere. Devuelve cede(update, context) -> bool."""
+    def cede_(update, context) -> bool:
+        if pausado and pausado():
+            return True
+        if tipo == "jefe":
+            return bool(_AB.en_otro_flujo(context.user_data, "jefe", mensaje=update.message))
+        return bool(_AB.en_otro_flujo(context.user_data, tipo))
+    return cede_
+
+
 def hacer_handler_texto(fallback, pausado=None, link=None):
     """`link`: el camino del link pegado solo (handle_link); por defecto, `fallback` (en main.py es el mismo)."""
+    cede_ = cede("jefe", pausado)
+
     async def handle(update: Update, context: ContextTypes.DEFAULT_TYPE):
-        if (pausado and pausado()) or _AB.en_otro_flujo(context.user_data, "jefe", mensaje=update.message):   # B1.4: una
-            # pregunta no se lo come (salvo que sea un reply a ella: es su respuesta)
+        if cede_(update, context):
             return await fallback(update, context)
         texto = (update.message.text or "").strip()
         canal = "jefe" if empieza_con_jefe(texto) else "respuesta"
@@ -350,8 +364,10 @@ def hacer_handler_texto(fallback, pausado=None, link=None):
 
 def hacer_handler_voz(transcribir, fallback, pausado=None, link=None):
     """`transcribir(path, contexto) -> str` es `_whisper_from_file` del bot. Se transcribe una sola vez."""
+    cede_ = cede("audio", pausado)
+
     async def handle(update: Update, context: ContextTypes.DEFAULT_TYPE):
-        if (pausado and pausado()) or _AB.en_otro_flujo(context.user_data, "audio"):
+        if cede_(update, context):
             return await fallback(update, context)
         m = update.message
         media = m.voice or m.audio
@@ -398,8 +414,10 @@ def hacer_handler_voz(transcribir, fallback, pausado=None, link=None):
 
 def hacer_handler_foto(fallback, pausado=None, link=None):
     """La foto con epígrafe para el Jefe: se baja la más grande a un temporal, se le pasa al Jefe con el epígrafe y se borra."""
+    cede_ = cede("foto", pausado)
+
     async def handle(update: Update, context: ContextTypes.DEFAULT_TYPE):
-        if (pausado and pausado()) or _AB.en_otro_flujo(context.user_data, "foto"):
+        if cede_(update, context):
             return await fallback(update, context)
         m = update.message
         texto = (m.caption or "").strip()
@@ -570,18 +588,31 @@ def botones(fallback_texto):
     return {"jfd_": hacer_handler_boton(fallback_texto), "jen_": (hacer_handler_tablero(), PATRON_TABLERO)}
 
 
-def registrar(app, *, transcribir, fallback_texto, fallback_media, pausado=None, fallback_foto=None):
+def registrar(app, *, transcribir, fallback_texto, fallback_media, pausado=None, fallback_foto=None, pasos=None):
     """Registra los handlers. Llamar DESPUÉS de registrar agenda_reunion_bot y ANTES de `handle_link` y `handle_evento_media`:
     dentro de un mismo grupo gana el primero que coincide, y estos solo coinciden con lo que es para el Jefe. Los botones
-    (jfd_, jen_) los registra ruteo_botones con botones() (B1.2)."""
+    (jfd_, jen_) los registra ruteo_botones con botones() (B1.2).
+    B1.6: con `pasos` (una lista; main.py con B1_MENSAJES) no registra handlers de mensajes: suma a la lista sus pasos para
+    mensajes_bot (el texto y la foto, `dirigido`; la voz, `escucha`): el filtro de antes y no lo que cede, y el mismo handler."""
     _LINK["f"] = fallback_texto                  # el camino del link pegado solo (handle_link): los links que deriva el Jefe
     app.add_handler(CommandHandler("jefe", cmd_jefe))
     privado = filters.ChatType.PRIVATE
-    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND & ~filters.UpdateType.EDITED & privado & FiltroTexto(),
-                                   hacer_handler_texto(fallback_texto, pausado, link=fallback_texto)))
-    app.add_handler(MessageHandler((filters.VOICE | filters.AUDIO) & ~filters.UpdateType.EDITED & privado & FiltroVoz(),
-                                   hacer_handler_voz(transcribir, fallback_media, pausado, link=fallback_texto)))
-    if fallback_foto is not None:            # 27/11: «Jefe, poné esta foto en <link>» con la foto adjunta
-        app.add_handler(MessageHandler(filters.PHOTO & ~filters.UpdateType.EDITED & privado & FiltroFoto(),
-                                       hacer_handler_foto(fallback_foto, pausado, link=fallback_texto)))
+    texto = hacer_handler_texto(fallback_texto, pausado, link=fallback_texto)
+    voz = hacer_handler_voz(transcribir, fallback_media, pausado, link=fallback_texto)
+    foto = hacer_handler_foto(fallback_foto, pausado, link=fallback_texto) if fallback_foto is not None else None
+    if pasos is not None:
+        import mensajes_bot as _mb
+        pasos.append(_mb.paso("dirigido", ("texto",), _mb.si(privado, FiltroTexto(), cede=cede("jefe", pausado)), texto,
+                              "Jefe (texto)"))
+        pasos.append(_mb.paso("escucha", ("voz",), _mb.si(privado, FiltroVoz(), cede=cede("audio", pausado)), voz, "Jefe (voz)"))
+        if foto is not None:
+            pasos.append(_mb.paso("dirigido", ("foto",), _mb.si(privado, FiltroFoto(), cede=cede("foto", pausado)), foto,
+                                  "Jefe (foto)"))
+    else:
+        app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND & ~filters.UpdateType.EDITED & privado & FiltroTexto(),
+                                       texto))
+        app.add_handler(MessageHandler((filters.VOICE | filters.AUDIO) & ~filters.UpdateType.EDITED & privado & FiltroVoz(),
+                                       voz))
+        if foto is not None:                 # 27/11: «Jefe, poné esta foto en <link>» con la foto adjunta
+            app.add_handler(MessageHandler(filters.PHOTO & ~filters.UpdateType.EDITED & privado & FiltroFoto(), foto))
     logger.info("directivas al Jefe registradas (JEFE_DIRECTIVAS=%s)", modo())

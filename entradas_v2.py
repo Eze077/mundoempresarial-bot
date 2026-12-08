@@ -685,9 +685,37 @@ async def enrutar_links(update, context, texto, origen=None, persona=False) -> b
 
 
 # ── handlers ──────────────────────────────────────────────────────────────────────────────────────────────────────────
+# cede_*: lo que cada handler le deja a su camino de siempre antes de mirar nada (la pausa, o lo que se queda una pregunta
+# abierta). B1.6: con B1_MENSAJES, eso es lo que su paso no quiere.
+def cede_texto(update, context) -> bool:
+    return bool(_pausado() or _otro_flujo(context, texto=(update.message.text or "").strip()))
+
+
+def _tipo_reenviado(m) -> str:
+    return "foto" if getattr(m, "photo", None) else (     # el de su fallback (_fallback_de): un video va a "media"
+        "texto" if getattr(m, "document", None) or getattr(m, "text", None) else "audio")
+
+
+def cede_reenviado(update, context) -> bool:
+    return bool(_pausado() or _otro_flujo(context, _tipo_reenviado(update.message)))
+
+
+def cede_voz(update, context) -> bool:
+    return bool(_pausado() or _otro_flujo(context, "audio"))
+
+
+def cede_foto(update, context) -> bool:
+    return bool(_pausado() or _otro_flujo(context, "foto"))
+
+
+def cede_documento(update, context) -> bool:
+    es_columna = _DEP.get("es_columna") or (lambda d: False)
+    return bool(_pausado() or _otro_flujo(context) or es_columna(update.message.document))
+
+
 async def h_texto(update, context):
     m = update.message
-    if _pausado() or _otro_flujo(context, texto=(m.text or "").strip()):
+    if cede_texto(update, context):
         return await _DEP["link"](update, context)
     t = (m.text or "").strip()
     origen, persona = _origen(m)
@@ -706,9 +734,7 @@ async def h_texto(update, context):
 async def h_reenviado_con_caption(update, context):
     """Foto, video o archivo reenviado con links en el epígrafe: los links entran como con un texto reenviado."""
     m = update.message
-    tipo = "foto" if getattr(m, "photo", None) else (     # el de su fallback (_fallback_de): un video va a "media"
-        "texto" if getattr(m, "document", None) or getattr(m, "text", None) else "audio")
-    if _pausado() or _otro_flujo(context, tipo):
+    if cede_reenviado(update, context):
         return await _fallback_de(m)(update, context)
     t = (m.caption or "").strip()
     origen, persona = _origen(m)
@@ -736,7 +762,7 @@ def _fallback_de(m):
 
 async def h_voz(update, context):
     m = update.message
-    if _pausado() or _otro_flujo(context, "audio"):
+    if cede_voz(update, context):
         return await _DEP["media"](update, context)       # lo mismo que haría el handler de voz del Jefe en este caso
     media = m.voice
     status = await m.reply_text("🎙️ Escuchando…")
@@ -791,7 +817,7 @@ def _limpiar_ocr(t) -> str:
 
 async def h_foto(update, context):
     m = update.message
-    if _pausado() or _otro_flujo(context, "foto"):
+    if cede_foto(update, context):
         return await _DEP["foto"](update, context)
     caption = (m.caption or "").strip()
     path, leido = None, ""
@@ -827,8 +853,7 @@ async def h_foto(update, context):
 async def h_documento(update, context):
     m = update.message
     doc = m.document
-    es_columna = _DEP.get("es_columna") or (lambda d: False)
-    if _pausado() or _otro_flujo(context) or es_columna(doc):
+    if cede_documento(update, context):
         return await _DEP["documento"](update, context)     # el PDF o .txt suelto: «📝 Usarlo como nota manual», como siempre
     await ofrecer(m, "archivo", "", "📎 Recibí «%s», pero solo sé usar PDF o .txt (como nota manual). ¿Lo guardo para después?"
                   % _e(getattr(doc, "file_name", None) or "el archivo"), jefe=False)
@@ -910,19 +935,35 @@ def botones():
     return {"gv2_": (boton, PATRON_BOTON)}
 
 
-def registrar(app, *, transcribir, link, media, foto, documento, pausado, hilo, url_kind, es_columna, scrape=None, opinion=None):
+def registrar(app, *, transcribir, link, media, foto, documento, pausado, hilo, url_kind, es_columna, scrape=None, opinion=None,
+              pasos=None):
     """Registra /guardados y las entradas (sus botones gv2_, ruteo_botones con botones()). Llamar DESPUÉS de la reunión de
     agenda (que captura primero con la reunión abierta) y ANTES de las directivas al Jefe (su filtro de audios toma cualquier
     voz) y de handle_link y compañía.
-    `scrape` y `opinion` (main.scrape y main.es_entrevista_opinion): para ver si un link + texto sería capa 3."""
+    `scrape` y `opinion` (main.scrape y main.es_entrevista_opinion): para ver si un link + texto sería capa 3.
+    B1.6: con `pasos` (una lista; main.py con B1_MENSAJES) no registra handlers de mensajes: suma a la lista sus cinco pasos
+    para mensajes_bot (el filtro de antes y no lo que cede, y el mismo handler; el reenviado con links, para los cuatro tipos
+    que pueden traer epígrafe)."""
     _DEP.update(transcribir=transcribir, link=link, media=media, foto=foto, documento=documento, pausado=pausado, hilo=hilo,
                 url_kind=url_kind, es_columna=es_columna, scrape=scrape, opinion=opinion)
     privado = filters.ChatType.PRIVATE
     nuevo = ~filters.UpdateType.EDITED
     app.add_handler(CommandHandler("guardados", cmd_guardados))
-    app.add_handler(MessageHandler(filters.VOICE & privado & nuevo & FiltroVoz(), h_voz))
-    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND & privado & nuevo & FiltroTexto(), h_texto))
-    app.add_handler(MessageHandler(privado & nuevo & FiltroCaptionReenviado(), h_reenviado_con_caption))
-    app.add_handler(MessageHandler(filters.PHOTO & privado & nuevo & FiltroFoto(), h_foto))
-    app.add_handler(MessageHandler(filters.Document.ALL & privado & nuevo & FiltroDocumento(), h_documento))
+    if pasos is not None:
+        import mensajes_bot as _mb
+        pasos += [_mb.paso("entradas", ("voz",), _mb.si(privado, FiltroVoz(), cede=cede_voz), h_voz, "entradas v2 (nota de voz)"),
+                  _mb.paso("entradas", ("texto",), _mb.si(privado, FiltroTexto(), cede=cede_texto), h_texto,
+                           "entradas v2 (texto)"),
+                  _mb.paso("entradas", ("voz", "foto", "documento", "video"),
+                           _mb.si(privado, FiltroCaptionReenviado(), cede=cede_reenviado), h_reenviado_con_caption,
+                           "entradas v2 (reenviado con links)"),
+                  _mb.paso("entradas", ("foto",), _mb.si(privado, FiltroFoto(), cede=cede_foto), h_foto, "entradas v2 (foto)"),
+                  _mb.paso("entradas", ("documento",), _mb.si(privado, FiltroDocumento(), cede=cede_documento), h_documento,
+                           "entradas v2 (documento)")]
+    else:
+        app.add_handler(MessageHandler(filters.VOICE & privado & nuevo & FiltroVoz(), h_voz))
+        app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND & privado & nuevo & FiltroTexto(), h_texto))
+        app.add_handler(MessageHandler(privado & nuevo & FiltroCaptionReenviado(), h_reenviado_con_caption))
+        app.add_handler(MessageHandler(filters.PHOTO & privado & nuevo & FiltroFoto(), h_foto))
+        app.add_handler(MessageHandler(filters.Document.ALL & privado & nuevo & FiltroDocumento(), h_documento))
     logger.info("entradas v2 registradas (ENTRADAS_V2=%s)", "prendida" if activo() else "apagada")
