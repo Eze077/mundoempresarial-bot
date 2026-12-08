@@ -20,6 +20,11 @@ Arma la Application con el main() REAL (todos los registrar(), en su orden) sin 
      prendida, una pregunta a la vez (P1), vencimiento a los 30 minutos con aviso de una línea (P2), /cancelar, el reply a
      una pregunta va a esa pregunta (T2), los ids sueltos se borran (T1) y los modos ceden ante una pregunta más nueva (T3).
      Los dos casos de Leo del relevamiento, en seco, con los botones de verdad. El reloj de las esperas se mueve a mano.
+ 11. B1.4, bandera B1_DIRIGIDO: apagada, la matriz es la de antes en las cuatro combinaciones de B1_ESPERAS y B1_ESPERAS_2;
+     prendida, con una pregunta abierta lo dirigido (un «Jefe, …», un reply al Jefe, un audio, una foto, un link de noticia)
+     va adonde iría sin la pregunta, y la pregunta sigue abierta (MATRIZ_B1_DIRIGIDO). Las reglas (a) qué es un link de
+     noticia y (b) qué es para el Jefe, (c) lo que se quedan los modos y las preguntas de foto o audio, (d) una línea para lo
+     dirigido que nadie toma, y los dos casos de Leo, en seco, con los handlers de verdad.
 
 1 y 2 están en tests/ruteo_b1_esperado.txt. Si cambia a propósito: RUTEO_B1_REGENERAR=1 lo reescribe; el diff del archivo en el
 commit muestra qué cambió de dueño. Sin red, sin Telegram, sin harness (salvo la prueba que compara la lista fija con una copia
@@ -112,8 +117,9 @@ def test_el_bloqueo_de_red_actua():
 
 @pytest.fixture(autouse=True)
 def _sin_b1_esperas_2(monkeypatch):
-    """B1_ESPERAS_2 apagada salvo en las pruebas que la prenden (las de 9 comparan poner / sacar con un dict)."""
+    """B1_ESPERAS_2 y B1_DIRIGIDO apagadas salvo en las pruebas que las prenden (las de 9 comparan poner / sacar con un dict)."""
     monkeypatch.delenv(esperas_bot.BANDERA_2, raising=False)
+    monkeypatch.delenv(esperas_bot.BANDERA_3, raising=False)
 
 
 @pytest.fixture
@@ -143,6 +149,14 @@ def poner(monkeypatch, nombre, valor):
 
 def bandera_b1(monkeypatch, valor):
     poner(monkeypatch, esperas_bot.BANDERA, valor)
+
+
+def b1_dirigido(monkeypatch, valor="1"):
+    poner(monkeypatch, esperas_bot.BANDERA_3, valor)
+
+
+SIN_B1_DIRIGIDO = pytest.param(None, id="sin_B1_DIRIGIDO")
+CON_B1_DIRIGIDO = pytest.param("1", id="B1_DIRIGIDO=1")
 
 
 def armar(m, monkeypatch, **espias):
@@ -471,6 +485,22 @@ MATRIZ_B1_ESPERAS = {
     "video":      ("📌", "media", "📌", "📌", "media", "📌"),
 }
 
+# B1.4, con B1_DIRIGIDO prendida (con B1_ESPERAS o sin ella: trae lo de B1.1). Sobre la de B1.1 cambia una columna, la del ✏️
+# Título abierto: todo lo dirigido va adonde iría sin la pregunta («nada»); el texto común sigue yendo a la pregunta (P3 a).
+MATRIZ_B1_DIRIGIDO = {
+    "texto":      ("📌", "link:awaiting_brief_title_for", "📌", "📌", "link:evento", "reunión"),
+    "link":       ("link", "link", "link", "link", "link:evento", "reunión"),
+    "jefe":       ("jefe", "jefe", "jefe", "jefe", "link:evento", "reunión"),
+    "reply_jefe": ("jefe", "jefe", "jefe", "jefe", "link:evento", "reunión"),
+    "voz_jefe":   ("jefe", "jefe", "jefe", "jefe", "media", "reunión"),
+    "voz":        ("jefe", "jefe", "jefe", "jefe", "media", "reunión"),
+    "audio":      ("📌", "📌", "📌", "📌", "media", "reunión"),
+    "foto":       ("📌", "📌", "📌", "foto", "foto", "📌"),
+    "foto_jefe":  ("jefe", "jefe", "jefe", "foto", "foto", "foto"),
+    "pdf":        ("doc", "doc", "doc", "doc", "doc", "doc"),
+    "video":      ("📌", "📌", "📌", "📌", "media", "📌"),
+}
+
 
 class _Media:
     file_id = file_unique_id = "x1"
@@ -563,8 +593,12 @@ def mesa(main, monkeypatch):
     def esp(nombre):
         async def f(update, context, *a, **k):
             if nombre == "link":
-                clave = espera_que_toma(context.user_data, claves)
-                rastro.append("link:" + clave if clave else "link")
+                d = None
+                if esperas_bot.dirigido():          # B1.4: lo primero que hace handle_link (la prueba de 11 lo ata a main.py)
+                    d = esperas_bot.desvio(context.user_data, update.message.text.strip(), update.message)
+                clave = None if d else espera_que_toma(context.user_data, claves)
+                rastro.append(("link" if d[0] == "link" else "link [una línea: era para el Jefe]") if d
+                              else "link:" + clave if clave else "link")
             else:
                 rastro.append(nombre)
         return f
@@ -644,6 +678,14 @@ def test_con_b1_esperas_cambian_solo_las_celdas_de_los_casos_2_y_8():
         assert dict(zip(cols, MATRIZ_B1_ESPERAS[ent])) == esperado, ent
 
 
+def test_con_b1_dirigido_cambia_solo_la_columna_de_la_pregunta_abierta_y_no_el_texto_comun():
+    cols = list(ESTADOS)
+    for ent in ENTRADAS:
+        antes = dict(zip(cols, MATRIZ_B1_ESPERAS[ent]))
+        esperado = dict(antes, espera=antes["espera"] if ent == "texto" else antes["nada"])
+        assert dict(zip(cols, MATRIZ_B1_DIRIGIDO[ent])) == esperado, ent
+
+
 # ══ 4: la línea de medición de handle_link ════════════════════════════════════════════════════════════════════════════
 
 def test_la_medicion_mira_las_esperas_en_el_orden_de_handle_link():
@@ -697,17 +739,25 @@ def _xf(caso, motivo):
     return pytest.mark.xfail(strict=True, raises=AssertionError, reason="caso %s: %s" % (caso, motivo))
 
 
-@_xf(1, "con una espera abierta, los audios y las fotos no tienen respuesta")
+@pytest.mark.parametrize("dirigido", [
+    pytest.param(None, id="sin_B1_DIRIGIDO", marks=_xf(1, "con una espera abierta, los audios y las fotos no tienen respuesta")),
+    CON_B1_DIRIGIDO])                                                   # B1.4: dado vuelta con la bandera
 @pytest.mark.parametrize("entrada", ["voz", "foto"])
-def test_caso1_audio_y_foto_con_espera_abierta_tienen_respuesta(mesa, entrada):
+def test_caso1_audio_y_foto_con_espera_abierta_tienen_respuesta(mesa, monkeypatch, entrada, dirigido):
+    """«📌» es entradas_v2.ofrecer (acá, un espía): siempre le contesta a Leo con su «¿Lo guardo?» (test_entradas_v2)."""
+    b1_dirigido(monkeypatch, dirigido)
     mesa.preparar(reales=("handle_evento_media", "handle_photo_message"))
-    _, enviados, _ = mesa.pasar(entrada, "espera")
-    assert enviados, "nadie le contestó a Leo"
+    dueno, enviados, _ = mesa.pasar(entrada, "espera")
+    assert enviados or dueno == "📌", "nadie le contestó a Leo"
 
 
-@_xf("1 (nuevo, B1.0)", "con la reunión de agenda abierta, una foto con epígrafe «Jefe, …» no tiene respuesta: el Jefe se "
-     "corre por la reunión, entradas v2 la deja por el «Jefe» y handle_photo_message no tiene nada que hacer")
-def test_caso1_foto_al_jefe_con_la_reunion_abierta_tiene_respuesta(mesa):
+@pytest.mark.parametrize("dirigido", [
+    pytest.param(None, id="sin_B1_DIRIGIDO", marks=_xf(
+        "1 (nuevo, B1.0)", "con la reunión de agenda abierta, una foto con epígrafe «Jefe, …» no tiene respuesta: el Jefe se "
+        "corre por la reunión, entradas v2 la deja por el «Jefe» y handle_photo_message no tiene nada que hacer")),
+    CON_B1_DIRIGIDO])                                                   # B1.4: la regla del 30/11, una línea
+def test_caso1_foto_al_jefe_con_la_reunion_abierta_tiene_respuesta(mesa, monkeypatch, dirigido):
+    b1_dirigido(monkeypatch, dirigido)
     mesa.preparar(reales=("handle_photo_message",))
     _, enviados, _ = mesa.pasar("foto_jefe", "reunion")
     assert enviados, "nadie le contestó a Leo"
@@ -722,16 +772,24 @@ def test_caso2_claves_sueltas_no_apagan_al_jefe(mesa, monkeypatch, bandera):
     assert mesa.pasar("jefe", "sueltas")[0] == "jefe"
 
 
-@_xf(3, "una pregunta olvidada se come el link que sigue (P3 a: es una nota nueva)")
+@pytest.mark.parametrize("dirigido", [
+    pytest.param(None, id="sin_B1_DIRIGIDO", marks=_xf(3, "una pregunta olvidada se come el link que sigue (P3 a: es una nota "
+                                                          "nueva)")),
+    CON_B1_DIRIGIDO])                                                   # B1.4: dado vuelta con la bandera
 @pytest.mark.parametrize("espera", ["awaiting_tweet_directiva", "awaiting_brief_title_for", "waiting_for_edit_title",
                                     "awaiting_ajuste"])
-def test_caso3_un_link_con_una_pregunta_abierta_es_nota_nueva(mesa, espera):
+def test_caso3_un_link_con_una_pregunta_abierta_es_nota_nueva(mesa, monkeypatch, espera, dirigido):
+    b1_dirigido(monkeypatch, dirigido)
     mesa.preparar()
     assert mesa.pasar("link", "nada", user_data={espera: 101})[0] == "link"
 
 
-@_xf("3b", "un «Jefe, …» con el ✏️ Título abierto queda como título de la nota")
-def test_caso3b_jefe_con_titulo_abierto_va_al_jefe(mesa):
+@pytest.mark.parametrize("dirigido", [
+    pytest.param(None, id="sin_B1_DIRIGIDO", marks=_xf("3b", "un «Jefe, …» con el ✏️ Título abierto queda como título de la "
+                                                             "nota")),
+    CON_B1_DIRIGIDO])                                                   # B1.4: dado vuelta con la bandera
+def test_caso3b_jefe_con_titulo_abierto_va_al_jefe(mesa, monkeypatch, dirigido):
+    b1_dirigido(monkeypatch, dirigido)
     mesa.preparar()
     assert mesa.pasar("jefe", "espera")[0] == "jefe"
 
@@ -1923,3 +1981,393 @@ def test_las_anclas_con_el_extbot_de_verdad(monkeypatch, reloj):
     _un_toque(ud, handler, boton=77)
     assert ud[esperas_bot.REGISTRO]["entradas"][0]["anclas"] == [77, 700, 701]
     assert not getattr(ExtBot.send_message, "_b1_anclas", False)
+
+
+# ══ 11: B1.4, bandera B1_DIRIGIDO: lo dirigido gana ═══════════════════════════════════════════════════════════════════════
+
+import jefe_directivas_bot  # noqa: E402
+
+_PROCESAR_Y_RESPONDER = jefe_directivas_bot._procesar_y_responder     # el de verdad (la mesa lo cambia por un espía)
+URL = ENTRADAS["link"]["text"]
+TWEET = "https://x.com/alguien/status/1234567890"
+LARGO = ("Mi mirada: el evento mostró que las pymes exportadoras esperan señales del Central. Fuentes: " + URL
+         + " y https://otro.ejemplo.com.ar/b")
+COMBOS = [pytest.param(e, e2, id="B1_ESPERAS=%s,B1_ESPERAS_2=%s" % (e or "-", e2 or "-")) for e in (None, "1") for e2 in (None, "1")]
+
+
+def _banderas(monkeypatch, dirigido, esperas, esperas_2):
+    b1_dirigido(monkeypatch, dirigido)
+    bandera_b1(monkeypatch, esperas)
+    b1_esperas_2(monkeypatch, esperas_2)
+
+
+def _camino_del_link_de_mentira(monkeypatch, m, titulo="Una nota de economía"):
+    """Lo que el camino del link (main._link_camino) y la espera del ángulo del tweet le piden al harness y a la red, de
+    mentira. Devuelve (las notas que se cargaron: ("link", url) o ("tweet", ángulo); las notas a las que se les fijó título)."""
+    fijados = _harness_de_mentira(monkeypatch, m)
+    notas = []
+
+    def enqueue(etapa, source_url=None, **k):
+        notas.append(("link", source_url))
+        return 900 + len(notas)
+
+    def enqueue_tweet(tw, directiva, img_desc, media_id):
+        notas.append(("tweet", directiva))
+        return 950 + len(notas)
+
+    async def resolver(update, job_id):
+        return True
+    ingesta = types.ModuleType("agents.ingesta")
+    ingesta.score_article = lambda *a, **k: 0
+    monkeypatch.setitem(sys.modules, "agents.ingesta", ingesta)
+    monkeypatch.setattr(sys.modules["agents"], "ingesta", ingesta, raising=False)
+    monkeypatch.setattr(sys.modules["broker"], "enqueue", enqueue, raising=False)
+    monkeypatch.setattr(sys.modules["agents.curador"], "run_briefing_single", lambda jid: None, raising=False)
+    monkeypatch.setattr(m, "requests", NS(get=lambda *a, **k: NS(status_code=404, json=lambda: [])))   # sin duplicado en WP
+    monkeypatch.setattr(m, "scrape", lambda url: {"title": titulo, "excerpt": "", "text": "Texto de la nota. " * 40})
+    monkeypatch.setattr(m, "_dup_manual_hl", lambda t: None)
+    monkeypatch.setattr(m, "_link_leo_resolver", resolver)
+    monkeypatch.setattr(m, "scrape_tweet", lambda url: {"author_name": "Alguien", "handle": "alguien", "text": "Un tweet",
+                                                        "media_urls": []})
+    monkeypatch.setattr(m, "_enqueue_tweet_nota", enqueue_tweet)
+    return notas, fijados
+
+
+# ── apagada = como antes ─────────────────────────────────────────────────────────────────────────────────────────────────
+
+@pytest.mark.parametrize("dirigido", [SIN_B1_DIRIGIDO, pytest.param("0", id="B1_DIRIGIDO=0")])
+@pytest.mark.parametrize("esperas,esperas_2", COMBOS)
+def test_b14_apagada_la_matriz_es_la_de_antes_en_cada_combinacion(mesa, monkeypatch, reloj, dirigido, esperas, esperas_2):
+    """APAGADA = lo de antes de B1.4 con B1_ESPERAS y B1_ESPERAS_2 prendidas o apagadas (cada mensaje pasa por _solo_admin):
+    la matriz de B1.1 (o la de hoy) y, con B1_ESPERAS_2, «sueltas» igual a «nada» (T1)."""
+    _banderas(monkeypatch, dirigido, esperas, esperas_2)
+    mesa.preparar()
+    base, cols = (MATRIZ_B1_ESPERAS if esperas else MATRIZ), list(ESTADOS)
+    esperada = {ent: tuple(fila[cols.index("nada")] if (c == "sueltas" and esperas_2) else fila[i] for i, c in enumerate(cols))
+                for ent, fila in base.items()}
+    assert _matriz(mesa, entrar=True) == esperada
+
+
+@pytest.mark.parametrize("esperas", [None, "1"])
+def test_b14_apagada_en_otro_flujo_no_mira_el_tipo_ni_el_texto_nuevos(monkeypatch, esperas):
+    import agenda_reunion_bot as AB
+    bandera_b1(monkeypatch, esperas)
+    for ud in _muestras():
+        antes = AB.en_otro_flujo(ud)
+        for tipo in ("texto", "jefe", "audio"):
+            for texto in (None, URL, "Jefe, hoy nada de Milei"):
+                assert AB.en_otro_flujo(ud, tipo, texto, _Msg({"text": texto, "reply_jefe": True}, [])) is antes, (ud, tipo)
+        assert AB.en_otro_flujo(ud, "foto", URL) is AB.en_otro_flujo(ud, "foto")
+
+
+def test_b14_apagada_lo_nuevo_de_main_esta_detras_de_la_bandera():
+    """Lo nuevo de main.py (el desvío de handle_link, la guarda del tweet y las dos líneas) está adentro de un
+    `if _esp.dirigido():`. El final de handle_link (el camino del link) se mudó a _link_camino tal cual."""
+    marcas = {"handle_link": {"_esp.desvio", "Eso era para el Jefe"}, "_link_camino": {"Todavía espero el ángulo"},
+              "handle_photo_message": {"Recibí la foto, pero"}, "handle_evento_media": {"Recibí el audio, pero"}}
+    for fn, suyas in marcas.items():
+        f = _funcion(fn)
+        adentro = {id(n) for i in ast.walk(f) if isinstance(i, ast.If) and ast.unparse(i.test).startswith("_esp.dirigido()")
+                   for st in i.body for n in ast.walk(st)}
+        vistas = set()
+        for n in ast.walk(f):
+            s = n.value if isinstance(n, ast.Constant) and isinstance(n.value, str) else (
+                ast.unparse(n.func) if isinstance(n, ast.Call) else "")
+            for mk in suyas:
+                if mk in s:
+                    assert id(n) in adentro, (fn, mk)
+                    vistas.add(mk)
+        assert vistas == suyas, fn
+
+
+# ── prendida: la matriz, en las cuatro combinaciones ─────────────────────────────────────────────────────────────────────
+
+@pytest.mark.parametrize("esperas,esperas_2", COMBOS)
+def test_b14_prendida_la_matriz(mesa, monkeypatch, reloj, esperas, esperas_2):
+    """Con B1_DIRIGIDO la matriz es MATRIZ_B1_DIRIGIDO con B1_ESPERAS y B1_ESPERAS_2 prendidas o apagadas: no necesita ninguna
+    de las dos para lo que promete (la de abajo, con un link sin título, muestra lo que sí le agrega B1_ESPERAS_2)."""
+    _banderas(monkeypatch, "1", esperas, esperas_2)
+    mesa.preparar()
+    assert _matriz(mesa, entrar=True) == MATRIZ_B1_DIRIGIDO
+
+
+def test_b14_lo_primero_de_handle_link_es_lo_que_modela_la_mesa():
+    """La mesa reemplaza handle_link por un espía que modela su comienzo (esperas_bot.desvio antes de las esperas): acá se ata
+    ese modelo a main.py, y la de abajo corre el handle_link de verdad."""
+    cuerpo = [ast.unparse(st) for st in _funcion("handle_link").body[:5]]
+    assert cuerpo[2] == "text_in = update.message.text.strip()" and cuerpo[4] == "_b1_medir(context.user_data, text_in)"
+    assert cuerpo[3].startswith("if _esp.dirigido():\n    _dsv = _esp.desvio(context.user_data, text_in, update.message)\n"
+                                "    if _dsv and _dsv[0] == 'link':\n        await _link_camino(update, context, text_in)\n"
+                                "        return\n    if _dsv:\n")
+    camino = _funcion("_link_camino")
+    assert ast.unparse(camino.body[1]) == "url = extract_url_from_text(text_in)"      # el «Flujo normal» de siempre
+
+
+@pytest.mark.parametrize("espera,camino", [("awaiting_tweet_directiva", True), ("awaiting_brief_title_for", True),
+                                           ("waiting_for_edit_title", True), ("awaiting_ajuste", True),
+                                           ("awaiting_img_url_for", False)])
+def test_b14_handle_link_de_verdad_manda_el_link_de_noticia_al_camino_y_deja_la_pregunta(main, monkeypatch, espera, camino):
+    b1_dirigido(monkeypatch)
+    caminos = []
+
+    async def link_camino(update, context, text_in):
+        caminos.append(text_in)
+    monkeypatch.setattr(main, "_link_camino", link_camino)
+    ud = {espera: 101}
+    msg = _Msg({"text": URL}, [])
+    run(main.handle_link(NS(message=msg, effective_message=msg), NS(user_data=ud, chat_data={})))
+    if camino:
+        assert caminos == [URL] and ud == {espera: 101} and msg.enviados == []
+    else:                                     # pide un link: es su respuesta (la URL de la imagen), como siempre
+        assert caminos == [] and espera not in ud and msg.enviados[0].startswith("🟢 <b>URL recibida</b>")
+
+
+# ── la declaración y la regla (a): qué es un link de noticia ────────────────────────────────────────────────────────────
+
+def test_b14_cada_pregunta_de_texto_dice_si_pide_un_link_y_lo_que_toma_una_foto_o_un_audio_es_lo_de_sus_handlers():
+    E = esperas_bot
+    decl = list(E.PIDEN_LINK) + list(E.TEXTO_LIBRE) + list(E.DATOS)
+    assert sorted(decl) == sorted(k for k in E.TEXTO if k not in E.MODOS) and len(decl) == len(set(decl)) == 50
+
+    def miradas(fn):
+        return {n.args[0].value for n in ast.walk(_funcion(fn)) if isinstance(n, ast.Call)
+                and getattr(n.func, "attr", None) == "get" and n.args and getattr(n.func.value, "attr", None) == "user_data"
+                and isinstance(n.args[0], ast.Constant)} & set(E.PREGUNTAS + E.MODOS)
+    assert miradas("handle_photo_message") == set(E.TOMAN_FOTO)
+    assert miradas("handle_evento_media") == set(E.TOMAN_AUDIO)
+
+
+@pytest.mark.parametrize("texto,dato,libre", [
+    (URL, True, True), ("  %s  " % URL, True, True), ("%s %s" % (URL, URL.replace("123", "456")), True, True),
+    ("👉 " + URL, True, True),                               # un emoji no es una palabra
+    ("mirá esto " + URL, True, False),                       # muy poco alrededor: con un dato, una nota nueva; con texto libre, la respuesta
+    ("sumá también esta fuente " + URL, False, False),       # 4 palabras: ya es un texto que trae un link
+    (LARGO, False, False), ("Un título sin links", False, False), ("", False, False), (None, False, False)])
+def test_b14_regla_a_que_es_un_link_de_noticia(texto, dato, libre):
+    E = esperas_bot
+    assert [E.es_link_de_noticia(texto, k) for k in ("awaiting_brief_title_for", "awaiting_ajuste", "awaiting_evt_insumos",
+                                                     "evento")] == [dato, libre, False, False]
+    assert E.es_link_de_noticia(texto) is dato                # sin pregunta: un link pegado solo
+    import agenda_reunion_bot
+    assert E.es_solo_links(texto) is dato and agenda_reunion_bot.es_solo_links(texto) is dato     # la del Jefe, la misma
+
+
+@pytest.mark.parametrize("espera,solo,largo", [
+    ("awaiting_evt_insumos", "link:awaiting_evt_insumos", "link:awaiting_evt_insumos"),    # pide links (las fuentes)
+    ("awaiting_nota_manual", "link:awaiting_nota_manual", "link:awaiting_nota_manual"),    # pide un link (el video de la columna)
+    ("awaiting_ajuste", "link", "link:awaiting_ajuste"),                                   # texto libre: el link solo, nota nueva
+    ("awaiting_brief_title_for", "link", "link:awaiting_brief_title_for")])                # un dato
+def test_b14_regla_a_con_las_preguntas_de_texto_largo(mesa, monkeypatch, espera, solo, largo):
+    b1_dirigido(monkeypatch)
+    mesa.preparar()
+    assert mesa.pasar({"text": URL}, "nada", user_data={espera: 7})[0] == solo
+    assert mesa.pasar({"text": LARGO}, "nada", user_data={espera: 7})[0] == largo
+    assert mesa.pasar({"text": "mirá esto " + URL}, "nada", user_data={espera: 7})[0] == \
+        ("link" if espera == "awaiting_brief_title_for" else "link:" + espera)
+
+
+# ── la regla (b): qué es para el Jefe ────────────────────────────────────────────────────────────────────────────────────
+
+@pytest.mark.parametrize("texto,es", [
+    ("Jefe, hoy nada de Milei", True), ("jefe: mañana el dólar", True), ("  Jefe hoy nada de Milei", True),
+    ("Jefe de redacción: mañana el dólar", True),
+    ("Jefe de Gabinete anunció un paquete para pymes", False), ("El Jefe de Gabinete anunció un paquete", False),
+    ("Jefes de Estado reunidos en la cumbre", False), ("Le dije al jefe que no", False), ("Jefe", False),
+    # sus falsos positivos (los mismos que tiene hoy el Jefe sin ninguna pregunta abierta): «Jefe» + una palabra que no es «de»
+    ("Jefe del Estado: la visita oficial", True), ("Jefe comunal de Tigre renunció", True), ("Jefe Milei habló", True)])
+def test_b14_regla_b_el_detector_del_jefe_y_sus_falsos_positivos(texto, es):
+    assert esperas_bot.para_el_jefe(texto) is es
+    assert jefe_directivas_bot.empieza_con_jefe(texto) is es                  # el mismo que usa el Jefe
+
+
+@pytest.mark.parametrize("texto,a", [
+    ("Jefe de Gabinete anunció hoy un paquete para pymes exportadoras", "link:awaiting_nota_manual"),
+    ("El Jefe de Gabinete anunció hoy un paquete; el jefe de la UIA lo celebró", "link:awaiting_nota_manual"),
+    ("Jefe, hoy nada de Milei", "jefe")])
+def test_b14_regla_b_no_le_roba_la_columna_a_la_nota_manual(mesa, monkeypatch, texto, a):
+    b1_dirigido(monkeypatch)
+    mesa.preparar()
+    assert mesa.pasar({"text": texto}, "nada", user_data={"awaiting_nota_manual": True})[0] == a
+
+
+# ── la regla (c): las preguntas de foto o de audio y los modos ganan lo suyo ─────────────────────────────────────────────
+
+@pytest.mark.parametrize("espera,entrada,a", [
+    ({"awaiting_wm_foto_for": 101}, "foto", "foto"), ({"awaiting_wm_foto_for": 101}, "foto_jefe", "foto"),
+    ({"awaiting_img_url_for": 101}, "foto", "foto"), ({"waiting_for_edit_photo": True}, "foto_jefe", "foto"),
+    ({"awaiting_enc_foto": True}, "foto_jefe", "foto"), ({"awaiting_wm_foto_for": 101}, FOTO_REENVIADA, "foto"),
+    ({"evento": {}}, "foto_jefe", "foto"), ({"input_evento": {}}, "foto", "foto"),
+    ({"evento": {}}, "voz", "media"), ({"input_evento": {}}, "voz_jefe", "media"), ({"evento": {}}, "audio", "media"),
+    ({"awaiting_nota_manual": True}, "voz", "media"), ({"awaiting_nota_manual": True}, "audio", "media"),
+    ({"evento": {}}, "jefe", "link:evento"), ({"input_evento": {}}, "link", "link:input_evento"),
+    ({"awaiting_wm_foto_for": 101}, "voz", "jefe"),                      # una pregunta de foto no frena un audio,
+    ({"awaiting_nota_manual": True}, "foto", "📌"),                       # ni una de audio una foto,
+    ({"awaiting_brief_title_for": 101}, FOTO_REENVIADA, "link")])         # y una foto reenviada con un link es una nota nueva
+def test_b14_regla_c_las_preguntas_de_foto_o_audio_y_los_modos_ganan_lo_suyo(mesa, monkeypatch, espera, entrada, a):
+    b1_dirigido(monkeypatch)
+    mesa.preparar()
+    assert mesa.pasar(entrada, "nada", user_data=dict(espera))[0] == a
+
+
+def test_b14_con_un_modo_debajo_de_la_pregunta_el_link_no_es_nota_nueva_y_el_jefe_va_al_jefe(monkeypatch, reloj):
+    """T3 (B1_ESPERAS_2): con /evento abierto y una pregunta pedida después, la pregunta toma el texto. Un link de noticia, sin
+    la pregunta, sería material de la cobertura (no una nota nueva) y handle_link no lo puede llevar al modo: lo sigue tomando
+    la pregunta, como en B1.3. Un «Jefe, …» va al Jefe igual."""
+    _banderas(monkeypatch, "1", None, "1")
+    ud = {}
+    _un_toque(ud, lambda: esperas_bot.poner(ud, "evento", {"nombre": "Una cobertura"}), boton=70)
+    reloj.pasar(1)
+    _un_toque(ud, lambda: esperas_bot.poner(ud, "awaiting_brief_title_for", 202), boton=71)
+    assert esperas_bot.que_toma(ud) == "awaiting_brief_title_for"
+    assert esperas_bot.se_lo_queda(ud, "texto", URL) is True and esperas_bot.desvio(ud, URL) is None
+    assert esperas_bot.se_lo_queda(ud, "jefe") is False
+    assert esperas_bot.desvio(ud, "Jefe, hoy nada de Milei") == ("jefe", "el título de la nota #202")
+    del ud["evento"]                                    # sin el modo, el mismo link es una nota nueva
+    assert esperas_bot.se_lo_queda(ud, "texto", URL) is False and esperas_bot.desvio(ud, URL)[0] == "link"
+
+
+@pytest.mark.parametrize("entrada,a", [("texto", "link:awaiting_brief_title_for"), ("jefe", "reunión"),
+                                       ("reply_jefe", "reunión"), ("link", "reunión"), ("voz", "reunión")])
+def test_b14_con_la_reunion_abierta_y_una_pregunta_lo_dirigido_va_a_la_reunion(mesa, monkeypatch, entrada, a):
+    """La reunión de agenda es adonde va todo sin la pregunta: ahí va lo dirigido; el texto común, a la pregunta (como hoy)."""
+    b1_dirigido(monkeypatch)
+    mesa.preparar()
+    assert mesa.pasar(entrada, "reunion", user_data={"awaiting_brief_title_for": 101})[0] == a
+
+
+# ── la regla (d): lo dirigido que nadie toma contesta una línea ─────────────────────────────────────────────────────────
+
+def test_b14_regla_d_un_jefe_que_el_jefe_no_toma_contesta_una_linea_y_la_pregunta_sigue(mesa, monkeypatch):
+    b1_dirigido(monkeypatch)
+    monkeypatch.setenv("JEFE_DIRECTIVAS", "0")
+    mesa.preparar(reales=("handle_link",))
+    ud = {"awaiting_brief_title_for": 101}
+    _, enviados, _ = mesa.pasar("jefe", "nada", user_data=ud)
+    assert enviados == ["🧑‍💼 Eso era para el Jefe y no lo pudo tomar: no lo usé como el título de la nota #101, que sigue "
+                        "esperando."]
+    assert ud == {"awaiting_brief_title_for": 101}
+
+
+@pytest.mark.parametrize("entrada,linea", [
+    ("voz", "🎙️ Recibí el audio, pero fuera de una cobertura (/evento) o una nota manual no sé qué hacer con él: no lo usé."),
+    ("foto", "📷 Recibí la foto, pero no te estaba pidiendo ninguna: no hice nada con ella.")])
+def test_b14_regla_d_un_audio_o_una_foto_que_nadie_toma_contesta_una_linea(mesa, monkeypatch, entrada, linea):
+    """Sin las entradas v2 ni el Jefe, con el ✏️ Título abierto. Apagada, el silencio de siempre (caso 1)."""
+    monkeypatch.setenv("JEFE_DIRECTIVAS", "0")
+    monkeypatch.setenv("ENTRADAS_V2", "0")
+    mesa.preparar(reales=("handle_evento_media", "handle_photo_message"))
+    assert mesa.pasar(entrada, "espera")[1] == []
+    b1_dirigido(monkeypatch)
+    ud = {"awaiting_brief_title_for": 101}
+    assert mesa.pasar(entrada, "nada", user_data=ud)[1] == [linea] and ud == {"awaiting_brief_title_for": 101}
+
+
+def test_b14_un_tweet_con_otro_esperando_su_angulo_no_lo_pisa(mesa, main, monkeypatch):
+    b1_dirigido(monkeypatch)
+    _camino_del_link_de_mentira(monkeypatch, main)
+    leidos = []
+    monkeypatch.setattr(main, "scrape_tweet", lambda url: leidos.append(url))
+    mesa.preparar(reales=("handle_link",))
+    ud = {"tweet_nota": {"text": "el primero"}, "awaiting_tweet_directiva": True}
+    _, enviados, _ = mesa.pasar({"text": TWEET.replace("1234567890", "222")}, "nada", user_data=ud)
+    assert enviados == ["🐦 Todavía espero el ángulo del tweet anterior: contestámelo (o mandá «-») y después reenviame este "
+                        "link. No cargué nada."]
+    assert leidos == [] and ud == {"tweet_nota": {"text": "el primero"}, "awaiting_tweet_directiva": True}
+
+
+def test_b14_nota_y_los_links_que_deriva_el_jefe(monkeypatch):
+    """/nota <link> y los links que deriva el Jefe preguntan lo mismo: un link de noticia pasa (la pregunta no lo pide); con
+    una pregunta que pide un link, o un /nota con instrucción, la línea de siempre («⏸ …»)."""
+    import menu_v2
+    b1_dirigido(monkeypatch)
+    monkeypatch.setenv("MENU_V2", "1")
+    monkeypatch.delenv("ENTRADAS_V2", raising=False)
+    corridos = []
+
+    async def link(update, context):
+        corridos.append(update.message.text)
+    monkeypatch.setattr(menu_v2, "_DEP", {"link": link})
+    ud = {"awaiting_brief_title_for": 101}
+    for args, pasa in (([URL], True), ([URL, "con", "foco", "en", "pymes"], False)):
+        m = _Msg({"text": "/nota " + " ".join(args)}, [])
+        run(menu_v2.cmd_nota(NS(message=m), NS(args=args, user_data=ud)))
+        assert (corridos[-1:] == [URL] and m.enviados == []) if pasa else ("otro paso" in m.enviados[0]), args
+    corridos.clear()
+    for espera, pasa in (({"awaiting_brief_title_for": 101}, True), ({"awaiting_img_url_for": 101}, False)):
+        m = _Msg({"text": "x"}, [])
+        run(jefe_directivas_bot.derivar_links(m, NS(message=m), NS(user_data=espera), [TWEET], link))
+        assert (corridos == [TWEET]) if pasa else ("quedó pendiente" in m.enviados[0]), espera
+    assert ud == {"awaiting_brief_title_for": 101}
+
+
+# ── los dos casos de Leo, en seco, con los handlers de verdad ───────────────────────────────────────────────────────────
+
+@pytest.mark.parametrize("esperas_2", [SIN_B1_ESPERAS_2, CON_B1_ESPERAS_2])
+def test_b14_caso_de_leo_titulo_abierto_y_un_jefe(mesa, main, monkeypatch, reloj, esperas_2):
+    """«✏️ Título abierto → "Jefe, hoy nada de Milei" lo contesta el Jefe y el título sigue esperando; después escribe el título
+    y va a esa tarjeta.» El botón de verdad (handle_button), el Jefe de verdad (su harness, de mentira, contesta) y la espera
+    del título de verdad (handle_link)."""
+    _banderas(monkeypatch, "1", None, esperas_2)
+    fijados = _harness_de_mentira(monkeypatch, main)
+    mesa.preparar(reales=("handle_link",))
+    pedidos = []
+
+    def procesar(texto, tipo, canal, **k):
+        pedidos.append((texto, tipo, canal))
+        return {"ok": True, "texto": "Anotado: hoy nada de Milei."}
+    monkeypatch.setattr(jefe_directivas_bot, "_procesar_y_responder", _PROCESAR_Y_RESPONDER)
+    monkeypatch.setattr(jefe_directivas_bot, "_H", NS(dir=NS(procesar=procesar, registrar_mensaje=lambda *a: None,
+                                                             es_mensaje_del_jefe=lambda mid, texto: mid == ID_JEFE)))
+    ud, tg = {}, _bot_con_anclas()
+    ctx = NS(user_data=ud, chat_data={}, bot=tg, args=[], application=NS())
+    _tocar_de_verdad(main, mesa.app, "h_cur_title:202", ctx, mensaje=88)
+    assert ud["awaiting_brief_title_for"] == 202
+    reloj.pasar(2)
+    _, enviados, _ = mesa.pasar("jefe", "nada", user_data=ud, entrar=True)
+    assert pedidos == [("Jefe, hoy nada de Milei", "texto", "jefe")] and enviados == ["Anotado: hoy nada de Milei."]
+    assert ud["awaiting_brief_title_for"] == 202 and fijados == []                  # el título sigue esperando
+    reloj.pasar(2)
+    _, enviados, _ = mesa.pasar({"text": "Un título para la nota"}, "nada", user_data=ud, entrar=True)
+    assert fijados == [202]
+    assert enviados == ["✏️ Título fijado y <b>bloqueado</b> — nota #202:\n<b>Un título para la nota</b>\n"
+                        "El redactor lo usa tal cual."]
+    assert esperas_bot.que_toma(ud) is None
+
+
+@pytest.mark.parametrize("esperas_2", [SIN_B1_ESPERAS_2, CON_B1_ESPERAS_2])
+def test_b14_caso_de_leo_tweet_esperando_el_angulo_y_otro_link(mesa, main, monkeypatch, reloj, esperas_2):
+    """«Link de tweet (el bot pide el ángulo) → otro link de noticia: dos notas, y el ángulo sigue esperando.» El camino del
+    link y la espera del ángulo de verdad (handle_link), con el harness y la red de mentira."""
+    _banderas(monkeypatch, "1", None, esperas_2)
+    notas, _ = _camino_del_link_de_mentira(monkeypatch, main)
+    mesa.preparar(reales=("handle_link",))
+    ud = {}
+    _, enviados, _ = mesa.pasar({"text": TWEET}, "nada", user_data=ud, entrar=True)
+    assert ud["awaiting_tweet_directiva"] is True and ud["tweet_nota"]["handle"] == "alguien"
+    assert "¿Cuál es tu ángulo" in enviados[-1] and notas == []
+    reloj.pasar(1)
+    mesa.pasar("link", "nada", user_data=ud, entrar=True)
+    assert notas == [("link", URL)]                                                   # una nota nueva,
+    assert ud["awaiting_tweet_directiva"] is True and ud["tweet_nota"]["handle"] == "alguien"   # y el ángulo sigue esperando
+    reloj.pasar(1)
+    mesa.pasar({"text": "Que se vea el impacto en las pymes"}, "nada", user_data=ud, entrar=True)
+    assert notas == [("link", URL), ("tweet", "Que se vea el impacto en las pymes")]   # la segunda: el tweet, con su ángulo
+    assert esperas_bot.que_toma(ud) is None and "tweet_nota" not in ud
+
+
+@pytest.mark.parametrize("esperas_2,toma", [pytest.param(None, "awaiting_brief_title_for", id="sin_B1_ESPERAS_2"),
+                                            pytest.param("1", "awaiting_manual_harness_title", id="B1_ESPERAS_2=1")])
+def test_b14_sin_b1_esperas_2_la_pregunta_que_hace_la_nota_nueva_queda_detras(mesa, main, monkeypatch, reloj, esperas_2, toma):
+    """B1_DIRIGIDO se sostiene sola para lo que promete (lo de arriba pasa con B1_ESPERAS_2 apagada), pero si la nota nueva hace
+    su propia pregunta (un link del que no se pudo sacar el título: «Escribí el título para esta nota»), sin B1_ESPERAS_2 el
+    próximo texto se lo lleva la pregunta más vieja en el orden de handle_link (el caso 4); con B1_ESPERAS_2, la última (P1)."""
+    _banderas(monkeypatch, "1", None, esperas_2)
+    _, fijados = _camino_del_link_de_mentira(monkeypatch, main, titulo="")
+    mesa.preparar(reales=("handle_link",))
+    ud, tg = {}, _bot_con_anclas()
+    ctx = NS(user_data=ud, chat_data={}, bot=tg, args=[], application=NS())
+    _tocar_de_verdad(main, mesa.app, "h_cur_title:202", ctx, mensaje=88)
+    reloj.pasar(1)
+    _, enviados, _ = mesa.pasar("link", "nada", user_data=ud, entrar=True)
+    assert enviados[-1] == "⚠️ No pude extraer el título. Escribí el título para esta nota:"
+    assert esperas_bot.que_toma(ud) == toma and fijados == []

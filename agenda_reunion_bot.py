@@ -22,7 +22,6 @@ Este archivo no tiene claves ni datos personales: el repo del bot es público.
 import asyncio
 import logging
 import os
-import re
 import sys
 import tempfile
 
@@ -34,7 +33,6 @@ import esperas_bot
 logger = logging.getLogger("agenda_reunion_bot")
 
 HARNESS_DIR = os.environ.get("HARNESS_DIR", "/opt/me-harness")
-_URL = re.compile(r"https?://\S+", re.I)
 _CONTEXTO_AUDIO = ("reunión de agenda de un diario de negocios para pymes argentinas; temas, políticos, empresas, valores y mensajes "
                    "de la comunidad")
 
@@ -120,11 +118,16 @@ _PREFIJOS_OTRO_FLUJO = ("awaiting", "waiting")
 _CLAVES_OTRO_FLUJO = ("evento", "input_evento", "edito_rename_id", "edito_add_tema", "awaiting_ln_feedback")
 
 
-def en_otro_flujo(user_data, tipo="texto") -> bool:
+def en_otro_flujo(user_data, tipo="texto", texto=None, mensaje=None) -> bool:
     """Leo está contestando otra cosa del bot (una pregunta `awaiting_*`/`waiting_*`, una cobertura de evento): el mensaje
     no es de la reunión y sigue su camino.
     B1.1 (7/12/2026): con la bandera B1_ESPERAS lo decide esperas_bot.py, que conoce cada espera (las auxiliares no cuentan;
-    las de solo foto, solo con `tipo="foto"`). Apagada, la regla de prefijo de siempre y `tipo` no pesa."""
+    las de solo foto, solo con `tipo="foto"`). Apagada, la regla de prefijo de siempre y `tipo` no pesa.
+    B1.4 (8/12/2026): con B1_DIRIGIDO, esperas_bot.se_lo_queda: lo dirigido (`tipo` "jefe", "audio", "foto", o un link de
+    noticia en `texto` / `mensaje`) sigue a su destino aunque haya una pregunta abierta. Sin B1_DIRIGIDO, `texto` y `mensaje`
+    no pesan y "jefe" / "audio" cuentan como "texto"."""
+    if esperas_bot.dirigido():
+        return esperas_bot.se_lo_queda(user_data, tipo, texto, mensaje)
     if esperas_bot.activo():
         return esperas_bot.otro_flujo(user_data, tipo)
     try:
@@ -138,7 +141,9 @@ def en_otro_flujo(user_data, tipo="texto") -> bool:
 
 
 def es_solo_links(texto) -> bool:
-    return bool(_URL.search(texto or "")) and len(re.findall(r"\w+", _URL.sub("", texto or ""))) < 4
+    """Un link pegado solo (menos de 4 palabras alrededor). B1.4: la regla vive en esperas_bot (es la base de qué es un link de
+    noticia); es la misma de siempre."""
+    return esperas_bot.es_solo_links(texto)
 
 
 # ── respuesta ─────────────────────────────────────────────────────────────────
@@ -216,8 +221,8 @@ async def _deliberar_y_responder(update, texto, tipo):
 
 def hacer_handler_texto(fallback, pausado=None):
     async def handle(update: Update, context: ContextTypes.DEFAULT_TYPE):
-        if (pausado and pausado()) or en_otro_flujo(context.user_data):
-            return await fallback(update, context)
+        if (pausado and pausado()) or en_otro_flujo(context.user_data, mensaje=update.message):   # B1.4: un «Jefe, …» o un link
+            return await fallback(update, context)                                              # de noticia vienen acá
         texto = (update.message.text or "").strip()
         try:
             tipo = "link" if es_solo_links(texto) else "texto"
@@ -237,7 +242,7 @@ def hacer_handler_texto(fallback, pausado=None):
 def hacer_handler_voz(transcribir, fallback, pausado=None):
     """`transcribir(path, contexto) -> str` es `_whisper_from_file` del bot (gpt-4o-transcribe con respaldo whisper-1)."""
     async def handle(update: Update, context: ContextTypes.DEFAULT_TYPE):
-        if (pausado and pausado()) or en_otro_flujo(context.user_data):
+        if (pausado and pausado()) or en_otro_flujo(context.user_data, "audio"):
             return await fallback(update, context)
         m = update.message
         media = m.voice or m.audio

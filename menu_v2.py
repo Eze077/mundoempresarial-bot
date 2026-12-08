@@ -74,7 +74,7 @@ async def cmd_nota(update, context):
     if _ID_O_PROPIA.match(texto):
         await _DEP["publicador"](update, context)
         return
-    if _en_otro_flujo(context):      # handle_link tomaría el link como la respuesta a lo que el bot está esperando
+    if _en_otro_flujo(context, texto):   # handle_link tomaría el link como la respuesta a lo que el bot está esperando
         await update.message.reply_text("⏸ Estás en medio de otro paso del bot (te estoy esperando una respuesta). Terminalo y "
                                         "mandame el link de nuevo: no cargué nada.")
         return
@@ -88,10 +88,11 @@ async def cmd_nota(update, context):
     await _DEP["link"](con_texto(update, texto), context)
 
 
-def _en_otro_flujo(context) -> bool:
+def _en_otro_flujo(context, texto=None) -> bool:
+    """B1.4 (B1_DIRIGIDO): con `texto`, un link de noticia no frena (la pregunta abierta no lo pide: va como nota nueva)."""
     try:
         import agenda_reunion_bot
-        return agenda_reunion_bot.en_otro_flujo(getattr(context, "user_data", None))
+        return agenda_reunion_bot.en_otro_flujo(getattr(context, "user_data", None), texto=texto)
     except Exception:
         return False
 

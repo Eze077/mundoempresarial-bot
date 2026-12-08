@@ -99,9 +99,10 @@ def _pausado() -> bool:
         return False
 
 
-def _otro_flujo(context, tipo="texto") -> bool:
-    """`tipo="foto"` para una foto: con B1_ESPERAS, la espera de solo foto la frena a ella y a nada más (esperas_bot.py)."""
-    return _AB.en_otro_flujo(getattr(context, "user_data", None), tipo)
+def _otro_flujo(context, tipo="texto", texto=None) -> bool:
+    """`tipo="foto"` para una foto: con B1_ESPERAS, la espera de solo foto la frena a ella y a nada más (esperas_bot.py).
+    B1.4 (B1_DIRIGIDO): "audio" para voz, audio o video y `texto` para ver si es un link de noticia: lo dirigido sigue acá."""
+    return _AB.en_otro_flujo(getattr(context, "user_data", None), tipo, texto)
 
 
 def _jefe_activo() -> bool:
@@ -686,7 +687,7 @@ async def enrutar_links(update, context, texto, origen=None, persona=False) -> b
 # ── handlers ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 async def h_texto(update, context):
     m = update.message
-    if _pausado() or _otro_flujo(context):
+    if _pausado() or _otro_flujo(context, texto=(m.text or "").strip()):
         return await _DEP["link"](update, context)
     t = (m.text or "").strip()
     origen, persona = _origen(m)
@@ -705,7 +706,9 @@ async def h_texto(update, context):
 async def h_reenviado_con_caption(update, context):
     """Foto, video o archivo reenviado con links en el epígrafe: los links entran como con un texto reenviado."""
     m = update.message
-    if _pausado() or _otro_flujo(context, "foto" if getattr(m, "photo", None) else "texto"):
+    tipo = "foto" if getattr(m, "photo", None) else (     # el de su fallback (_fallback_de): un video va a "media"
+        "texto" if getattr(m, "document", None) or getattr(m, "text", None) else "audio")
+    if _pausado() or _otro_flujo(context, tipo):
         return await _fallback_de(m)(update, context)
     t = (m.caption or "").strip()
     origen, persona = _origen(m)
@@ -733,7 +736,7 @@ def _fallback_de(m):
 
 async def h_voz(update, context):
     m = update.message
-    if _pausado() or _otro_flujo(context):
+    if _pausado() or _otro_flujo(context, "audio"):
         return await _DEP["media"](update, context)       # lo mismo que haría el handler de voz del Jefe en este caso
     media = m.voice
     status = await m.reply_text("🎙️ Escuchando…")
@@ -837,7 +840,7 @@ def media_o_guardar(fallback):
     async def handle(update, context):
         m = getattr(update, "message", None)
         privado = getattr(getattr(m, "chat", None), "type", None) == "private"
-        if not activo() or m is None or not privado or _pausado() or _otro_flujo(context):
+        if not activo() or m is None or not privado or _pausado() or _otro_flujo(context, "audio"):
             return await fallback(update, context)
         tipo = "video" if getattr(m, "video", None) else "audio"
         await ofrecer(m, tipo, "", "%s Recibí el %s, pero fuera de una cobertura (/evento) o una nota manual no sé qué hacer con él. "

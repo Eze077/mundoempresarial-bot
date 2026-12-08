@@ -11,7 +11,7 @@ Bandera B1_ESPERAS (comandos_menu.bandera, como MENU_V2; en /etc/mundoempresaria
   · apagada: en_otro_flujo sigue con la regla de prefijo, idéntica a antes;
   · prendida: en_otro_flujo pregunta acá. Cuentan las esperas de TEXTO y los modos (siempre) y las de solo FOTO (solo para una
     foto). Las auxiliares no cuentan nunca.
-Lo que NO cambia acá (otro paso): una espera de texto abierta sigue frenando audios y fotos (B1.4).
+Lo que NO cambia acá (otro paso): una espera de texto abierta sigue frenando audios y fotos (B1.4, con B1_DIRIGIDO, ya no).
 
 B1.3 (8/12/2026), «una pregunta a la vez»: toda espera se abre con poner() y se cierra con sacar() (y las familias, con
 una_sola()); main.py ya no escribe ni saca esas claves por su cuenta (lo exige tests/test_ruteo_b1.py).
@@ -34,12 +34,25 @@ Bandera B1_ESPERAS_2 (como B1_ESPERAS; pensada para usarse con B1_ESPERAS prendi
   mensaje: lo que hace al llegar cada interacción lo hace al_entrar(), que llama main._solo_admin (grupo -1, solo para el
   operador, antes que todo).
 
+B1.4 (8/12/2026), «lo dirigido gana» (P3 a). Bandera B1_DIRIGIDO (como las otras; sin variable = apagada):
+  · apagada: nada cambia (los satélites preguntan como antes: B1_ESPERAS o la regla de prefijo);
+  · prendida: con una pregunta abierta, lo que va dirigido a otro lado llega a su destino (adonde iría sin la pregunta) y la
+    pregunta SIGUE abierta: un «Jefe, …» o un reply a un mensaje del Jefe (el Jefe), un audio y una foto (su camino de
+    siempre), y un link de noticia cuando la pregunta no pide un link (una nota nueva). Lo decide se_lo_queda(), que le
+    preguntan la reunión, las entradas v2, el Jefe y /nota antes de mandar algo a su fallback, y desvio(), que mira
+    handle_link al empezar. Qué es un link de noticia: es_link_de_noticia(), la regla, en un solo lugar (con las preguntas
+    declaradas en PIDEN_LINK, TEXTO_LIBRE y DATOS). Los modos (/evento, /input_evento) y las preguntas que piden justo eso
+    (una foto: TOMAN_FOTO; un audio: TOMAN_AUDIO) se siguen quedando con lo suyo. Prendida, usa estas declaraciones aunque
+    B1_ESPERAS esté apagada (lo de B1.1 viene incluido). Lo dirigido que nadie puede atender contesta una línea
+    (handle_link, handle_photo_message y handle_evento_media, regla del 30/11).
+
 Una prueba (tests/test_ruteo_b1.py, sección 6) exige que toda clave `awaiting*`/`waiting*` del código del bot esté
 declarada acá, que TEXTO sea exactamente lo que mira handle_link y en su orden, y que FOTO sea lo que mira solo
 handle_photo_message."""
 import contextvars
 import functools
 import logging
+import re
 import time
 
 import comandos_menu
@@ -48,6 +61,7 @@ logger = logging.getLogger("esperas_bot")
 
 BANDERA = "B1_ESPERAS"
 BANDERA_2 = "B1_ESPERAS_2"                  # B1.3
+BANDERA_3 = "B1_DIRIGIDO"                   # B1.4
 
 # Lo que se come el próximo TEXTO de Leo: las ramas de main.handle_link, en SU orden (con varias abiertas gana la primera).
 # Incluye los modos /evento e /input_evento, que se comen todo (texto, audio, foto) mientras están abiertos.
@@ -521,3 +535,117 @@ async def cmd_cancelar(update, context) -> None:
     if modos:
         txt += " %s sigue abierto: se cierra con su botón." % " y ".join(_NOMBRE_MODO[m] for m in modos)
     await update.message.reply_text(txt)
+
+
+# ── B1.4 (B1_DIRIGIDO): lo dirigido gana ────────────────────────────────────────────────────────────────────────────────────
+
+# Cada pregunta de texto, por lo que pide (una prueba exige que cada una esté en una y solo una):
+PIDEN_LINK = (                              # un link ES su respuesta (la URL de una foto, las fuentes, el video de una columna)
+    "awaiting_vv_links", "awaiting_evt_insumos", "awaiting_enc_notas", "awaiting_nota_manual", "waiting_for_new_source",
+    "waiting_for_edit_photo", "awaiting_wm_foto_for", "awaiting_img_url_for", "awaiting_manual_harness_title")
+TEXTO_LIBRE = (                             # la respuesta es un texto que puede traer links adentro (un ajuste, un ángulo)
+    "awaiting_evento_instr", "awaiting_vv_enfoque", "awaiting_vvb_adj", "awaiting_vv_mail_adj", "awaiting_vv_dif_txt",
+    "awaiting_tweet_directiva", "awaiting_efem_angulo", "awaiting_ajuste_aud", "awaiting_ajuste", "awaiting_finde_corr",
+    "awaiting_ln_feedback", "awaiting_nm_enfoque", "awaiting_nm_ajuste", "awaiting_inst_for")
+DATOS = (                                   # un dato corto: un título, una fecha, una hora, un número, un nombre, etiquetas
+    "awaiting_vv_titulo", "awaiting_vv_placa", "awaiting_efem_nombre", "awaiting_efem_fecha", "awaiting_efem_segmento",
+    "awaiting_finde_reprog", "awaiting_ciclaje_horarios", "awaiting_ciclaje_n", "awaiting_frase_header", "awaiting_enc_pregunta",
+    "awaiting_enc_opciones", "awaiting_enc_hora", "awaiting_enc_nl_asunto", "awaiting_enc_nl_hora", "edito_rename_id",
+    "edito_add_tema", "awaiting_brief_title_for", "awaiting_brief_prog_for", "awaiting_cola_prog_for", "awaiting_cola_kw_for",
+    "awaiting_kw_for", "awaiting_tags_for", "waiting_for_edit_title", "waiting_for_frase_ht", "waiting_for_frase_sched_ht",
+    "waiting_for_frase_custom_hour", "awaiting_cola_title_for")
+# Lo que se queda con una foto (lo que mira handle_photo_message) y con un audio, voz o video (handle_evento_media).
+TOMAN_FOTO = FOTO + MODOS + TOMAN_FOTO_DESPUES_DE_LOS_MODOS
+TOMAN_AUDIO = ("awaiting_nota_manual",) + MODOS
+
+_URL = re.compile(r"https?://\S+", re.I)
+
+
+def dirigido() -> bool:
+    return comandos_menu.bandera(BANDERA_3)
+
+
+def _palabras_fuera_de_los_links(texto) -> int:
+    return len(re.findall(r"\w+", _URL.sub("", texto or "")))
+
+
+def es_solo_links(texto) -> bool:
+    """«Un link pegado solo»: una URL con menos de 4 palabras alrededor. Es lo que el Jefe no toma (agenda_reunion_bot.es_solo_links,
+    que desde B1.4 vive acá, igual que antes) y la base de es_link_de_noticia."""
+    return bool(_URL.search(texto or "")) and _palabras_fuera_de_los_links(texto) < 4
+
+
+def es_link_de_noticia(texto, clave=None) -> bool:
+    """LA REGLA de B1.4, en un solo lugar: ¿este texto es un link de noticia (una nota nueva) y no la respuesta a la pregunta
+    `clave`? Un link de noticia es un mensaje que ES un link, no un texto que TRAE links:
+      · con una pregunta que pide un link (PIDEN_LINK) o un modo: nunca (el link es lo que esperan);
+      · con una de texto libre (TEXTO_LIBRE): solo si no hay ni una palabra fuera de los links («ajustá con https://…» es el
+        ajuste; «https://…» sola, una nota nueva);
+      · con un dato (DATOS) o sin pregunta: un link pegado solo (es_solo_links: menos de 4 palabras alrededor)."""
+    if clave in PIDEN_LINK or clave in MODOS or not _URL.search(texto or ""):
+        return False
+    n = _palabras_fuera_de_los_links(texto)
+    return n == 0 if clave in TEXTO_LIBRE else n < 4
+
+
+def _nota_nueva(user_data, texto, clave) -> bool:
+    """La regla aplicada a lo abierto: un link de noticia que la pregunta `clave` no pide. Salvo con un modo abierto debajo de
+    ella (una pregunta pedida después de /evento o /input_evento, T3): sin la pregunta ese link sería material de la cobertura,
+    no una nota nueva, y handle_link no lo puede llevar al modo; lo toma la pregunta, como en B1.3."""
+    return es_link_de_noticia(texto, clave) and not any(abierta(user_data, m) for m in MODOS)
+
+
+def para_el_jefe(texto, mensaje=None) -> bool:
+    """El MISMO detector que usa el Jefe (jefe_directivas_bot.FiltroTexto): empieza con «Jefe» (no «Jefe de Gabinete…», sí
+    «Jefe de redacción…») o es un reply a un mensaje suyo. Nunca lanza."""
+    try:
+        import jefe_directivas_bot as _jb
+        return _jb.empieza_con_jefe(texto) or (mensaje is not None and _jb.es_respuesta_al_jefe(mensaje))
+    except Exception:
+        return False
+
+
+def se_lo_queda(user_data, tipo="texto", texto=None, mensaje=None) -> bool:
+    """B1.4: ¿lo que el bot tiene abierto se queda con este mensaje? Lo preguntan la reunión, las entradas v2, el Jefe y /nota
+    (agenda_reunion_bot.en_otro_flujo) antes de mandar algo a su fallback. No: el mensaje sigue a su destino y la pregunta queda
+    abierta. `tipo`:
+      · "foto": sí, si hay abierta una pregunta de foto o un modo (TOMAN_FOTO);
+      · "audio" (voz, audio o video): sí, si hay abierta una nota manual o un modo (TOMAN_AUDIO);
+      · "jefe" (un «Jefe, …» o un reply a un mensaje del Jefe): solo un modo;
+      · "texto" (lo demás): la pregunta o el modo que lo tomaría (que_toma), salvo un link de noticia (_nota_nueva).
+        Con `mensaje`, si es para el Jefe (para_el_jefe) cuenta como "jefe". `texto`: el texto, si no viene en `mensaje`.
+    Nunca lanza (ante un error, lo de B1.1)."""
+    try:
+        if tipo == "foto":
+            return any(abierta(user_data, k) for k in TOMAN_FOTO)
+        if tipo == "audio":
+            return any(abierta(user_data, k) for k in TOMAN_AUDIO)
+        k = que_toma(user_data)
+        if k is None or k in MODOS:
+            return k is not None
+        if texto is None and mensaje is not None:
+            texto = getattr(mensaje, "text", None)
+        if tipo == "jefe" or _nota_nueva(user_data, texto, k):
+            return False
+        return not (mensaje is not None and para_el_jefe(texto, mensaje))
+    except Exception as e:
+        logger.warning("esperas: se_lo_queda: %s", type(e).__name__)
+        return otro_flujo(user_data, tipo)
+
+
+def desvio(user_data, texto, mensaje=None):
+    """B1.4, al empezar handle_link: lo que no se tiene que comer la pregunta abierta. ("link", nombre): un link de noticia, va
+    por el camino del link (una nota nueva); ("jefe", nombre): era para el Jefe y llegó hasta acá (apagado, o no lo tomó),
+    se contesta una línea. `nombre`: cómo se llama la pregunta, que sigue abierta. None: lo de siempre (sin pregunta o con
+    un modo). Nunca lanza."""
+    try:
+        k = que_toma(user_data)
+        if k is None or k in MODOS:
+            return None
+        que = "link" if _nota_nueva(user_data, texto, k) else ("jefe" if para_el_jefe(texto, mensaje) else None)
+        if que:
+            logger.info("B1: un mensaje dirigido (%s) pasó de largo la espera %s", que, k)
+            return que, describir(k, user_data.get(k))
+    except Exception as e:
+        logger.warning("esperas: desvio: %s", type(e).__name__)
+    return None

@@ -271,7 +271,7 @@ async def derivar_links(message, update, context, urls, link) -> None:
                 await message.reply_text("⚠️ No tengo a mano el camino de los links de X, YouTube e Instagram: %s queda pendiente." % u,
                                          disable_web_page_preview=True)
                 continue
-            if _AB.en_otro_flujo(getattr(context, "user_data", None)):
+            if _AB.en_otro_flujo(getattr(context, "user_data", None), texto=u):     # B1.4: un link de noticia sigue igual
                 await message.reply_text("⏸ Estás en medio de otro flujo del bot: %s quedó pendiente. Cuando termines, decime "
                                          "«Jefe, cargá este link» y lo mando." % u, disable_web_page_preview=True)
                 continue
@@ -329,7 +329,7 @@ def _derivador(update, context, link):
 def hacer_handler_texto(fallback, pausado=None, link=None):
     """`link`: el camino del link pegado solo (handle_link); por defecto, `fallback` (en main.py es el mismo)."""
     async def handle(update: Update, context: ContextTypes.DEFAULT_TYPE):
-        if (pausado and pausado()) or _AB.en_otro_flujo(context.user_data):
+        if (pausado and pausado()) or _AB.en_otro_flujo(context.user_data, "jefe"):    # B1.4: una pregunta no se lo come
             return await fallback(update, context)
         texto = (update.message.text or "").strip()
         canal = "jefe" if empieza_con_jefe(texto) else "respuesta"
@@ -350,7 +350,7 @@ def hacer_handler_texto(fallback, pausado=None, link=None):
 def hacer_handler_voz(transcribir, fallback, pausado=None, link=None):
     """`transcribir(path, contexto) -> str` es `_whisper_from_file` del bot. Se transcribe una sola vez."""
     async def handle(update: Update, context: ContextTypes.DEFAULT_TYPE):
-        if (pausado and pausado()) or _AB.en_otro_flujo(context.user_data):
+        if (pausado and pausado()) or _AB.en_otro_flujo(context.user_data, "audio"):
             return await fallback(update, context)
         m = update.message
         media = m.voice or m.audio

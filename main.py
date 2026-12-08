@@ -4318,6 +4318,15 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.message.reply_text(_txt_pausado())
         return
     text_in = update.message.text.strip()
+    if _esp.dirigido():   # B1.4 (B1_DIRIGIDO): lo dirigido no se lo come la pregunta abierta, que sigue abierta (P3 a)
+        _dsv = _esp.desvio(context.user_data, text_in, update.message)
+        if _dsv and _dsv[0] == "link":      # un link de noticia y la pregunta no pide un link: una nota nueva
+            await _link_camino(update, context, text_in)
+            return
+        if _dsv:                            # era para el Jefe y no lo tomó (apagado o no pudo): una línea, nada se pierde
+            await update.message.reply_text(
+                f"🧑‍💼 Eso era para el Jefe y no lo pudo tomar: no lo usé como {_dsv[1]}, que sigue esperando.")
+            return
     _b1_medir(context.user_data, text_in)
 
     # ── /evento: capturar instrucción / texto / link de una cobertura activa ────
@@ -5503,6 +5512,13 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await update.message.reply_text(f"❌ Error: {_e_ct}")
         return
 
+    await _link_camino(update, context, text_in)
+
+
+async def _link_camino(update: Update, context: ContextTypes.DEFAULT_TYPE, text_in: str):
+    """El camino del link, sin ninguna espera: una nota nueva desde el link de `text_in` (tweet, social, artículo). Es el final
+    de handle_link, aparte desde B1.4 para que un link de noticia con una pregunta abierta llegue acá sin pasar por las
+    esperas (handle_link → esperas_bot.desvio). El cuerpo es el de siempre."""
     # ── Flujo normal: extraer URL del mensaje (acepta texto + link) ──
     url = extract_url_from_text(text_in)
     if not url:
@@ -5517,6 +5533,11 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     # ── Tweet → nota (leo el tweet + su imagen, te pido la directiva) ─────────
     if kind == "tweet":
+        if _esp.dirigido() and _esp.abierta(context.user_data, "awaiting_tweet_directiva"):   # B1.4: no pisa el tweet que
+            await update.message.reply_text(                                                  # espera su ángulo
+                "🐦 Todavía espero el ángulo del tweet anterior: contestámelo (o mandá «-») y después reenviame este link. "
+                "No cargué nada.")
+            return
         await _start_tweet_nota(update, context, url)
         return
 
@@ -12113,6 +12134,9 @@ async def handle_photo_message(update: Update, context: ContextTypes.DEFAULT_TYP
 
     # ── Flujo edición de nota existente ─────────────────────────────────────
     if not context.user_data.get("waiting_for_edit_photo"):
+        if _esp.dirigido():   # B1.4 (regla del 30/11): ninguna foto de Leo sin respuesta
+            await update.message.reply_text(_txt_pausado() if _pausado() else
+                                            "📷 Recibí la foto, pero no te estaba pidiendo ninguna: no hice nada con ella.")
         return
     post = context.user_data.get("edit_post")
     if not post:
@@ -16784,6 +16808,10 @@ async def handle_evento_media(update: Update, context: ContextTypes.DEFAULT_TYPE
         return
     ev = context.user_data.get("evento")
     if ev is None:
+        if _esp.dirigido() and media:   # B1.4 (regla del 30/11): ningún audio de Leo sin respuesta
+            await m.reply_text(_txt_pausado() if _pausado() else
+                               "🎙️ Recibí el audio, pero fuera de una cobertura (/evento) o una nota manual no sé qué hacer "
+                               "con él: no lo usé.")
         return
     if not media:
         return
