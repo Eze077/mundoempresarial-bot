@@ -4061,7 +4061,7 @@ async def handle_sources_button(update: Update, context: ContextTypes.DEFAULT_TY
     await query.answer()
 
     if query.data == "src_add":
-        context.user_data["waiting_for_new_source"] = True
+        _esp.poner(context.user_data, "waiting_for_new_source", True)
         await query.edit_message_text(
             "➕ *Agregar fuente nueva*\n\n"
             "Mandame en un mensaje el dominio + descripción libre. Ejemplos:\n\n"
@@ -4318,7 +4318,7 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     # ── /evento: capturar instrucción / texto / link de una cobertura activa ────
     if context.user_data.get("awaiting_evento_instr"):
-        context.user_data.pop("awaiting_evento_instr", None)
+        _esp.sacar(context.user_data, "awaiting_evento_instr", None)
         _ev = context.user_data.get("evento")
         if _ev is not None:
             _ev["instr"] = text_in
@@ -4334,25 +4334,25 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE):
     _vvc = next((c for c in ("titulo", "placa", "enfoque", "links")
                  if context.user_data.get(f"awaiting_vv_{c}")), None)
     if _vvc:
-        context.user_data.pop(f"awaiting_vv_{_vvc}", None)
+        _esp.sacar(context.user_data, f"awaiting_vv_{_vvc}", None)
         await _vv_capturar_texto(update, context, _vvc, text_in)
         return
 
     # ── /vivo: ajuste puntual sobre un bloque redactado en /input_evento ─────────
     if context.user_data.get("awaiting_vvb_adj"):
-        context.user_data.pop("awaiting_vvb_adj", None)
+        _esp.sacar(context.user_data, "awaiting_vvb_adj", None)
         await _vvb_ajustar(update, context, text_in)
         return
 
     # ── /vivo mail: ajuste puntual sobre la propuesta de newsletter ──────────────
     if context.user_data.get("awaiting_vv_mail_adj"):
-        context.user_data.pop("awaiting_vv_mail_adj", None)
+        _esp.sacar(context.user_data, "awaiting_vv_mail_adj", None)
         await _vv_mail_ajustar(update, context, text_in)
         return
 
     # ── /vivo difundir: nuevo texto de la re-difusión ─────────────────────────────
     if context.user_data.get("awaiting_vv_dif_txt"):
-        context.user_data.pop("awaiting_vv_dif_txt", None)
+        _esp.sacar(context.user_data, "awaiting_vv_dif_txt", None)
         await _vv_dif_texto_capturar(update, context, text_in)
         return
 
@@ -4363,7 +4363,7 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     # ── Nota desde tweet: capturar la directiva (el ángulo) ──────────────────────
     if context.user_data.get("awaiting_tweet_directiva"):
-        context.user_data.pop("awaiting_tweet_directiva", None)
+        _esp.sacar(context.user_data, "awaiting_tweet_directiva", None)
         _tw = context.user_data.pop("tweet_nota", None)
         if not _tw:
             await update.message.reply_text("⚠️ Se perdió el tweet. Reenviá el link.")
@@ -4376,7 +4376,7 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE):
     _efc = next((c for c in ("nombre", "fecha", "angulo", "segmento")
                  if context.user_data.get(f"awaiting_efem_{c}")), None)
     if _efc:
-        context.user_data.pop(f"awaiting_efem_{_efc}", None)
+        _esp.sacar(context.user_data, f"awaiting_efem_{_efc}", None)
         _efd = context.user_data.get("efem")
         if _efd is not None:
             if _efc == "fecha":
@@ -4397,7 +4397,7 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE):
     # No hay propuesta que reformular acá (una alerta es un hecho, no una sugerencia), así
     # que su texto se guarda como pedido con el detalle técnico adjunto. Directiva Leo 29/7.
     if context.user_data.get("awaiting_ajuste_aud"):
-        _ajau = context.user_data.pop("awaiting_ajuste_aud")
+        _ajau = _esp.sacar(context.user_data, "awaiting_ajuste_aud")
         import json as _jsau2, datetime as _dtau2
         _Hau = "/opt/me-harness"
         try:
@@ -4431,7 +4431,7 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE):
     # la propuesta incorporándolo, la persiste revisada y la RE-MANDA con los botones (por
     # tg_notify, desde el harness). Acá solo disparamos + avisamos (freeze-safe: to_thread).
     if context.user_data.get("awaiting_ajuste"):
-        _aj   = context.user_data.pop("awaiting_ajuste")
+        _aj   = _esp.sacar(context.user_data, "awaiting_ajuste")
         _flow = _aj.get("flow"); _aid = _aj.get("id"); _aidx = _aj.get("idx", 0)
         _nh.en_path(agents=True)
         await update.message.reply_text("🔄 Reformulando la propuesta con tu ajuste…")
@@ -4467,7 +4467,7 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     # ── Resumen finde (flujo 8AM): correcciones / reprogramar hora ──────────────
     if context.user_data.get("awaiting_finde_corr"):
-        _fdate = context.user_data.pop("awaiting_finde_corr")
+        _fdate = _esp.sacar(context.user_data, "awaiting_finde_corr")
         import sqlite3 as _sqf
         from datetime import datetime as _dtf
         _b3 = _nh.broker_3()   # B2.3: con NOTAS_HARNESS_3 lo hace el broker (mismo SQL); apagada, lo de siempre
@@ -4483,12 +4483,12 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.message.reply_text("✏️ Listo, rehago el texto con tus indicaciones y te lo reenvío para revisar.")
         return
     if context.user_data.get("awaiting_finde_reprog"):
-        _fdate = context.user_data.pop("awaiting_finde_reprog")
+        _fdate = _esp.sacar(context.user_data, "awaiting_finde_reprog")
         import re as _ref, sqlite3 as _sqf
         from datetime import datetime as _dtf
         m = _ref.match(r'^(\d{1,2}):(\d{2})$', text_in.strip())
         if not m:
-            context.user_data["awaiting_finde_reprog"] = _fdate
+            _esp.poner(context.user_data, "awaiting_finde_reprog", _fdate)
             await update.message.reply_text("Hora inválida. Escribila como HH:MM (ej: 10:30):")
             return
         hh, mm = int(m.group(1)), int(m.group(2))
@@ -4507,7 +4507,7 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     # ── Ciclaje del briefing: recibir los horarios nuevos y guardar la config ──
     if context.user_data.get("awaiting_ciclaje_horarios"):
-        context.user_data.pop("awaiting_ciclaje_horarios")
+        _esp.sacar(context.user_data, "awaiting_ciclaje_horarios")
         import re as _rec
         slots = [s.strip() for s in text_in.replace(";", ",").split(",") if s.strip()]
         ok = [s for s in slots if _rec.fullmatch(r"([01]?\d|2[0-3]):[0-5]\d", s)]
@@ -4529,7 +4529,7 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     # -- Ciclaje: recibir la CANTIDAD de notas por corrida (numero manual) --
     if context.user_data.get("awaiting_ciclaje_n"):
-        context.user_data.pop("awaiting_ciclaje_n")
+        _esp.sacar(context.user_data, "awaiting_ciclaje_n")
         _num = "".join(ch for ch in text_in if ch.isdigit())
         if not _num or not (1 <= int(_num) <= 20):
             await update.message.reply_text(
@@ -4544,7 +4544,7 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     # ── Frases: reemplazar los textos del header (kicker / etiqueta) y regenerar ──
     if context.user_data.get("awaiting_frase_header"):
-        campo = context.user_data.pop("awaiting_frase_header")
+        campo = _esp.sacar(context.user_data, "awaiting_frase_header")
         fp = context.user_data.get("frase_pending")
         if not fp:
             await update.message.reply_text("Error: no hay frase pendiente (arrancá con /frases).")
@@ -4553,7 +4553,7 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE):
         # si corrigiera solo, podía volver a meter el mismo error que Leo estaba sacando (frase #57490, 17/11/2026).
         nuevo = await _ortografia_avisar(update, text_in.strip())
         if not nuevo:
-            context.user_data["awaiting_frase_header"] = campo
+            _esp.poner(context.user_data, "awaiting_frase_header", campo)
             await update.message.reply_text("Eso quedó vacío. Mandame el texto de nuevo.")
             return
         await update.message.reply_text("🎨 Regenerando placa…")
@@ -4564,7 +4564,7 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await _frase_aplicar(fp, {campo: nuevo})
         except Exception as e:
             logger.warning(f"Frase: no pude regenerar la placa al cambiar {campo}: {type(e).__name__}; no cambió nada")
-            context.user_data["awaiting_frase_header"] = campo      # para que pueda reenviarlo
+            _esp.poner(context.user_data, "awaiting_frase_header", campo)      # para que pueda reenviarlo
             await update.message.reply_text(
                 f"❌ No pude generar la placa ({str(e)[:120]}). NO cambié nada: sigue el texto anterior. "
                 "Mandame el texto de nuevo o tocá ❌ Cancelar.")
@@ -4578,7 +4578,7 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     # ── Eventos: insumos del Editor para la nota principal → finalizar la campaña ──
     if context.user_data.get("awaiting_evt_insumos"):
-        evid = context.user_data.pop("awaiting_evt_insumos")
+        evid = _esp.sacar(context.user_data, "awaiting_evt_insumos")
         await update.message.reply_text(
             "⏳ Componiendo la nota principal + armando el newsletter y el copy de redes…")
         _nh.en_path(agents=True)
@@ -4600,7 +4600,7 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     # ── Devolución de Leo al comité de living notes: vuelven a dictaminar con eso ──
     if context.user_data.get("awaiting_ln_feedback") is not None:
-        _idx_ln = context.user_data.pop("awaiting_ln_feedback")
+        _idx_ln = _esp.sacar(context.user_data, "awaiting_ln_feedback")
         _fb_ln = (update.message.text or "").strip()
         if not _fb_ln:
             await update.message.reply_text("Mandame la devolución en texto.")
@@ -4610,10 +4610,10 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     # ── /encuesta: pregunta → opciones (2-6) → notas (1-4) → redes/acción ───────
     if context.user_data.get("awaiting_enc_pregunta"):
-        context.user_data.pop("awaiting_enc_pregunta")
+        _esp.sacar(context.user_data, "awaiting_enc_pregunta")
         context.user_data.setdefault("enc", {"canales": {"tg": True, "x": True, "li": True, "fb": True, "ig": True, "wa": True}})
         context.user_data["enc"]["pregunta"] = text_in.strip()
-        context.user_data["awaiting_enc_opciones"] = True
+        _esp.poner(context.user_data, "awaiting_enc_opciones", True)
         await update.message.reply_text(
             "📊 Ahora las <b>OPCIONES</b>, una por línea (2 a 6).\n\n"
             "Ej:\nSí, ya frené\nAjusto precios\nTodavía aguanto", parse_mode="HTML")
@@ -4623,15 +4623,15 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if not (2 <= len(ops) <= 6):
             await update.message.reply_text("Necesito entre 2 y 6 opciones (una por línea). Reenviá:")
             return
-        context.user_data.pop("awaiting_enc_opciones")
+        _esp.sacar(context.user_data, "awaiting_enc_opciones")
         context.user_data["enc"]["opciones"] = ops
-        context.user_data["awaiting_enc_notas"] = True
+        _esp.poner(context.user_data, "awaiting_enc_notas", True)
         await update.message.reply_text(
             f"✅ {len(ops)} opciones.\n📰 Ahora 1 a 4 <b>NOTAS</b> relacionadas (links o slugs, "
             "separados por coma).\nMandá «-» si no querés notas.", parse_mode="HTML")
         return
     if context.user_data.get("awaiting_enc_notas"):
-        context.user_data.pop("awaiting_enc_notas")
+        _esp.sacar(context.user_data, "awaiting_enc_notas")
         raw = text_in.strip()
         notas = [] if raw.lower() in ("-", "no", "none", "") else [x.strip() for x in raw.split(",") if x.strip()][:4]
         fp = context.user_data.get("enc", {})
@@ -4667,7 +4667,7 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if target <= now + _tde(minutes=2):
             await update.message.reply_text("⚠️ Esa hora ya pasó. Mandá una futura, o volvé y tocá «🚀 Publicar ahora».")
             return
-        context.user_data.pop("awaiting_enc_hora")
+        _esp.sacar(context.user_data, "awaiting_enc_hora")
         fp = context.user_data.get("enc")
         if not fp:
             await update.message.reply_text("⚠️ Se perdió la encuesta. Reiniciá con /encuesta."); return
@@ -4688,7 +4688,7 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     # ── /encuesta → Newsletter: asunto custom + hora ────────────────────────────
     if context.user_data.get("awaiting_enc_nl_asunto"):
-        context.user_data.pop("awaiting_enc_nl_asunto")
+        _esp.sacar(context.user_data, "awaiting_enc_nl_asunto")
         nl = context.user_data.get("enc_nl")
         if not nl:
             await update.message.reply_text("⚠️ Se perdió el newsletter."); return
@@ -4718,7 +4718,7 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await update.message.reply_text("Formato inválido. DD/MM HH:MM (o HH:MM):"); return
         if target <= now + _tdn(minutes=2):
             await update.message.reply_text("⚠️ Esa hora ya pasó. Mandá una futura."); return
-        context.user_data.pop("awaiting_enc_nl_hora")
+        _esp.sacar(context.user_data, "awaiting_enc_nl_hora")
         nl = context.user_data.get("enc_nl")
         if not nl:
             await update.message.reply_text("⚠️ Se perdió el newsletter."); return
@@ -4734,12 +4734,12 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     # ── /notamanual: enfoque manual / ajuste del enfoque (flujo estilo ME) ─────
-    if context.user_data.pop("awaiting_nm_enfoque", None):
+    if _esp.sacar(context.user_data, "awaiting_nm_enfoque", None):
         context.user_data["nm_enfoque"] = text_in.strip()
         context.user_data.pop("nm_capa", None)
         await _nm_estilo_procesar(update, context)
         return
-    if context.user_data.pop("awaiting_nm_ajuste", None):
+    if _esp.sacar(context.user_data, "awaiting_nm_ajuste", None):
         _prev = context.user_data.get("nm_enfoque") or ""
         context.user_data["nm_enfoque"] = (_prev + "\nAJUSTE del editor (prioridad): "
                                            + text_in.strip()).strip()
@@ -4747,7 +4747,7 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
     # ── /notamanual: columna de autor pegada como texto (o LINK de video IG/YT) ─
     if context.user_data.get("awaiting_nota_manual"):
-        context.user_data.pop("awaiting_nota_manual")
+        _esp.sacar(context.user_data, "awaiting_nota_manual")
         _mv = _NM_VIDLINK_RE.match(text_in or "")
         if _mv:
             await _nm_from_video_link(update, context, _mv.group(1))
@@ -4755,7 +4755,7 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await _process_nota_manual(update, context, text_in)
         return
     # ── Editor: esperando nuevo nombre para renombrar tema ───────────────────
-    rename_id = context.user_data.pop("edito_rename_id", None)
+    rename_id = _esp.sacar(context.user_data, "edito_rename_id", None)
     if rename_id:
         await asyncio.to_thread(_edito_rename_tema, rename_id, text_in)
         t         = await asyncio.to_thread(_edito_get_tema, rename_id)
@@ -4773,7 +4773,7 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     # ── Editor: esperando nombre del nuevo tema ──────────────────────────────
-    if context.user_data.pop("edito_add_tema", None):
+    if _esp.sacar(context.user_data, "edito_add_tema", None):
         context.user_data["edito_add_nombre"] = text_in
         await update.message.reply_text(
             f"➕ <b>{text_in}</b>\n\nElegí el nivel temporal:",
@@ -4790,7 +4790,7 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 "⚠️ Eso es un link, no un título. Escribí el <b>título</b> de la nota (texto). "
                 "Si querés agregar un video, avisame aparte.", parse_mode="HTML")
             return  # sigue esperando el título (no lo pop-eamos)
-        job_id = context.user_data.pop("awaiting_brief_title_for")
+        job_id = _esp.sacar(context.user_data, "awaiting_brief_title_for")
         import json as _js, sqlite3 as _sq
         try:
             _r_nh = _nh.cambiar(job_id, decidir=_nh.fijar_titulo(new_title))   # B2.2: con la guarda de frenado
@@ -4820,7 +4820,7 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE):
     # Guarda el override en content_json (pub_dest_override='fecha' + fecha); el
     # agente cola lo prioriza cuando Leo aprueba la nota. No confirma todavía.
     if context.user_data.get("awaiting_brief_prog_for"):
-        job_id = context.user_data.pop("awaiting_brief_prog_for")
+        job_id = _esp.sacar(context.user_data, "awaiting_brief_prog_for")
         import re as _re, json as _js, sqlite3 as _sq
         from datetime import datetime as _dt, timedelta as _td
         try:
@@ -4861,7 +4861,7 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     # ── Harness: esperando fecha de programación para nota en cola ──────────
     if context.user_data.get("awaiting_cola_prog_for"):
-        job_id = context.user_data.pop("awaiting_cola_prog_for")
+        job_id = _esp.sacar(context.user_data, "awaiting_cola_prog_for")
         import re as _re
         from datetime import datetime as _dt, timedelta as _td
         _nh.en_path()
@@ -4908,10 +4908,10 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     # ── Harness: ajustar etiquetas desde panel de cola (Volver → cola) ─────
     if context.user_data.get("awaiting_cola_kw_for"):
-        job_id        = context.user_data.pop("awaiting_cola_kw_for")
-        panel_msg_id  = context.user_data.pop("awaiting_cola_kw_panel_msg_id",  None)
-        panel_chat_id = context.user_data.pop("awaiting_cola_kw_panel_chat_id", None)
-        prompt_msg_id = context.user_data.pop("awaiting_cola_kw_prompt_msg_id", None)
+        job_id        = _esp.sacar(context.user_data, "awaiting_cola_kw_for")
+        panel_msg_id  = _esp.sacar(context.user_data, "awaiting_cola_kw_panel_msg_id", None)
+        panel_chat_id = _esp.sacar(context.user_data, "awaiting_cola_kw_panel_chat_id", None)
+        prompt_msg_id = _esp.sacar(context.user_data, "awaiting_cola_kw_prompt_msg_id", None)
         import sqlite3 as _sq, json as _js, re as _re
         _nh.en_path()
         try:
@@ -4978,10 +4978,10 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     # ── Harness: esperando keyword manual para agregar al panel de keywords ──
     if context.user_data.get("awaiting_kw_for"):
-        job_id        = context.user_data.pop("awaiting_kw_for")
-        panel_msg_id  = context.user_data.pop("awaiting_kw_panel_msg_id",  None)
-        panel_chat_id = context.user_data.pop("awaiting_kw_panel_chat_id", None)
-        prompt_msg_id = context.user_data.pop("awaiting_kw_prompt_msg_id", None)
+        job_id        = _esp.sacar(context.user_data, "awaiting_kw_for")
+        panel_msg_id  = _esp.sacar(context.user_data, "awaiting_kw_panel_msg_id", None)
+        panel_chat_id = _esp.sacar(context.user_data, "awaiting_kw_panel_chat_id", None)
+        prompt_msg_id = _esp.sacar(context.user_data, "awaiting_kw_prompt_msg_id", None)
         import sqlite3 as _sq, json as _js, re as _re
         _nh.en_path()
         try:
@@ -5047,7 +5047,7 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     if context.user_data.get("awaiting_tags_for"):
-        job_id = context.user_data.pop("awaiting_tags_for")
+        job_id = _esp.sacar(context.user_data, "awaiting_tags_for")
         import sqlite3 as _sq, json as _js
         _nh.en_path()
         try:
@@ -5085,7 +5085,7 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     # ── Harness: esperando instrucción editorial para nota del curador ──
     if context.user_data.get("awaiting_inst_for"):
-        job_id = context.user_data.pop("awaiting_inst_for")
+        job_id = _esp.sacar(context.user_data, "awaiting_inst_for")
         import sqlite3 as _sq, json as _js
         _nh.en_path()
         try:
@@ -5153,7 +5153,7 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     # ── Si el bot espera la descripción de una fuente nueva ──
     if context.user_data.get("waiting_for_new_source"):
-        context.user_data["waiting_for_new_source"] = False
+        _esp.poner(context.user_data, "waiting_for_new_source", False)
         if not OPENAI_API_KEY:
             await update.message.reply_text(
                 "❌ Necesito OPENAI_API_KEY configurada para parsear fuentes nuevas."
@@ -5198,7 +5198,7 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     # ── Si el bot espera nuevo título para edición de nota existente ──
     if context.user_data.get("waiting_for_edit_title"):
-        context.user_data["waiting_for_edit_title"] = False
+        _esp.poner(context.user_data, "waiting_for_edit_title", False)
         post = context.user_data.get("edit_post")
         if not post:
             await update.message.reply_text("No hay nota en edición.")
@@ -5223,7 +5223,7 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if context.user_data.get("waiting_for_edit_photo"):
         # Si es URL (http/https), usarla; si no, pedir imagen
         if text_in.startswith(("http://", "https://")):
-            context.user_data["waiting_for_edit_photo"] = False
+            _esp.poner(context.user_data, "waiting_for_edit_photo", False)
             post = context.user_data.get("edit_post")
             if not post:
                 await update.message.reply_text("No hay nota en edición.")
@@ -5243,7 +5243,7 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     # ── Frase: cambiar hashtags para tweet inmediato ──
     if context.user_data.get("waiting_for_frase_ht"):
-        context.user_data["waiting_for_frase_ht"] = False
+        _esp.poner(context.user_data, "waiting_for_frase_ht", False)
         words = text_in.split()
         hashtags = " ".join(w if w.startswith("#") else f"#{w}" for w in words if w)
         context.user_data["frase_custom_ht"] = hashtags
@@ -5272,7 +5272,7 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     # ── Frase programada: cambiar hashtags pre-programación ──
     if context.user_data.get("waiting_for_frase_sched_ht"):
-        context.user_data["waiting_for_frase_sched_ht"] = False
+        _esp.poner(context.user_data, "waiting_for_frase_sched_ht", False)
         words = text_in.split()
         hashtags = " ".join(w if w.startswith("#") else f"#{w}" for w in words if w)
         context.user_data["frase_sched_ht"] = hashtags
@@ -5296,7 +5296,7 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if not (0 <= hour <= 23 and 0 <= minute <= 59):
             await update.message.reply_text("Hora inválida. Usá HH:MM entre 00:00 y 23:59.")
             return
-        context.user_data["waiting_for_frase_custom_hour"] = False
+        _esp.poner(context.user_data, "waiting_for_frase_custom_hour", False)
         from datetime import datetime, timezone, timedelta
         tz_arg  = timezone(timedelta(hours=-3))
         now_arg = datetime.now(tz_arg)
@@ -5326,10 +5326,10 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     # ── URL de imagen para nota sin foto ────────────────────────────────────
     if context.user_data.get("awaiting_wm_foto_for"):
-        _wmf_job = context.user_data.pop("awaiting_wm_foto_for")
+        _wmf_job = _esp.sacar(context.user_data, "awaiting_wm_foto_for")
         _u = text_in.strip()
         if not (_u.startswith("http://") or _u.startswith("https://")):
-            context.user_data["awaiting_wm_foto_for"] = _wmf_job
+            _esp.poner(context.user_data, "awaiting_wm_foto_for", _wmf_job)
             await update.message.reply_text("Mandá una URL válida (https://) o enviá la foto directamente.")
             return
         msg = await update.message.reply_text("⏳ Subiendo la foto…")
@@ -5366,8 +5366,8 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     if context.user_data.get("awaiting_img_url_for"):
-        job_id_iv = context.user_data.pop("awaiting_img_url_for")
-        context.user_data.pop("awaiting_img_msg_id", None)
+        job_id_iv = _esp.sacar(context.user_data, "awaiting_img_url_for")
+        _esp.sacar(context.user_data, "awaiting_img_msg_id", None)
         img_url_iv = text_in.strip()
         if img_url_iv.startswith("http://") or img_url_iv.startswith("https://"):
             # Guardar en user_data — la URL puede ser muy larga para callback_data (límite 64 bytes)
@@ -5394,7 +5394,7 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     # ── Link manual sin título: Leo escribe el título ─────────────────────────
     if context.user_data.get("awaiting_manual_harness_title"):
-        context.user_data.pop("awaiting_manual_harness_title")
+        _esp.sacar(context.user_data, "awaiting_manual_harness_title")
         _url_mh    = context.user_data.pop("pending_manual_url", "")
         _exc_mh    = context.user_data.pop("pending_manual_excerpt", "")
         _hilo_mh   = context.user_data.pop("pending_manual_hilo", 2)
@@ -5434,9 +5434,9 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await update.message.reply_text(
                 "⚠️ Eso es un link, no un título. Escribí el título de la nota (texto).")
             return  # sigue esperando el título
-        job_id    = context.user_data.pop("awaiting_cola_title_for")
-        msg_id    = context.user_data.pop("awaiting_cola_title_msg_id", None)
-        prompt_id = context.user_data.pop("awaiting_cola_title_prompt_id", None)
+        job_id    = _esp.sacar(context.user_data, "awaiting_cola_title_for")
+        msg_id    = _esp.sacar(context.user_data, "awaiting_cola_title_msg_id", None)
+        prompt_id = _esp.sacar(context.user_data, "awaiting_cola_title_prompt_id", None)
         import json as _js_ct
         _nh.en_path()
         try:
@@ -5608,7 +5608,7 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     "⚠️ No pude extraer el título. Escribí el título para esta nota:",
                     parse_mode="HTML"
                 )
-                context.user_data["awaiting_manual_harness_title"] = True
+                _esp.poner(context.user_data, "awaiting_manual_harness_title", True)
                 return
 
             # Aviso de posible duplicado (no bloquea: Leo decide)
@@ -6465,7 +6465,7 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
             _saveau(f"{_Hau}/alertas_ack.json", _ackau)
 
             if _actau == "h_aud_ajustar":
-                context.user_data["awaiting_ajuste_aud"] = {"fp": _fpau}
+                _esp.poner(context.user_data, "awaiting_ajuste_aud", {"fp": _fpau})
                 await query.answer()
                 await query.message.reply_text(
                     "✏️ Escribí qué querés que se haga con esto. Lo guardo como pedido "
@@ -6596,7 +6596,7 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if query.data.startswith("h_gsc_ln_ajustar:"):
         try:
             _idln = int(query.data.split(":")[1])
-            context.user_data["awaiting_ajuste"] = {"flow": "gscln", "id": _idln, "idx": 0}
+            _esp.poner(context.user_data, "awaiting_ajuste", {"flow": "gscln", "id": _idln, "idx": 0})
             await query.message.reply_text(
                 "✏️ Escribí tu ajuste (título, ángulo o estructura). Reformulo la living note y te la re-muestro.")
         except Exception:
@@ -6633,7 +6633,7 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
             _pa = query.data.split(":")
             _flow = _pa[0].split("_")[1]   # edit | sup | reco | imp
             _id = int(_pa[1]); _idx = int(_pa[2]) if len(_pa) >= 3 else 0
-            context.user_data["awaiting_ajuste"] = {"flow": _flow, "id": _id, "idx": _idx}
+            _esp.poner(context.user_data, "awaiting_ajuste", {"flow": _flow, "id": _id, "idx": _idx})
             await query.message.reply_text(
                 "✏️ Escribí tu ajuste u opinión. El agente reformula la propuesta con tu criterio "
                 "y te la re-muestra para Aplicar/Descartar (podés seguir ajustando).")
@@ -6811,7 +6811,7 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
     # ── Eventos: aportar insumos del Editor para la nota principal ──
     if query.data.startswith("h_evt_insumos:"):
         evid = query.data.split(":")[1]
-        context.user_data["awaiting_evt_insumos"] = evid
+        _esp.poner(context.user_data, "awaiting_evt_insumos", evid)
         await query.edit_message_text(
             "📝 <b>Insumos para la nota principal</b>\n\n"
             "Pasame en UN mensaje: tu <b>mirada/opinión</b> sobre el evento, las <b>fuentes</b> "
@@ -6923,7 +6923,7 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
         _idx = int(_idx)
         C = _comite_mod()
         if _acc == "h_ln_fb":
-            context.user_data["awaiting_ln_feedback"] = _idx
+            _esp.poner(context.user_data, "awaiting_ln_feedback", _idx)
             await query.answer()
             await query.message.reply_text(
                 "✍️ Escribí tu devolución para el comité (qué ven mal, qué les falta) "
@@ -7083,7 +7083,7 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if query.data == "enc_nl_asunto":
         if not context.user_data.get("enc_nl"):
             await query.answer("Sesión perdida", show_alert=True); return
-        context.user_data["awaiting_enc_nl_asunto"] = True
+        _esp.poner(context.user_data, "awaiting_enc_nl_asunto", True)
         await query.edit_message_text("✏️ Escribí el asunto del mail:")
         return
     if query.data == "enc_nl_cancel":
@@ -7111,7 +7111,7 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if query.data == "enc_nl_sched":
         if not context.user_data.get("enc_nl"):
             await query.answer("Sesión perdida", show_alert=True); return
-        context.user_data["awaiting_enc_nl_hora"] = True
+        _esp.poner(context.user_data, "awaiting_enc_nl_hora", True)
         await query.edit_message_text("📅 ¿Cuándo? <b>DD/MM HH:MM</b> (o <b>HH:MM</b> hoy).", parse_mode="HTML")
         return
     if query.data == "enc_cancel":
@@ -7130,13 +7130,13 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if query.data == "enc_foto_manual":
         if not context.user_data.get("enc"):
             await query.answer("Sesión perdida — reiniciá /encuesta", show_alert=True); return
-        context.user_data["awaiting_enc_foto"] = True
+        _esp.poner(context.user_data, "awaiting_enc_foto", True)
         await query.edit_message_text("🖼️ Mandame la foto para la portada de la nota.")
         return
     if query.data == "enc_sched":
         if not context.user_data.get("enc"):
             await query.answer("Sesión perdida — reiniciá /encuesta", show_alert=True); return
-        context.user_data["awaiting_enc_hora"] = True
+        _esp.poner(context.user_data, "awaiting_enc_hora", True)
         await query.edit_message_text(
             "📅 Escribí cuándo publicarla:\n<b>DD/MM HH:MM</b> (o solo <b>HH:MM</b> para hoy).",
             parse_mode="HTML")
@@ -7672,7 +7672,7 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
                 if pub_dest == "fecha":
                     # Pide texto con fecha/hora — único caso que no vuelve al card directo
-                    context.user_data["awaiting_cola_prog_for"] = job_id
+                    _esp.poner(context.user_data, "awaiting_cola_prog_for", job_id)
                     try:
                         await context.bot.send_message(
                             chat_id=query.message.chat_id,
@@ -7920,7 +7920,7 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
                 if opcion == "fecha":
                     # Único caso que necesita texto — pide fecha/hora
-                    context.user_data["awaiting_cola_prog_for"] = job_id
+                    _esp.poner(context.user_data, "awaiting_cola_prog_for", job_id)
                     try:
                         await context.bot.send_message(
                             chat_id=query.message.chat_id,
@@ -7989,9 +7989,9 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
             # ── Ajustar etiquetas desde cola (Volver → cola card) ─────────────
             elif action == "h_cola_kw_add" and arg:
                 job_id = int(arg)
-                context.user_data["awaiting_cola_kw_for"]         = job_id
-                context.user_data["awaiting_cola_kw_panel_msg_id"] = query.message.message_id
-                context.user_data["awaiting_cola_kw_panel_chat_id"] = query.message.chat_id
+                _esp.poner(context.user_data, "awaiting_cola_kw_for", job_id)
+                _esp.poner(context.user_data, "awaiting_cola_kw_panel_msg_id", query.message.message_id)
+                _esp.poner(context.user_data, "awaiting_cola_kw_panel_chat_id", query.message.chat_id)
                 try:
                     sent = await context.bot.send_message(
                         chat_id=query.message.chat_id,
@@ -8006,7 +8006,7 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
                             {"text": "↩ Volver", "callback_data": f"h_cola_kw_back:{job_id}"}
                         ]]}
                     )
-                    context.user_data["awaiting_cola_kw_prompt_msg_id"] = sent.message_id
+                    _esp.poner(context.user_data, "awaiting_cola_kw_prompt_msg_id", sent.message_id)
                 except Exception:
                     pass
                 await query.answer()
@@ -8014,10 +8014,10 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
             # ── Volver al panel de keywords desde prompt agregar (cola) ─────────
             elif action == "h_cola_kw_back" and arg:
                 job_id        = int(arg)
-                panel_msg_id  = context.user_data.pop("awaiting_cola_kw_panel_msg_id",  None)
-                panel_chat_id = context.user_data.pop("awaiting_cola_kw_panel_chat_id", None)
-                context.user_data.pop("awaiting_cola_kw_for", None)
-                context.user_data.pop("awaiting_cola_kw_prompt_msg_id", None)
+                panel_msg_id  = _esp.sacar(context.user_data, "awaiting_cola_kw_panel_msg_id", None)
+                panel_chat_id = _esp.sacar(context.user_data, "awaiting_cola_kw_panel_chat_id", None)
+                _esp.sacar(context.user_data, "awaiting_cola_kw_for", None)
+                _esp.sacar(context.user_data, "awaiting_cola_kw_prompt_msg_id", None)
                 try:
                     await query.message.delete()
                 except Exception:
@@ -8214,10 +8214,10 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
             # ── Cambiar título del job en cola ───────────────────────────────
             elif action == "h_cola_change_title" and arg:
                 job_id = int(arg)
-                context.user_data["awaiting_cola_title_for"]    = job_id
-                context.user_data["awaiting_cola_title_msg_id"] = query.message.message_id
+                _esp.poner(context.user_data, "awaiting_cola_title_for", job_id)
+                _esp.poner(context.user_data, "awaiting_cola_title_msg_id", query.message.message_id)
                 sent = await query.message.reply_text("✏️ Escribí el nuevo título:")
-                context.user_data["awaiting_cola_title_prompt_id"] = sent.message_id
+                _esp.poner(context.user_data, "awaiting_cola_title_prompt_id", sent.message_id)
                 await query.answer()
 
             # ── Descartar de la cola ──────────────────────────────────────────
@@ -8851,8 +8851,8 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
             if action_img == "h_img_url":
                 # Pedir URL o foto directa
-                context.user_data["awaiting_img_url_for"]     = job_id_img
-                context.user_data["awaiting_img_msg_id"]      = query.message.message_id
+                _esp.poner(context.user_data, "awaiting_img_url_for", job_id_img)
+                _esp.poner(context.user_data, "awaiting_img_msg_id", query.message.message_id)
                 await query.answer()
                 await context.bot.send_message(
                     chat_id=query.message.chat_id,
@@ -8865,8 +8865,8 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
             elif action_img == "h_img_cancel":
                 await query.answer()
-                context.user_data.pop("awaiting_img_url_for", None)
-                context.user_data.pop("awaiting_img_msg_id", None)
+                _esp.sacar(context.user_data, "awaiting_img_url_for", None)
+                _esp.sacar(context.user_data, "awaiting_img_msg_id", None)
                 try:
                     await query.message.delete()
                 except Exception:
@@ -9279,7 +9279,7 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
                                               reply_markup=_cur.ciclaje_kb())
 
             elif action == "h_cur_auto_cfg_hor":
-                context.user_data["awaiting_ciclaje_horarios"] = True
+                _esp.poner(context.user_data, "awaiting_ciclaje_horarios", True)
                 await context.bot.send_message(
                     chat_id=query.message.chat_id,
                     text=("🕘 Pasame los HORARIOS de corrida separados por coma (hora ARG).\n"
@@ -9287,8 +9287,8 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 await query.answer("Esperando horarios…")
 
             elif action == "h_cur_auto_cfg_n_ask":
-                context.user_data.pop("awaiting_ciclaje_horarios", None)
-                context.user_data["awaiting_ciclaje_n"] = True
+                _esp.sacar(context.user_data, "awaiting_ciclaje_horarios", None)
+                _esp.poner(context.user_data, "awaiting_ciclaje_n", True)
                 await context.bot.send_message(
                     chat_id=query.message.chat_id,
                     text="🔢 Cuantas notas por corrida? Pasame un numero (ej: <code>6</code>).",
@@ -9328,7 +9328,7 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
             # ── Título exacto desde el briefing (lo fija Leo y se bloquea) ─
             elif action == "h_cur_title" and arg:
                 job_id = int(arg)
-                context.user_data["awaiting_brief_title_for"] = job_id
+                _esp.poner(context.user_data, "awaiting_brief_title_for", job_id)
                 try:
                     await context.bot.send_message(
                         chat_id=query.message.chat_id,
@@ -9348,7 +9348,7 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
                                "mejor_horario": "📊 Mejor horario", "finde": "📅 Finde"}
                 state = _load_state(job_id)
                 if dest == "fecha":
-                    context.user_data["awaiting_brief_prog_for"] = job_id
+                    _esp.poner(context.user_data, "awaiting_brief_prog_for", job_id)
                     await context.bot.send_message(
                         chat_id=query.message.chat_id,
                         text=(f"🗓 <b>Programar — nota #{job_id}</b>\n\n"
@@ -9941,7 +9941,7 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
             # Cambiar la foto de la nota del briefing (con watermark, sin tocar el stage)
             elif action == "h_cur_foto" and len(parts) >= 2:
                 job_id = int(parts[1])
-                context.user_data["awaiting_wm_foto_for"] = job_id
+                _esp.poner(context.user_data, "awaiting_wm_foto_for", job_id)
                 await query.answer()
                 await context.bot.send_message(
                     chat_id=query.message.chat_id,
@@ -10023,7 +10023,7 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
             elif action == "h_cur_tags" and arg:
                 job_id = int(arg)
                 state  = _load_state(job_id)
-                context.user_data["awaiting_tags_for"] = job_id
+                _esp.poner(context.user_data, "awaiting_tags_for", job_id)
                 current_tags = state.get("tags", [])
                 current_text = (f"\nActuales: <code>{', '.join(current_tags)}</code>"
                                 if current_tags else "")
@@ -10044,7 +10044,7 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
             elif action == "h_cur_instruct" and arg:
                 job_id = int(arg)
                 state  = _load_state(job_id)
-                context.user_data["awaiting_inst_for"] = job_id
+                _esp.poner(context.user_data, "awaiting_inst_for", job_id)
                 current_inst = state.get("instructions", "")
                 current_text = (f"\nActual: <i>{current_inst[:80]}</i>"
                                 if current_inst else "")
@@ -10194,9 +10194,9 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
             elif action == "h_cur_kw_add" and arg:
                 job_id = int(arg)
-                context.user_data["awaiting_kw_for"]              = job_id
-                context.user_data["awaiting_kw_panel_msg_id"]     = query.message.message_id
-                context.user_data["awaiting_kw_panel_chat_id"]    = query.message.chat_id
+                _esp.poner(context.user_data, "awaiting_kw_for", job_id)
+                _esp.poner(context.user_data, "awaiting_kw_panel_msg_id", query.message.message_id)
+                _esp.poner(context.user_data, "awaiting_kw_panel_chat_id", query.message.chat_id)
                 sent = await context.bot.send_message(
                     chat_id=query.message.chat_id,
                     text=(
@@ -10210,16 +10210,16 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
                         {"text": "↩ Volver", "callback_data": f"h_cur_kw_back:{job_id}"}
                     ]]}
                 )
-                context.user_data["awaiting_kw_prompt_msg_id"] = sent.message_id
+                _esp.poner(context.user_data, "awaiting_kw_prompt_msg_id", sent.message_id)
                 await query.answer()
 
             elif action == "h_cur_kw_back" and arg:
                 # Volver desde el prompt de agregar etiquetas → restaurar panel de keywords
                 job_id        = int(arg)
-                panel_msg_id  = context.user_data.pop("awaiting_kw_panel_msg_id",  None)
-                panel_chat_id = context.user_data.pop("awaiting_kw_panel_chat_id", None)
-                context.user_data.pop("awaiting_kw_for", None)
-                context.user_data.pop("awaiting_kw_prompt_msg_id", None)
+                panel_msg_id  = _esp.sacar(context.user_data, "awaiting_kw_panel_msg_id", None)
+                panel_chat_id = _esp.sacar(context.user_data, "awaiting_kw_panel_chat_id", None)
+                _esp.sacar(context.user_data, "awaiting_kw_for", None)
+                _esp.sacar(context.user_data, "awaiting_kw_prompt_msg_id", None)
                 # Borrar el prompt (el mensaje actual con este botón)
                 try:
                     await query.message.delete()
@@ -10257,9 +10257,9 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
             # ── Volver — cierra el sub-menú o prompt activo ───────────────────
             elif action == "h_cur_volver":
-                context.user_data.pop("awaiting_tags_for", None)
-                context.user_data.pop("awaiting_inst_for", None)
-                context.user_data.pop("awaiting_kw_for", None)
+                _esp.sacar(context.user_data, "awaiting_tags_for", None)
+                _esp.sacar(context.user_data, "awaiting_inst_for", None)
+                _esp.sacar(context.user_data, "awaiting_kw_for", None)
                 if arg:
                     # Viene desde h_cur_cats: el mensaje actual ES la tarjeta
                     # (fue editada para mostrar categorías). Restaurarla.
@@ -10413,7 +10413,7 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 return
             campo = {"frase_set_kicker": "kicker", "frase_set_tag": "tag",
                      "frase_set_texto": "texto"}[query.data]
-            context.user_data["awaiting_frase_header"] = campo
+            _esp.poner(context.user_data, "awaiting_frase_header", campo)
             if campo == "texto":
                 await query.message.reply_text(
                     f"✏️ Pasame el texto nuevo de la frase (regenero la placa).\n"
@@ -10431,7 +10431,7 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
         if query.data == "frase_cancel":
             context.user_data.pop("frase_pending", None)
-            context.user_data.pop("awaiting_frase_header", None)    # que un «mandame el texto» no se coma el próximo mensaje
+            _esp.sacar(context.user_data, "awaiting_frase_header", None)    # que un «mandame el texto» no se coma el próximo mensaje
             await query.edit_message_caption(caption="Cancelado.")
             return
 
@@ -10446,7 +10446,7 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
             )
             return
 
-        if query.data in ("frase_pub", "frase_schedule") and fp and context.user_data.pop("awaiting_frase_header", None):
+        if query.data in ("frase_pub", "frase_schedule") and fp and _esp.sacar(context.user_data, "awaiting_frase_header", None):
             # Tocó ✏️ / 🏷 / 📅 y no mandó el texto: ese pedido queda anulado (si no, se comería su próximo mensaje) y no
             # se publica a ciegas: la vista previa vuelve a mostrar exactamente lo que saldría.
             await _frase_edit(
@@ -10614,7 +10614,7 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
         if query.data == "fs_change_ht_pre":
             current_ht = context.user_data.get("frase_sched_ht", "#Frases #MundoEmpresarial #Pymes")
-            context.user_data["waiting_for_frase_sched_ht"] = True
+            _esp.poner(context.user_data, "waiting_for_frase_sched_ht", True)
             await query.edit_message_caption(
                 caption=f"Hashtags actuales: `{md_escape(current_ht)}`\n\nEscribí los nuevos hashtags:",
                 parse_mode="Markdown",
@@ -10672,7 +10672,7 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
             day_offset = context.user_data.get("frase_sched_day", 0)
             tz_arg    = timezone(timedelta(hours=-3))
             day_label = (datetime.now(tz_arg) + timedelta(days=day_offset)).strftime("%A %d/%m")
-            context.user_data["waiting_for_frase_custom_hour"] = True
+            _esp.poner(context.user_data, "waiting_for_frase_custom_hour", True)
             await query.edit_message_caption(
                 caption=f"Escribí la hora para el {day_label} (formato HH:MM, ej: 14:30):"
             )
@@ -10757,7 +10757,7 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
         if query.data == "frase_change_ht":
             current_ht = context.user_data.get("frase_custom_ht", "#Frases #MundoEmpresarial #Pymes")
-            context.user_data["waiting_for_frase_ht"] = True
+            _esp.poner(context.user_data, "waiting_for_frase_ht", True)
             await query.edit_message_text(
                 f"Hashtags actuales: `{md_escape(current_ht)}`\n\nEscribí los nuevos hashtags:",
                 parse_mode="Markdown",
@@ -11146,8 +11146,8 @@ async def cmd_editar(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     context.user_data["edit_post"] = post
     # Limpiar estados previos
-    context.user_data.pop("waiting_for_edit_title", None)
-    context.user_data.pop("waiting_for_edit_photo", None)
+    _esp.sacar(context.user_data, "waiting_for_edit_title", None)
+    _esp.sacar(context.user_data, "waiting_for_edit_photo", None)
 
     cats_str = ", ".join(CAT_NAMES.get(c, str(c)) for c in post.get("categories", [])) or "Ninguna"
     await msg.edit_text(
@@ -11169,8 +11169,8 @@ async def handle_edit_button(update: Update, context: ContextTypes.DEFAULT_TYPE)
 
     if query.data == "edit_cancel":
         context.user_data.pop("edit_post", None)
-        context.user_data.pop("waiting_for_edit_title", None)
-        context.user_data.pop("waiting_for_edit_photo", None)
+        _esp.sacar(context.user_data, "waiting_for_edit_title", None)
+        _esp.sacar(context.user_data, "waiting_for_edit_photo", None)
         await query.edit_message_text("Edición cancelada.")
         return
 
@@ -11179,7 +11179,7 @@ async def handle_edit_button(update: Update, context: ContextTypes.DEFAULT_TYPE)
         return
 
     if query.data == "edit_title":
-        context.user_data["waiting_for_edit_title"] = True
+        _esp.poner(context.user_data, "waiting_for_edit_title", True)
         await query.edit_message_text(
             f"Título actual:\n_{post['title']}_\n\n"
             "Escribí el nuevo título (mandalo como mensaje normal):",
@@ -11195,7 +11195,7 @@ async def handle_edit_button(update: Update, context: ContextTypes.DEFAULT_TYPE)
         return
 
     if query.data == "edit_photo":
-        context.user_data["waiting_for_edit_photo"] = True
+        _esp.poner(context.user_data, "waiting_for_edit_photo", True)
         await query.edit_message_text(
             "Mandame la nueva foto (como imagen en Telegram) "
             "o pegá la URL de la imagen:",
@@ -11967,13 +11967,13 @@ async def handle_photo_message(update: Update, context: ContextTypes.DEFAULT_TYP
 
     # ── /vivo: foto de fondo para la placa de la cobertura ───────────────────
     if context.user_data.get("awaiting_vv_foto"):
-        context.user_data.pop("awaiting_vv_foto", None)
+        _esp.sacar(context.user_data, "awaiting_vv_foto", None)
         await _vv_capturar_foto(update, context)
         return
 
     # ── /encuesta: foto manual de la portada ─────────────────────────────────
     if context.user_data.get("awaiting_enc_foto"):
-        context.user_data.pop("awaiting_enc_foto")
+        _esp.sacar(context.user_data, "awaiting_enc_foto")
         fp = context.user_data.get("enc")
         if not fp:
             await update.message.reply_text("⚠️ Se perdió la encuesta. Reiniciá con /encuesta."); return
@@ -12023,7 +12023,7 @@ async def handle_photo_message(update: Update, context: ContextTypes.DEFAULT_TYP
     # ── Flujo sin_imagen: Leo envía foto para una nota sin imagen ────────────
     _wmf_job = context.user_data.get("awaiting_wm_foto_for")
     if _wmf_job:
-        context.user_data.pop("awaiting_wm_foto_for", None)
+        _esp.sacar(context.user_data, "awaiting_wm_foto_for", None)
         msg = await update.message.reply_text("⏳ Subiendo la foto…")
         try:
             photo = update.message.photo[-1]
@@ -12059,8 +12059,8 @@ async def handle_photo_message(update: Update, context: ContextTypes.DEFAULT_TYP
 
     job_id_photo = context.user_data.get("awaiting_img_url_for")
     if job_id_photo:
-        context.user_data.pop("awaiting_img_url_for", None)
-        context.user_data.pop("awaiting_img_msg_id", None)
+        _esp.sacar(context.user_data, "awaiting_img_url_for", None)
+        _esp.sacar(context.user_data, "awaiting_img_msg_id", None)
         msg = await update.message.reply_text("⏳ Subiendo foto a WordPress...")
         try:
             photo = update.message.photo[-1]
@@ -12115,7 +12115,7 @@ async def handle_photo_message(update: Update, context: ContextTypes.DEFAULT_TYP
         await update.message.reply_text("No hay nota en edición.")
         return
 
-    context.user_data["waiting_for_edit_photo"] = False
+    _esp.poner(context.user_data, "waiting_for_edit_photo", False)
     msg = await update.message.reply_text("Subiendo foto...")
 
     try:
@@ -12492,10 +12492,7 @@ _EFEM_SEGMENTOS = ["empleadores y RRHH pyme", "contadores y estudios contables",
 
 def _efem_espera(context, flag: str = None):
     """El bot espera UNA sola cosa a la vez (evita que un flag viejo capture el próximo texto)."""
-    for f in _EFEM_ESPERAS:
-        context.user_data.pop(f, None)
-    if flag:
-        context.user_data[flag] = True
+    _esp.una_sola(context.user_data, _EFEM_ESPERAS, flag)
 
 
 def _efem_panel_text(d: dict) -> str:
@@ -13729,7 +13726,7 @@ async def _do_enc_newsletter(context, nl: dict, scheduled_at) -> str:
 
 async def cmd_encuesta(update: Update, context: ContextTypes.DEFAULT_TYPE):
     context.user_data["enc"] = {"canales": {"tg": True, "x": True, "li": True, "fb": True, "ig": True, "wa": True}}
-    context.user_data["awaiting_enc_pregunta"] = True
+    _esp.poner(context.user_data, "awaiting_enc_pregunta", True)
     await update.message.reply_text(
         "🗳️ <b>Nueva encuesta</b>\n\nPasame la <b>PREGUNTA</b>.\n"
         "Ej: Como pyme, ¿la suba de tarifas frena tu producción?", parse_mode="HTML")
@@ -13770,7 +13767,7 @@ async def cmd_frases(update: Update, context: ContextTypes.DEFAULT_TYPE):
     _vieja = context.user_data.get("frase_pending")
     if _vieja:
         await _frase_retirar_preview(context.bot, _vieja)
-    context.user_data.pop("awaiting_frase_header", None)
+    _esp.sacar(context.user_data, "awaiting_frase_header", None)
     context.user_data["frase_pending"] = fp
     context.user_data.pop("frase_custom_ht", None)
     context.user_data.pop("frase_sched_ht", None)
@@ -15081,7 +15078,7 @@ async def handle_edito_button(update: Update, context: ContextTypes.DEFAULT_TYPE
         tema_id = int(d.split("_")[2])
         t = await asyncio.to_thread(_edito_get_tema, tema_id)
         nombre = t["nombre"] if t else f"#{tema_id}"
-        context.user_data["edito_rename_id"] = tema_id
+        _esp.poner(context.user_data, "edito_rename_id", tema_id)
         await query.edit_message_text(
             f"✏️ <b>Renombrar tema</b>\n\nNombre actual: <i>{nombre}</i>\n\nEscribí el nuevo nombre:",
             parse_mode="HTML",
@@ -15263,7 +15260,7 @@ async def handle_edito_button(update: Update, context: ContextTypes.DEFAULT_TYPE
         parent_id = int(d.split("_")[2])
         parent    = await asyncio.to_thread(_edito_get_tema, parent_id)
         pnombre   = parent["nombre"] if parent else f"#{parent_id}"
-        context.user_data["edito_add_tema"]      = True
+        _esp.poner(context.user_data, "edito_add_tema", True)
         context.user_data["edito_add_parent_id"] = parent_id
         await query.edit_message_text(
             f"➕ <b>Nuevo subtema de «{pnombre}»</b>\n\nEscribí el nombre del subtema:",
@@ -15314,7 +15311,7 @@ async def handle_edito_button(update: Update, context: ContextTypes.DEFAULT_TYPE
 
     # ── Agregar tema ──────────────────────────────────────────────────────────
     if d == "edito_add":
-        context.user_data["edito_add_tema"] = True
+        _esp.poner(context.user_data, "edito_add_tema", True)
         await query.edit_message_text(
             "➕ <b>Agregar tema</b>\n\nEscribí el nombre del tema en el chat:",
             parse_mode="HTML",
@@ -15435,10 +15432,10 @@ async def on_finde_approval_cb(update: Update, context: ContextTypes.DEFAULT_TYP
         except Exception: pass
         await query.message.reply_text(f"✖️ Cerrado. Sigue todo igual: sale a las {_hora()}.")
     elif action == "corregir":
-        context.user_data["awaiting_finde_corr"] = fdate
+        _esp.poner(context.user_data, "awaiting_finde_corr", fdate)
         await query.message.reply_text("✏️ Escribí las recomendaciones para rehacer el texto del resumen:")
     elif action == "reprog":
-        context.user_data["awaiting_finde_reprog"] = fdate
+        _esp.poner(context.user_data, "awaiting_finde_reprog", fdate)
         await query.message.reply_text("🕘 Escribí la nueva hora en formato HH:MM (ej: 10:30):")
 
 
@@ -16099,10 +16096,7 @@ def _nm_espera(context, flag: str = None):
     Sin esto, tocar 🗓️ Programar y después ✏️ Título dejaba el flag de la fecha vivo: el
     título que escribías lo agarraba el parser de fechas. Cada botón limpia los demás.
     """
-    for f in _NM_ESPERAS:
-        context.user_data.pop(f, None)
-    if flag:
-        context.user_data[flag] = True
+    _esp.una_sola(context.user_data, _NM_ESPERAS, flag)
 
 
 async def cmd_notamanual(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -16110,7 +16104,7 @@ async def cmd_notamanual(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.message.reply_text(_txt_pausado())
         return
     _nm_espera(context)          # arrancar limpio: nada de flags colgados de una nota anterior
-    context.user_data["awaiting_nota_manual"] = True
+    _esp.poner(context.user_data, "awaiting_nota_manual", True)
     kb = InlineKeyboardMarkup([
         [InlineKeyboardButton("📄 Adjuntar texto", callback_data="nm_texto"),
          InlineKeyboardButton("🎤 Adjuntar audio", callback_data="nm_audio"),
@@ -16158,7 +16152,7 @@ async def _nm_from_audio(update, context, media):
     if not texto:
         await status.edit_text("⚠️ No pude transcribir. Probá reenviarlo (audio m4a/ogg/mp3 o video mp4/mov).")
         return
-    context.user_data.pop("awaiting_nota_manual", None)
+    _esp.sacar(context.user_data, "awaiting_nota_manual", None)
     await status.edit_text(f"✅ Audio transcripto ({len(texto.split())} palabras). Procesando la columna…")
     await _process_nota_manual(update, context, texto, status_msg=status)
 
@@ -16210,7 +16204,7 @@ async def _nm_documento(update, context, doc):
     mime = (doc.mime_type or "").lower()
     # Archivo de TEXTO (.txt/.md) → misma ruta que el texto pegado / el PDF
     if fn.endswith((".txt", ".md")) or mime.startswith("text/"):
-        context.user_data.pop("awaiting_nota_manual", None)
+        _esp.sacar(context.user_data, "awaiting_nota_manual", None)
         msg = await update.message.reply_text("📄 Leyendo el archivo…")
         try:
             f = await doc.get_file()
@@ -16242,7 +16236,7 @@ async def _nm_documento(update, context, doc):
             "(nota de voz, m4a, mp4…), o pegá el texto de la columna.",
             parse_mode="HTML")
         return
-    context.user_data.pop("awaiting_nota_manual", None)
+    _esp.sacar(context.user_data, "awaiting_nota_manual", None)
     msg = await update.message.reply_text("📄 Leyendo el PDF… (si es un escaneo lo leo como imagen: puede tardar un minuto)")
     import tempfile as _tmp, os as _os
     try:
@@ -16365,7 +16359,7 @@ async def _nm_from_video_link(update, context, url: str):
     if not texto:
         await status.edit_text("⚠️ No pude bajar/transcribir ese video. Probá con el archivo "
                                "mp4 directamente, o revisá que el link sea público.")
-        context.user_data["awaiting_nota_manual"] = True   # que pueda reintentar
+        _esp.poner(context.user_data, "awaiting_nota_manual", True)   # que pueda reintentar
         return
     await status.edit_text(f"✅ Video transcripto ({len(texto.split())} palabras). Procesando la columna…")
     await _process_nota_manual(update, context, texto, status_msg=status)
@@ -16414,7 +16408,7 @@ async def handle_notamanual_button(update: Update, context: ContextTypes.DEFAULT
     data = context.user_data.get("nota_manual")
     if act == "cancel":
         _nm_espera(context)
-        context.user_data.pop("awaiting_nota_manual", None)
+        _esp.sacar(context.user_data, "awaiting_nota_manual", None)
         for _k in ("nota_manual", "nota_manual_ex", "nm_enfoque", "nm_capa", "nm_d", "nm_doc_pendiente"):
             context.user_data.pop(_k, None)
         await q.edit_message_text("✖️ Nota manual cancelada.")
@@ -16426,7 +16420,7 @@ async def handle_notamanual_button(update: Update, context: ContextTypes.DEFAULT
             await q.edit_message_text("⚠️ Se perdió el archivo (el bot se reinició). Mandalo de nuevo.")
             return
         _nm_espera(context)
-        context.user_data["awaiting_nota_manual"] = True
+        _esp.poner(context.user_data, "awaiting_nota_manual", True)
         await q.edit_message_text("📝 Nota manual con «%s»." % (doc.file_name or "el archivo"))
         import types as _types
         shim = _types.SimpleNamespace(message=q.message, effective_chat=q.message.chat, effective_user=q.from_user)
@@ -16502,7 +16496,7 @@ async def handle_notamanual_button(update: Update, context: ContextTypes.DEFAULT
         return
     if act == "texto":
         # Adjuntar texto plano: PDF o archivo .txt (misma ruta de handle_document).
-        context.user_data["awaiting_nota_manual"] = True
+        _esp.poner(context.user_data, "awaiting_nota_manual", True)
         try:
             await q.edit_message_text(
                 "📄 Dale — mandame el archivo ahora: <b>PDF</b> o <b>.txt</b> con la columna "
@@ -16512,7 +16506,7 @@ async def handle_notamanual_button(update: Update, context: ContextTypes.DEFAULT
         return
     if act == "video":
         # Video: archivo mp4/mov (TG/WA, ~20 MB máx) o LINK de Instagram/YouTube.
-        context.user_data["awaiting_nota_manual"] = True
+        _esp.poner(context.user_data, "awaiting_nota_manual", True)
         try:
             await q.edit_message_text(
                 "🎥 Dale — mandame el <b>video</b> ahora: archivo <b>mp4/mov</b> de WhatsApp o "
@@ -16523,7 +16517,7 @@ async def handle_notamanual_button(update: Update, context: ContextTypes.DEFAULT
         return
     if act == "audio":
         # Adjuntar audio: dejamos el flag de espera; el usuario manda el archivo y lo transcribimos.
-        context.user_data["awaiting_nota_manual"] = True
+        _esp.poner(context.user_data, "awaiting_nota_manual", True)
         try:
             await q.edit_message_text(
                 "🎤 Dale — mandame el audio ahora: <b>nota de voz de WhatsApp o Telegram</b>, "
@@ -16721,9 +16715,9 @@ async def cmd_evento(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.message.reply_text(_txt_pausado())
         return
     nombre = " ".join(context.args).strip() if context.args else "Evento sin título"
-    context.user_data["evento"] = {
-        "nombre": nombre, "transcripts": [], "notas": [], "links": [], "fotos": [], "instr": ""}
-    context.user_data.pop("awaiting_evento_instr", None)
+    _esp.poner(context.user_data, "evento", {
+        "nombre": nombre, "transcripts": [], "notas": [], "links": [], "fotos": [], "instr": ""})
+    _esp.sacar(context.user_data, "awaiting_evento_instr", None)
     await update.message.reply_text(
         f"🎪 <b>Cobertura de evento:</b> {nombre}\n\n"
         "Mandame <b>audios/voz, fotos, texto o links</b> del evento (de a uno o varios).\n"
@@ -16860,7 +16854,7 @@ async def _start_tweet_nota(update, context, url: str):
         await msg.edit_text("❌ No pude leer el tweet (¿protegido, borrado, o X caído?). Probá con otro.")
         return
     context.user_data["tweet_nota"] = tw
-    context.user_data["awaiting_tweet_directiva"] = True
+    _esp.poner(context.user_data, "awaiting_tweet_directiva", True)
     import html as _h
     resumen = (f"🐦 <b>Tweet de {_h.escape(tw['author_name'])}</b> (@{_h.escape(tw['handle'])})\n"
                f"«{_h.escape((tw['text'] or '')[:600])}»")
@@ -16958,15 +16952,15 @@ async def handle_evento_button(update: Update, context: ContextTypes.DEFAULT_TYP
     act = q.data[len("ev_"):]
     ev = context.user_data.get("evento")
     if act == "cancel":
-        context.user_data.pop("evento", None)
-        context.user_data.pop("awaiting_evento_instr", None)
+        _esp.sacar(context.user_data, "evento", None)
+        _esp.sacar(context.user_data, "awaiting_evento_instr", None)
         await q.edit_message_text("✖️ Cobertura de evento cancelada.")
         return
     if not ev:
         await q.edit_message_text("⚠️ No hay un evento activo. Reiniciá con /evento &lt;nombre&gt;.")
         return
     if act == "instr":
-        context.user_data["awaiting_evento_instr"] = True
+        _esp.poner(context.user_data, "awaiting_evento_instr", True)
         await q.edit_message_text(
             "📝 Mandame la instrucción editorial para este evento (tono, enfoque, qué destacar).")
         return
@@ -16992,8 +16986,8 @@ async def handle_evento_button(update: Update, context: ContextTypes.DEFAULT_TYP
         except Exception as e:
             await q.edit_message_text(f"❌ Error al encolar el evento: {e}")
             return
-        context.user_data.pop("evento", None)
-        context.user_data.pop("awaiting_evento_instr", None)
+        _esp.sacar(context.user_data, "evento", None)
+        _esp.sacar(context.user_data, "awaiting_evento_instr", None)
         if len(ids) == 1:
             await q.edit_message_text(
                 f"✅ Nota del evento encolada (#{ids[0]}). Aparece en el próximo briefing para que la apruebes.")
@@ -17032,7 +17026,7 @@ async def cmd_input_evento(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
     import os as _os
     _os.makedirs(IEV_INBOX + "/fotos", exist_ok=True)
-    context.user_data["input_evento"] = {"textos": [], "audios": [], "fotos": []}
+    _esp.poner(context.user_data, "input_evento", {"textos": [], "audios": [], "fotos": []})
     await update.message.reply_text(
         "🔴 <b>Ventana de material EN VIVO abierta.</b>\n\n"
         "Mandame <b>texto</b>, <b>audios/voz</b> (el epígrafe = quién habla) y "
@@ -17112,7 +17106,7 @@ async def handle_iev_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
     act = q.data[len("iev_"):]
     s = context.user_data.get("input_evento")
     if act == "cancel":
-        context.user_data.pop("input_evento", None)
+        _esp.sacar(context.user_data, "input_evento", None)
         await q.edit_message_text("✖️ Ventana EN VIVO cerrada.")
         return
     if s is None:
@@ -17133,7 +17127,7 @@ async def handle_iev_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
         with open(f"{IEV_INBOX}/tanda_{n}.json", "w", encoding="utf-8") as fh:
             json.dump(tanda, fh, ensure_ascii=False)
         # la ventana queda abierta con buffers limpios para la próxima tanda
-        context.user_data["input_evento"] = {"textos": [], "audios": [], "fotos": []}
+        _esp.poner(context.user_data, "input_evento", {"textos": [], "audios": [], "fotos": []})
 
         # ── Hook /vivo: si hay una cobertura EN VIVO activa, Claude no interviene —
         # el bloque se redacta y se propone solo (20/8/2026). Sin estado (o harness caído,
@@ -17240,10 +17234,7 @@ _VV_ESPERAS = ("awaiting_vv_titulo", "awaiting_vv_placa", "awaiting_vv_foto",
 
 
 def _vv_espera(context, flag: str = None):
-    for f in _VV_ESPERAS:
-        context.user_data.pop(f, None)
-    if flag:
-        context.user_data[flag] = True
+    _esp.una_sola(context.user_data, _VV_ESPERAS, flag)
 
 
 def _vv_panel_text(cfg: dict) -> str:
@@ -17589,7 +17580,7 @@ async def _vvb_publicar(update, context, q, b: dict):
 async def _handle_vvb_button(update, context, q, data: str):
     act = data[len("vvb_"):]
     if act == "adj":
-        context.user_data["awaiting_vvb_adj"] = True
+        _esp.poner(context.user_data, "awaiting_vvb_adj", True)
         await q.message.reply_text("✏️ Escribí el ajuste puntual para este bloque (qué cambiar).")
         return
     b = context.user_data.get("vv_bloque")
@@ -18139,7 +18130,7 @@ async def handle_vv_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await q.edit_message_text(_vv_mail_texto(m), parse_mode="HTML", reply_markup=_vv_mail_kb())
         return
     if data == "vv_mail_adj":
-        context.user_data["awaiting_vv_mail_adj"] = True
+        _esp.poner(context.user_data, "awaiting_vv_mail_adj", True)
         await q.message.reply_text("✏️ Escribí el ajuste para el newsletter (qué cambiar).")
         return
     if data == "vv_mail_send":
@@ -18172,7 +18163,7 @@ async def handle_vv_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await q.edit_message_text(_vv_dif_texto(d), parse_mode="HTML", reply_markup=_vv_dif_kb(d))
         return
     if data == "vv_dif_txt":
-        context.user_data["awaiting_vv_dif_txt"] = True
+        _esp.poner(context.user_data, "awaiting_vv_dif_txt", True)
         await q.message.reply_text("✏️ Mandame el texto nuevo para la difusión.")
         return
     if data == "vv_dif_cancel":
@@ -18251,7 +18242,7 @@ async def _agenda_frase_a_preview(message, context, frase: str):
     _vieja = context.user_data.get("frase_pending")
     if _vieja:
         await _frase_retirar_preview(context.bot, _vieja)
-    context.user_data.pop("awaiting_frase_header", None)
+    _esp.sacar(context.user_data, "awaiting_frase_header", None)
     context.user_data["frase_pending"] = fp
     context.user_data.pop("frase_custom_ht", None)
     context.user_data.pop("frase_sched_ht", None)

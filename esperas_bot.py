@@ -14,6 +14,9 @@ Bandera B1_ESPERAS (comandos_menu.bandera, como MENU_V2; en /etc/mundoempresaria
 Lo que NO cambia acá (otros pasos, esperan respuestas de Leo): una espera de texto abierta sigue frenando audios y fotos (B1.4),
 no hay vencimiento ni /cancelar (B1.3).
 
+B1.3 (8/12/2026): toda espera se abre con poner() y se cierra con sacar() (y las familias, con una_sola()): main.py ya no
+escribe ni saca esas claves por su cuenta (lo exige tests/test_ruteo_b1.py). Hoy hacen exactamente lo de un dict.
+
 Una prueba (tests/test_ruteo_b1.py, sección 6) exige que toda clave `awaiting*`/`waiting*` del código del bot esté
 declarada acá, que TEXTO sea exactamente lo que mira handle_link y en su orden, y que FOTO sea lo que mira solo
 handle_photo_message."""
@@ -75,3 +78,24 @@ def otro_flujo(user_data, tipo="texto") -> bool:
         return tipo == "foto" and any(abierta(user_data, k) for k in FOTO)
     except Exception:
         return False
+
+
+# ── B1.3: el único camino para abrir y cerrar una espera ──────────────────────────────────────────────────────────────────
+
+def poner(user_data, clave, valor=True):
+    """Abre la espera `clave` con `valor` (o guarda un id auxiliar). Hoy: user_data[clave] = valor."""
+    user_data[clave] = valor
+
+
+def sacar(user_data, clave, *defecto):
+    """Cierra la espera `clave` y devuelve su valor. Hoy: user_data.pop(clave, *defecto) (sin defecto y sin la clave, KeyError)."""
+    return user_data.pop(clave, *defecto)
+
+
+def una_sola(user_data, familia, clave=None):
+    """Cierra todas las esperas de `familia` y, si hay `clave`, abre esa (con True): lo que hacían _efem_espera, _nm_espera y
+    _vv_espera de main.py, «el bot espera UNA sola cosa a la vez» dentro de una familia."""
+    for f in familia:
+        sacar(user_data, f, None)
+    if clave:
+        poner(user_data, clave, True)

@@ -14,7 +14,8 @@ Arma la Application con el main() REAL (todos los registrar(), en su orden) sin 
   7. B1.2: ruteo_botones.py tiene las mismas ramas que handle_button; con la bandera B1_BOTONES apagada ni una fila de la tabla
      de botones cambia, y prendida solo pasan a «Ese botón ya no hace nada» (P4) las que caían al final o en un retirado;
   8. B1.2 (la tabla): todos los botones se registran juntos, en el orden de ruteo_botones.TABLA y con handle_button al último;
-     ningún prefijo pisa a otro, y un botón con el prefijo y otro formato sigue a handle_button como antes.
+     ningún prefijo pisa a otro, y un botón con el prefijo y otro formato sigue a handle_button como antes;
+  9. B1.3: ninguna espera se escribe ni se saca a mano (todo pasa por esperas_bot.poner / sacar / una_sola).
 
 1 y 2 están en tests/ruteo_b1_esperado.txt. Si cambia a propósito: RUTEO_B1_REGENERAR=1 lo reescribe; el diff del archivo en el
 commit muestra qué cambió de dueño. Sin red, sin Telegram, sin harness (salvo la prueba que compara la lista fija con una copia
@@ -370,9 +371,14 @@ def claves_de_handle_link(fuente):
         nodo = st.test if isinstance(st, ast.If) else st.value
         no_none = isinstance(st, ast.If) and isinstance(st.test, ast.Compare) and isinstance(st.test.ops[0], ast.IsNot)
         for n in ast.walk(nodo):
+            a = None
             if isinstance(n, ast.Call) and getattr(n.func, "attr", None) in ("get", "pop") \
                     and getattr(n.func.value, "attr", None) == "user_data" and n.args:
                 a = n.args[0]
+            elif isinstance(n, ast.Call) and getattr(n.func, "attr", None) == "sacar" and len(n.args) >= 2 \
+                    and getattr(n.args[0], "attr", None) == "user_data":           # B1.3: _esp.sacar(context.user_data, "k", …)
+                a = n.args[1]
+            if a is not None:
                 if isinstance(a, ast.Constant):
                     out.append((a.value, no_none))
                 elif isinstance(a, ast.JoinedStr):
@@ -1215,3 +1221,81 @@ def test_registrar_saltea_la_fila_sin_dueno_y_avisa_lo_que_no_esta_en_la_tabla(c
     assert agregados[0][0].callback is f and agregados[1][0].callback.formato.pattern == r"^nm_\d+$"
     assert all(a == () and k == {} for _, a, k in agregados)                  # grupo 0, detrás del filtro de admin (grupo -1)
     assert "zz_nuevo_ sin fila en ruteo_botones.TABLA" in caplog.text
+
+
+# ══ 9: B1.3 (a), toda espera se abre y se cierra por esperas_bot ═══════════════════════════════════════════════════════════
+
+def _escrituras_a_mano():
+    """(archivo, línea, código) de cada escritura, pop, del o setdefault de una espera en user_data fuera de esperas_bot.py."""
+    decl = set(_declaradas())
+
+    def es_espera(k):
+        if isinstance(k, ast.Constant) and isinstance(k.value, str):
+            return k.value in decl or bool(_ESPERA.match(k.value))
+        if isinstance(k, ast.JoinedStr) and k.values and isinstance(k.values[0], ast.Constant):
+            return bool(_ESPERA.match(str(k.values[0].value)))
+        return isinstance(k, ast.Name)                  # una clave en una variable: no se sabe cuál es (los helpers de antes)
+
+    def es_ud(n):
+        return ast.unparse(n).endswith("user_data")
+    out = []
+    for nombre, arbol in _arboles_del_bot():
+        for n in ast.walk(arbol):
+            subs = []
+            if isinstance(n, (ast.Assign, ast.AugAssign, ast.Delete)):
+                subs = n.targets if isinstance(n, (ast.Assign, ast.Delete)) else [n.target]
+            hit = any(isinstance(t, ast.Subscript) and es_ud(t.value) and es_espera(t.slice) for t in subs)
+            if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr in ("pop", "setdefault") \
+                    and es_ud(n.func.value) and n.args and es_espera(n.args[0]):
+                hit = True
+            if hit:
+                out.append((nombre, n.lineno, ast.unparse(n)[:90]))
+    return out
+
+
+def test_ninguna_espera_se_escribe_ni_se_saca_a_mano():
+    """B1.3: la última pregunta reemplaza a las anteriores, vence y se cancela: para eso esperas_bot tiene que ver cada vez que
+    se abre o se cierra una. Los `pop` de una clave en una variable que quedan son de otras cosas (pubx_, nota manual)."""
+    sueltas = [x for x in _escrituras_a_mano() if not (x[0] == "main.py" and "pop(k, None)" in x[2] or "pop(_k, None)" in x[2])]
+    assert sueltas == [], "abrila con esperas_bot.poner y cerrala con esperas_bot.sacar: %s" % sueltas
+
+
+def test_las_tres_familias_usan_una_sola():
+    for nombre, familia in (("_efem_espera", "_EFEM_ESPERAS"), ("_nm_espera", "_NM_ESPERAS"), ("_vv_espera", "_VV_ESPERAS")):
+        fn = next(n for n in ast.walk(ast.parse(_fuente_main())) if isinstance(n, ast.FunctionDef) and n.name == nombre)
+        assert [ast.unparse(st) for st in fn.body if not isinstance(st, ast.Expr) or not isinstance(st.value, ast.Constant)] \
+            == ["_esp.una_sola(context.user_data, %s, flag)" % familia], nombre
+
+
+@pytest.mark.parametrize("ud,args", [({}, ("awaiting_enc_hora", True)), ({"awaiting_kw_for": 1}, ("awaiting_kw_for", 2)),
+                                     ({}, ("evento", {})), ({}, ("awaiting_ln_feedback", 0))])
+def test_poner_es_asignar(ud, args):
+    a, b = dict(ud), dict(ud)
+    esperas_bot.poner(a, *args)
+    b[args[0]] = args[1]
+    assert a == b
+
+
+@pytest.mark.parametrize("ud,args", [({"awaiting_enc_hora": True}, ("awaiting_enc_hora",)), ({}, ("awaiting_enc_hora", None)),
+                                     ({"x": 1}, ("awaiting_ajuste", 7)), ({"awaiting_ajuste": 0}, ("awaiting_ajuste", None))])
+def test_sacar_es_pop(ud, args):
+    a, b = dict(ud), dict(ud)
+    assert esperas_bot.sacar(a, *args) == b.pop(*args) and a == b
+
+
+def test_sacar_sin_defecto_y_sin_la_clave_es_keyerror_como_pop():
+    with pytest.raises(KeyError):
+        esperas_bot.sacar({}, "awaiting_manual_harness_title")
+
+
+def test_una_sola_es_lo_que_hacian_los_helpers():
+    fam = ("awaiting_efem_nombre", "awaiting_efem_fecha", "awaiting_efem_angulo", "awaiting_efem_segmento")
+    for clave in (None, "", "awaiting_efem_fecha"):
+        ud = {"awaiting_efem_nombre": True, "awaiting_efem_segmento": True, "efem": {"x": 1}, "awaiting_ajuste": 7}
+        viejo = dict(ud)
+        for f in fam:                                 # el cuerpo de _efem_espera antes de B1.3, tal cual
+            viejo.pop(f, None)
+        if clave:
+            viejo[clave] = True
+        esperas_bot.una_sola(ud, fam, clave)
+        assert ud == viejo, clave
