@@ -18295,7 +18295,10 @@ def main():
     app.add_handler(CommandHandler("help", cmd_comandos))
     app.add_handler(CommandHandler("cancelar", _esp.cmd_cancelar))   # B1.3: con B1_ESPERAS_2; apagada no contesta, como antes
     if _esp.activo_2():
-        _esp.instalar_anclas()   # B1.3 (T2): anota los ids de lo que manda el bot, para que un reply encuentre su pregunta
+        try:   # B1.3 (T2): anota los ids de lo que manda el bot, para que un reply encuentre su pregunta
+            _esp.instalar_anclas()
+        except Exception as _e_anc:   # el bot arranca igual, sin anclas: un reply a una pregunta vieja no la despierta
+            logger.warning("esperas: sin anclas de reply (%s)", type(_e_anc).__name__)
     app.add_handler(CommandHandler("borrar", cmd_borrar))
     app.add_handler(CommandHandler("editar", cmd_editar))
     app.add_handler(CommandHandler("hilo", cmd_hilo))

@@ -1511,6 +1511,19 @@ def test_main_envuelve_los_envios_solo_con_la_bandera(main, monkeypatch, bandera
     assert app.persistence is None          # user_data vive en memoria: un reinicio cierra todas las preguntas (como siempre)
 
 
+def test_si_envolver_los_envios_falla_el_bot_arranca_igual(main, monkeypatch, caplog):
+    """Con la bandera prendida, si instalar_anclas lanza al arrancar, main() sigue (sin anclas: un reply a una pregunta vieja
+    no la despierta) y queda un warning sin datos de nadie. El registro de handlers es el de siempre."""
+    def rompe(clase=None):
+        raise RuntimeError("PTB cambió")
+    b1_esperas_2(monkeypatch)
+    with caplog.at_level(logging.WARNING, logger=main.logger.name):
+        app = armar(main, monkeypatch, instalar_anclas=rompe)
+    assert ["esperas: sin anclas de reply (RuntimeError)"] == [r.getMessage() for r in caplog.records
+                                                                if r.getMessage().startswith("esperas:")]
+    assert ["%d %s" % (g, firma(h)) for g in sorted(app.handlers) for h in app.handlers[g]] == _secciones()["registro"]
+
+
 def test_si_al_entrar_falla_el_mensaje_sigue(main, monkeypatch):
     async def rompe(*a, **k):
         raise RuntimeError("registro roto")
