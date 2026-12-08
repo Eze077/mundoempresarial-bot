@@ -1726,13 +1726,50 @@ def test_p2_vence_a_los_30_minutos_de_preguntada_con_su_equipaje(monkeypatch, re
     assert ud == {}                                                     # con sus ids (T1) y sin el registro
 
 
-def test_p2_las_dormidas_vencen_sin_aviso_y_preguntar_de_nuevo_reinicia_el_plazo(monkeypatch, reloj):
+def test_p2_toda_clave_de_plazos_es_una_pregunta_declarada():
+    assert esperas_bot.PLAZOS and set(esperas_bot.PLAZOS) <= set(esperas_bot.PREGUNTAS)
+
+
+@pytest.mark.parametrize("clave,valor,larga", [("awaiting_evt_insumos", True, True), ("awaiting_nota_manual", True, True),
+                                               ("awaiting_ajuste", 7, True), ("awaiting_brief_title_for", 101, False)])
+def test_p2_las_de_texto_largo_vencen_a_las_2_horas_y_las_demas_a_los_30_minutos(monkeypatch, reloj, clave, valor, larga):
+    b1_esperas_2(monkeypatch)
+    ud = {}
+    _un_toque(ud, lambda: esperas_bot.poner(ud, clave, valor), boton=70)
+    aviso = [AVISO % esperas_bot.describir(clave, valor)]
+    reloj.pasar(31)
+    assert _un_toque(ud) == ([] if larga else aviso) and (clave in ud) is larga
+    if larga:
+        reloj.pasar(119 - 31)
+        assert _un_toque(ud) == [] and ud[clave] == valor
+        reloj.pasar(2)                                                  # 2 horas y 1 minuto
+        assert _un_toque(ud) == aviso and clave not in ud
+
+
+def test_p2_una_larga_dormida_tambien_dura_2_horas(monkeypatch, reloj):
     b1_esperas_2(monkeypatch)
     ud = {}
     _un_toque(ud, lambda: esperas_bot.poner(ud, "awaiting_ajuste", 7), boton=77)
+    _un_toque(ud, lambda: esperas_bot.poner(ud, "awaiting_brief_title_for", 101), boton=88)    # el ajuste se duerme
+    reloj.pasar(31)                                    # vence el título; el reply despierta al ajuste, que sigue vivo
+    assert _un_toque(ud, e={"text": "x", "responde_a": 77}) == [AVISO % "el título de la nota #101"] and ud["awaiting_ajuste"] == 7
+
+
+def test_p2_sin_b1_esperas_2_no_vence_nada(monkeypatch, reloj):
+    ud = {}
+    _un_toque(ud, lambda: esperas_bot.poner(ud, "awaiting_ajuste", 7), boton=77)
+    _un_toque(ud, lambda: esperas_bot.poner(ud, "awaiting_brief_title_for", 101), boton=88)
+    reloj.pasar(500)
+    assert _un_toque(ud) == [] and ud == {"awaiting_ajuste": 7, "awaiting_brief_title_for": 101}
+
+
+def test_p2_las_dormidas_vencen_sin_aviso_y_preguntar_de_nuevo_reinicia_el_plazo(monkeypatch, reloj):
+    b1_esperas_2(monkeypatch)
+    ud = {}
+    _un_toque(ud, lambda: esperas_bot.poner(ud, "awaiting_tags_for", 7), boton=77)
     reloj.pasar(10)
     _un_toque(ud, lambda: esperas_bot.poner(ud, "awaiting_brief_title_for", 101), boton=88)
-    reloj.pasar(21)                                                     # el ajuste tiene 31 minutos y estaba dormido
+    reloj.pasar(21)                                                     # las etiquetas tienen 31 minutos y estaban dormidas
     assert _un_toque(ud) == [] and [e["clave"] for e in ud[esperas_bot.REGISTRO]["entradas"]] == ["awaiting_brief_title_for"]
     _un_toque(ud, lambda: [esperas_bot.sacar(ud, "awaiting_brief_title_for"),          # «Eso es un link…»: vuelve a preguntar
                            esperas_bot.poner(ud, "awaiting_brief_title_for", 101)])
@@ -1869,7 +1906,7 @@ def test_t2_un_reply_a_una_pregunta_vencida_va_por_el_camino_normal(mesa, main, 
     assert mesa.pasar({"text": "más corto", "responde_a": 77}, "nada", user_data=ud, entrar=True)[0] == "link:awaiting_ajuste"
     assert mesa.pasar({"text": "sin reply"}, "nada", user_data=ud, entrar=True)[0] == "link:awaiting_ajuste"
     assert mesa.pasar({"text": "a otro", "responde_a": 999}, "nada", user_data=ud, entrar=True)[0] == "link:awaiting_ajuste"
-    reloj.pasar(31)
+    reloj.pasar(121)                                                    # el ajuste vence a las 2 horas (PLAZOS)
     normal = mesa.pasar({"text": "Tarde", "responde_a": 601}, "nada", user_data={})[0]    # el mismo reply, sin ninguna espera
     assert mesa.pasar({"text": "Tarde", "responde_a": 601}, "nada", user_data=ud, entrar=True)[:2] == (
         normal, [AVISO % "el ajuste de la propuesta #7"])

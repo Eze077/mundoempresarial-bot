@@ -20,8 +20,9 @@ Bandera B1_ESPERAS_2 (como B1_ESPERAS; pensada para usarse con B1_ESPERAS prendi
   · prendida (P1 sí, P2 a, T1-T3 del relevamiento):
     - P1: la última pregunta reemplaza a las anteriores. Las anteriores se DUERMEN: salen de user_data (con sus ids
       auxiliares, T1, y sus datos de compañía) y quedan en el registro solo para un reply (T2), hasta que vencen;
-    - P2: una pregunta vence a los 30 minutos de hecha (PLAZO_S). Pasado el plazo, el próximo mensaje de Leo va por el camino
-      normal y el bot avisa en UNA línea («⏱ Lo que te pedí (…) venció…»). /cancelar las cierra antes (cmd_cancelar);
+    - P2: una pregunta vence a los 30 minutos de hecha (PLAZO_S; las de texto largo, a las 2 horas: PLAZOS). Pasado el
+      plazo, el próximo mensaje de Leo va por el camino normal y el bot avisa en UNA línea («⏱ Lo que te pedí (…)
+      venció…»). /cancelar las cierra antes (cmd_cancelar);
     - T2: un reply de Telegram a un mensaje con el que el bot preguntó (el botón tocado y lo que el bot mandó o editó en ese
       mismo toque: sus ids son las «anclas» de la pregunta) despierta ESA pregunta, aunque haya otra más nueva. Un botón de
       ese mensaje también la alcanza: sacar() la encuentra dormida;
@@ -170,6 +171,8 @@ def una_sola(user_data, familia, clave=None):
 # ── B1.3 con B1_ESPERAS_2: una pregunta a la vez, vencimiento, /cancelar y reply ──────────────────────────────────────────────
 
 PLAZO_S = 30 * 60                           # P2 a: 30 minutos
+# Las de texto largo vencen a las 2 horas (Leo, 8/12/2026); el resto, a PLAZO_S. Una prueba exige que sean preguntas declaradas.
+PLAZOS = {"awaiting_evt_insumos": 2 * 3600, "awaiting_nota_manual": 2 * 3600, "awaiting_ajuste": 2 * 3600}
 MODOS = ("evento", "input_evento")          # T3: no vencen, no se duermen, se cierran con sus botones
 PREGUNTAS = tuple(k for k in TEXTO if k not in MODOS) + FOTO
 # Las preguntas de foto que handle_photo_message mira DESPUÉS de los modos: ante una foto, un modo solo les cede a estas.
@@ -400,11 +403,12 @@ def _cerrar(user_data, r, e):
 
 
 def _vencer(user_data, r):
-    """P2: cierra las preguntas hechas hace PLAZO_S o más. Devuelve cómo se llaman las que estaban por tomar este mensaje."""
-    limite = ahora() - PLAZO_S
+    """P2: cierra las preguntas (despiertas o dormidas) hechas hace su plazo o más (PLAZOS, si no PLAZO_S). Devuelve cómo se
+    llaman las que estaban por tomar este mensaje."""
+    t = ahora()
     avisos = []
     for e in list(r["entradas"]):
-        if not e["modo"] and e["desde"] <= limite:
+        if not e["modo"] and e["desde"] <= t - PLAZOS.get(e["clave"], PLAZO_S):
             n = _cerrar(user_data, r, e)
             if n:
                 avisos.append(n)
