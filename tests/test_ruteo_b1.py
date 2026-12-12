@@ -2944,7 +2944,7 @@ def test_b16_prendida_hace_lo_mismo_que_apagada(mesa, main, monkeypatch, reloj, 
         len(distintas), "\n".join("%r: %r → %r" % (k, antes[k][:3], despues[k][:3]) for k in distintas[:8]))
 
 
-# ── las dos diferencias declaradas ───────────────────────────────────────────────────────────────────────────────────────
+# ── la diferencia declarada (la 1, la foto reenviada, se invirtió en la revisión del 12/12) ───────────────────────────────────────────────────────────────────────────────────────
 
 def test_b16_una_foto_reenviada_que_empieza_con_jefe_y_trae_un_link_sigue_a_entradas_v2(mesa, monkeypatch, reloj, mensajes):
     """Revisión 12/12 (Codex 🔴, invertida): era la «diferencia declarada 1». Una foto REENVIADA cuyo epígrafe (de otra persona)
@@ -2961,7 +2961,30 @@ def test_b16_una_foto_reenviada_que_empieza_con_jefe_y_trae_un_link_sigue_a_entr
     # la misma foto, propia (no reenviada), sí es para el Jefe con la bandera prendida
     if mensajes:
         assert mesa.pasar({"photo": True, "caption": "Jefe, mirá " + URL}, "nada", entrar=True)[0] == "jefe"
+    # vuelta 2: reenviada con «Jefe, …» SIN link, entradas v2 no la toma (pide links): va al Jefe, como antes de B1.6
+    assert mesa.pasar({"photo": True, "caption": "Jefe, mirá esto", "reenviado": True}, "nada", entrar=True)[0] == "jefe"
+    # el texto reenviado con «Jefe, …» y un link ya iba al Jefe antes de B1.6, y sigue igual
     assert mesa.pasar({"text": "Jefe, mirá lo que me pasaron recién " + URL, "reenviado": True}, "nada", entrar=True)[0] == "jefe"
+
+
+def test_b16_foto_reenviada_con_jefe_y_link_con_entradas_v2_apagada_va_al_jefe_como_antes(mesa, monkeypatch, reloj, mensajes):
+    """Vuelta 2 de la revisión 12/12: con ENTRADAS_V2 apagada nadie toma los reenvíos con links, así que una foto reenviada con
+    «Jefe, mirá <link>» iba al Jefe antes de B1.6, y sigue yendo, con B1_MENSAJES apagada y prendida."""
+    _produccion(monkeypatch)
+    monkeypatch.setenv("ENTRADAS_V2", "0")
+    mesa.preparar()
+    assert mesa.pasar({"photo": True, "caption": "Jefe, mirá " + URL, "reenviado": True}, "nada", entrar=True)[0] == "jefe"
+
+
+def test_b16_sin_mensajes_bot_main_registra_el_camino_de_antes_aunque_la_bandera_este_prendida(main, monkeypatch, reloj):
+    """Vuelta 2 de la revisión 12/12: si mensajes_bot no cargó (_mb None), main() registra los handlers de antes (handle_link
+    como MessageHandler) y ningún despachador, aunque B1_MENSAJES esté prendida."""
+    poner(monkeypatch, mensajes_bot.BANDERA, "1")
+    monkeypatch.setattr(main, "_mb", None)
+    monkeypatch.setattr(main, "_mb_falla", "ImportError('prueba')")
+    app = armar(main, monkeypatch)
+    assert not _despachadores(app)
+    assert any(isinstance(h, MessageHandler) and h.callback is main.handle_link for h in app.handlers.get(0, []))
 
 
 def test_b16_diferencia_declarada_2_set_frases_base_en_una_foto_que_otro_handler_cedia(mesa, main, monkeypatch, reloj,

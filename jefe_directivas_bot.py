@@ -168,14 +168,19 @@ class FiltroFoto(filters.MessageFilter):
             return False
 
 
-class FiltroPropio(filters.MessageFilter):
-    """B1.6 (revisión 12/12): una foto REENVIADA no es una orden de Leo al Jefe aunque el epígrafe de otra persona empiece con
-    «Jefe»: sigue a entradas v2, como antes de B1.6 (su handler de reenvíos se registraba antes que el del Jefe). Solo para la
-    foto: un texto reenviado con «Jefe, …» ya iba al Jefe antes de B1.6 (entradas v2 no toma los «Jefe, …») y sigue igual."""
-    name = "jefe_directivas_propio"
+class FiltroNoEsReenvioConLinks(filters.MessageFilter):
+    """B1.6 (revisión 12/12, vueltas 1 y 2): el mismo orden que antes de B1.6, cuando el handler de reenvíos de entradas v2 se
+    registraba ANTES que el del Jefe. El paso de foto del Jefe le deja exactamente lo que ese handler tomaba: una foto
+    reenviada con links en el epígrafe, con ENTRADAS_V2 prendida (entradas_v2.FiltroCaptionReenviado). Lo demás (reenviada sin
+    link, o entradas v2 apagada) sigue al Jefe como antes. El texto reenviado no pasa por acá: ya iba al Jefe antes de B1.6."""
+    name = "jefe_directivas_no_reenvio_con_links"
 
     def filter(self, message) -> bool:
-        return getattr(message, "forward_origin", None) is None
+        try:
+            import entradas_v2
+            return not entradas_v2.FiltroCaptionReenviado().filter(message)
+        except Exception:
+            return True
 
 
 class FiltroVoz(filters.MessageFilter):
@@ -616,7 +621,8 @@ def registrar(app, *, transcribir, fallback_texto, fallback_media, pausado=None,
                               "Jefe (texto)"))
         pasos.append(_mb.paso("escucha", ("voz",), _mb.si(privado, FiltroVoz(), cede=cede("audio", pausado)), voz, "Jefe (voz)"))
         if foto is not None:
-            pasos.append(_mb.paso("dirigido", ("foto",), _mb.si(privado, FiltroPropio(), FiltroFoto(), cede=cede("foto", pausado)),
+            pasos.append(_mb.paso("dirigido", ("foto",), _mb.si(privado, FiltroNoEsReenvioConLinks(), FiltroFoto(),
+                                                                     cede=cede("foto", pausado)),
                                   foto, "Jefe (foto)"))
     else:
         app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND & ~filters.UpdateType.EDITED & privado & FiltroTexto(),
