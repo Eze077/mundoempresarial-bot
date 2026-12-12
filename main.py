@@ -32,7 +32,11 @@ import notas_harness as _nh  # B2.1 (3/12/2026): los botones que mueven una nota
 import esperas_bot as _esp  # B1.1 (7/12/2026): las esperas de user_data, declaradas en un solo lugar
 import esperas_texto as _et  # B1.5 (8/12/2026): las ramas de las esperas de texto, fuera de handle_link (se atan a estos globals)
 import ruteo_botones as _rb  # B1.2 (7/12/2026): las ramas de handle_button declaradas y el botón sin dueño (B1_BOTONES)
-import mensajes_bot as _mb  # B1.6 (8/12/2026): con B1_MENSAJES, un despachador de mensajes por tipo con su lista declarada
+_mb_falla = None
+try:   # B1.6 (8/12/2026): con B1_MENSAJES, un despachador de mensajes por tipo con su lista declarada. Si no carga (importa
+    import mensajes_bot as _mb  # la reunión de agenda), el bot arranca igual, como antes: sin despachador (revisión 12/12)
+except Exception as _e_mb:  # pragma: no cover
+    _mb, _mb_falla = None, repr(_e_mb)
 try:   # Guardia (22/11/2026): lo que el bot manda y lo que le escribe el operador, a tg_registro del harness (GUARDIA apagada: nada)
     import registro_tg_bot as _rtg
 except Exception:  # pragma: no cover — sin el módulo el bot arranca igual, sin registrar
@@ -17133,7 +17137,9 @@ def main():
     _f1.instalar_medicion_respuestas(logger=logger)   # B3: mide (3/12) y manda al privado las alertas que no se ven (5/12, B3_AVISO_CHAT)
     # B1.6: con B1_MENSAJES (se lee al arrancar), los satélites dan sus pasos a mensajes_bot en lugar de registrar handlers de
     # mensajes (_pasos), y lo primero del grupo 0 es la guarda de los editados (T4). Apagada, _pasos = None: todo como antes.
-    _pasos = [] if _mb.activo() else None
+    if _mb is None:
+        logger.warning(f"B1.6: mensajes_bot no cargó ({_mb_falla}): los mensajes siguen el camino de antes")
+    _pasos = [] if (_mb is not None and _mb.activo()) else None
     if _pasos is not None:
         _mb.guarda_editados(app)
     app.add_handler(CommandHandler("start", cmd_start))

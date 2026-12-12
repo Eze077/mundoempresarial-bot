@@ -168,6 +168,16 @@ class FiltroFoto(filters.MessageFilter):
             return False
 
 
+class FiltroPropio(filters.MessageFilter):
+    """B1.6 (revisión 12/12): una foto REENVIADA no es una orden de Leo al Jefe aunque el epígrafe de otra persona empiece con
+    «Jefe»: sigue a entradas v2, como antes de B1.6 (su handler de reenvíos se registraba antes que el del Jefe). Solo para la
+    foto: un texto reenviado con «Jefe, …» ya iba al Jefe antes de B1.6 (entradas v2 no toma los «Jefe, …») y sigue igual."""
+    name = "jefe_directivas_propio"
+
+    def filter(self, message) -> bool:
+        return getattr(message, "forward_origin", None) is None
+
+
 class FiltroVoz(filters.MessageFilter):
     """Cualquier audio del chat privado con la bandera prendida y sin reunión abierta. El handler decide si es para el Jefe
     (reply a un mensaje suyo o transcripción que empieza con «Jefe») y, si no, lo devuelve a su camino."""
@@ -606,8 +616,8 @@ def registrar(app, *, transcribir, fallback_texto, fallback_media, pausado=None,
                               "Jefe (texto)"))
         pasos.append(_mb.paso("escucha", ("voz",), _mb.si(privado, FiltroVoz(), cede=cede("audio", pausado)), voz, "Jefe (voz)"))
         if foto is not None:
-            pasos.append(_mb.paso("dirigido", ("foto",), _mb.si(privado, FiltroFoto(), cede=cede("foto", pausado)), foto,
-                                  "Jefe (foto)"))
+            pasos.append(_mb.paso("dirigido", ("foto",), _mb.si(privado, FiltroPropio(), FiltroFoto(), cede=cede("foto", pausado)),
+                                  foto, "Jefe (foto)"))
     else:
         app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND & ~filters.UpdateType.EDITED & privado & FiltroTexto(),
                                        texto))

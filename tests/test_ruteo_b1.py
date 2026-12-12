@@ -2946,15 +2946,21 @@ def test_b16_prendida_hace_lo_mismo_que_apagada(mesa, main, monkeypatch, reloj, 
 
 # ── las dos diferencias declaradas ───────────────────────────────────────────────────────────────────────────────────────
 
-def test_b16_diferencia_declarada_1_una_foto_reenviada_que_empieza_con_jefe_y_trae_un_link(mesa, monkeypatch, reloj, mensajes):
-    """La lista pone lo dirigido antes que entradas v2: una foto REENVIADA cuyo epígrafe empieza con «Jefe» y trae un link va
-    al Jefe. Antes la tomaba entradas v2 como un reenviado con links (su handler estaba registrado antes que el del Jefe). Un
-    texto reenviado así (con algo más que el link) ya iba al Jefe: entradas v2 no toma los «Jefe, …»."""
+def test_b16_una_foto_reenviada_que_empieza_con_jefe_y_trae_un_link_sigue_a_entradas_v2(mesa, monkeypatch, reloj, mensajes):
+    """Revisión 12/12 (Codex 🔴, invertida): era la «diferencia declarada 1». Una foto REENVIADA cuyo epígrafe (de otra persona)
+    empieza con «Jefe» y trae un link NO es una orden de Leo: la toma entradas v2 como un reenviado con links, con la bandera
+    apagada y prendida (antes de B1.6, su handler estaba registrado antes que el del Jefe). Un texto reenviado así (con algo
+    más que el link) ya iba al Jefe antes de B1.6 (entradas v2 no toma los «Jefe, …») y sigue igual."""
     _produccion(monkeypatch)
     vistos = _enrutar_de_mentira(monkeypatch)
     mesa.preparar()
     dueno = mesa.pasar({"photo": True, "caption": "Jefe, mirá " + URL, "reenviado": True}, "nada", entrar=True)[0]
-    assert (dueno, len(vistos)) == (("jefe", 0) if mensajes else ("sin espía: entradas_v2.h_reenviado_con_caption", 1))
+    # entradas v2 enrutó sus links (vistos = 1) y el Jefe no la tomó; prendida, el que la recibe es el despachador de fotos
+    assert len(vistos) == 1 and dueno != "jefe"
+    assert dueno == ("sin espía: mensajes_bot.despachar_foto" if mensajes else "sin espía: entradas_v2.h_reenviado_con_caption")
+    # la misma foto, propia (no reenviada), sí es para el Jefe con la bandera prendida
+    if mensajes:
+        assert mesa.pasar({"photo": True, "caption": "Jefe, mirá " + URL}, "nada", entrar=True)[0] == "jefe"
     assert mesa.pasar({"text": "Jefe, mirá lo que me pasaron recién " + URL, "reenviado": True}, "nada", entrar=True)[0] == "jefe"
 
 
@@ -3042,3 +3048,20 @@ def test_b16_t5_solo_un_comando_de_verdad_es_un_comando():
     assert mensajes_bot.comando(m("/ algo", ())) is None
     assert mensajes_bot.comando(m("mirá /xyz", (MessageEntity(MessageEntity.BOT_COMMAND, 5, 4),))) is None
     assert mensajes_bot.comando(NS(text=None)) is None
+
+
+def test_b16_si_mensajes_bot_no_carga_el_bot_importa_igual_sin_despachador():
+    """Revisión 12/12 (Codex 🔴, invertida): mensajes_bot importa agenda_reunion_bot arriba de todo. Antes de B1.6 esa
+    reunión se importaba dentro de un try en main(): si fallaba, el bot arrancaba igual. Ahora también: main.py carga sin
+    despachador (_mb None, la falla anotada) y, con B1_MENSAJES prendida o apagada, los mensajes van por el camino de antes."""
+    import subprocess
+    import sys
+    raiz = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    script = ("import sys; sys.modules['agenda_reunion_bot'] = None\n"      # None en sys.modules: el import lanza ImportError
+              "import main\n"
+              "print('MB', main._mb is None, 'agenda_reunion_bot' in (main._mb_falla or ''))\n")
+    env = dict(os.environ, TELEGRAM_TOKEN="falso", WP_USER="falso", WP_PASS="falso", B1_MENSAJES="1")
+    env.pop("HARNESS_DIR", None)
+    p = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, env=env, cwd=raiz, timeout=120)
+    assert p.returncode == 0, p.stderr[-1500:]
+    assert "MB True True" in p.stdout, p.stdout[-500:]
