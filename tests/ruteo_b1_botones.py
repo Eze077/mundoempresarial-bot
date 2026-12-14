@@ -46,7 +46,7 @@ HARNESS = (
     'h_pesos:a_min:-', 'h_pesos:a_min:0', 'h_pesos:fabrica', 'h_pesos:{}:+', 'h_pesos:{}:-', 'h_pesos:{}:0', 'h_prerelease:{}',
     'h_preview:{}', 'h_rad_no:{}', 'h_rad_si:{}', 'h_recic_301:{}:{}', 'h_recic_banner:{}:{}', 'h_recic_no:{}',
     'h_reco_ajustar:{}', 'h_reco_exp:{}', 'h_reco_fix:{}', 'h_reco_no:{}', 'h_reco_ok:{}', 'h_rw_apply:{}', 'h_rw_skip:{}',
-    'h_sa_disk_clean', 'h_sa_skip', 'h_sa_skip:{}', 'h_sa_ssl_renew:{}', 'h_sa_upd_plugins', 'h_sa_waf_check',
+    'h_sa_disk_clean', 'h_sa_skip', 'h_sa_skip:{}', 'h_sa_upd_plugins', 'h_sa_waf_check',
     'h_sa_warp_manual', 'h_social_brief:{}', 'h_social_brief_pending', 'h_social_drop:{}', 'h_social_drop_pending',
     'h_sup_ajustar:{}:{}', 'h_sup_apply:{}:{}', 'h_sup_patch:{}:{}', 'h_sup_patchok:{}:{}', 'h_sup_skip:{}:{}', 'h_tip_fix:{}',
     'h_tip_qaok:{}', 'h_tip_rule:{}', 'h_tip_skip:{}', 'h_vent_go:{}', 'h_vent_later:{}', 'h_vent_never:{}', 'h_vent_skip:{}',

@@ -424,7 +424,6 @@ harness     h_rw_skip:{}                         main.handle_button [h_rw_skip:�
 harness     h_sa_disk_clean                      main.handle_button [h_sa_…]
 harness     h_sa_skip                            main.handle_button [h_sa_…]
 harness     h_sa_skip:{}                         main.handle_button [h_sa_…]
-harness     h_sa_ssl_renew:{}                    main.handle_button [h_sa_…]
 harness     h_sa_upd_plugins                     main.handle_button [h_sa_…]
 harness     h_sa_waf_check                       main.handle_button [h_sa_…]
 harness     h_sa_warp_manual                     main.handle_button [h_sa_…]
