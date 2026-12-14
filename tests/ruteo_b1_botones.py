@@ -25,12 +25,14 @@ import sys
 
 _DIRS_FUERA = {"__pycache__", ".git", "graphify-out", "_dataset_clean", "node_modules", "venv", ".venv", "tests"}
 
-# Las plantillas del harness (me-harness main = 20c5175, 7/12/2026), sin Jarvis.
+# Las plantillas del harness (me-harness main = 20c5175, 7/12/2026), sin Jarvis. 14/12/2026: entran las tres de
+# `/higiene deshacer` (h_bhg_des:, h_bhg_desult:, h_bhg_desno; agents/boletin_higiene v1.2).
 HARNESS = (
     'agd_ajuste:{}', 'agd_cerrar:{}', 'agd_irr:{}:d', 'agd_irr:{}:e', 'agd_irr:{}:w', 'agd_ok:{}', 'agd_op:{}:{}',
     'agd_reac:{}:{}', 'agd_veto:{}:{}', 'agf_el:{}', 'agf_no:{}', 'fap_aprobar:{}', 'fap_cancel:{}', 'fap_corregir:{}',
     'fap_nopub:{}', 'fap_reprog:{}', 'fpd_no:{}:{}', 'fpd_si:{}:{}', 'h_arca_prom:{}', 'h_aud_ajustar:{}', 'h_aud_fix:{}',
-    'h_aud_ok:{}', 'h_bhg_no:{}', 'h_bhg_ok:{}', 'h_bhg_sup:{}', 'h_bv2_frenar:{}', 'h_c1_undo:{}:{}', 'h_canalwa_ok:{}',
+    'h_aud_ok:{}', 'h_bhg_des:{}', 'h_bhg_desno', 'h_bhg_desult:{}', 'h_bhg_no:{}', 'h_bhg_ok:{}', 'h_bhg_sup:{}',
+    'h_bv2_frenar:{}', 'h_c1_undo:{}:{}', 'h_canalwa_ok:{}',
     'h_coti301:aplicar', 'h_coti301:no', 'h_coti_salto:{}:{}', 'h_cur_approve:{}', 'h_cur_auto_cancel:{}', 'h_cur_auto_cfg',
     'h_cur_auto_cfg_cancel', 'h_cur_auto_cfg_hor', 'h_cur_auto_cfg_n_ask', 'h_cur_auto_cfg_pause', 'h_cur_auto_cfg_run',
     'h_cur_auto_okm:{}:{}', 'h_cur_auto_renew:{}:{}', 'h_cur_auto_tog:{}:{}:{}', 'h_cur_cancel', 'h_cur_capa:{}:1',

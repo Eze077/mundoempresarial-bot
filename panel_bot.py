@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""panel_bot.py — /estado, /pausa y los botones del harness que el bot solo despacha (fase 4 v2.0, Anexo O). v1.3 · 30/11/2026 (v1.0 · 18/11/2026)
+"""panel_bot.py — /estado, /pausa y los botones del harness que el bot solo despacha (fase 4 v2.0, Anexo O). v1.4 · 14/12/2026 (v1.0 · 18/11/2026)
 
 Por qué existe
 --------------
@@ -12,7 +12,10 @@ Por qué existe
   No cambia nada de lo que existe: no lleva bandera.
 · Botones que emite el harness y el bot solo despacha:
     h_bv2_…  «⛔ Frenar» del boletín v2  → agents/boletin.callback(data)   (los prefijos h_bol_ y h_ed_ son de esquemas viejos)
-    h_bhg_…  higiene de inactivos del boletín (Confirmar envío / No mandar / Sacar a N) → agents/boletin.callback(data)
+    h_bhg_…  higiene de inactivos del boletín (Confirmar envío / No mandar / Sacar a N, y los de /higiene deshacer: Devolverlos
+             al boletín / Solo los N del DD/MM / No) → agents/boletin.callback(data). Sacar y devolver tocan el CRM contacto por
+             contacto y pueden tardar más que PLAZO_S: van por boton_largo (v1.4), que pasado el plazo dice «sigue trabajando»,
+             saca el teclado y manda el resultado cuando llega (antes decía «No pude… probá de nuevo» mientras lo hacía).
     h_ea_…   editor automático (Publicar una nota que espera, Revertir, Volver a vivo) → agents/editor_auto.callback(data)
     h_ea_etapa:<N>  (v1.3 · 30/11/2026) «pasar de etapa» del editor automático con un clic → agents/editor_auto.pasar_etapa(N,
              por="leo") → {ok, antes, despues, error}. Se edita el mismo mensaje con lo que pasó («✅ Etapa 2 → 3», o el error y
@@ -28,6 +31,10 @@ Por qué existe
   guarda el harness (agents/editor_auto.panel_pesos y .callback_pesos, tabla editor_auto_pesos); acá solo se pide el panel,
   se despachan los botones h_pesos:… y se redibuja el mensaje. Con un harness viejo (sin editor_auto v1.2) /pesos avisa que
   falta desplegarlo y no cambia nada.
+· /higiene deshacer (v1.4 · 14/12/2026): la vuelta atrás de la higiene de inactivos del boletín, en dos pasos. El comando solo
+  muestra el panel que arma el harness (agents/boletin_higiene.deshacer_panel: cuántos están afuera del boletín y desde
+  cuándo, con sus botones h_bhg_des… o, con la bandera de la higiene en 0 o en dry, qué haría y sin botones); nada cambia hasta
+  que Leo toca «↩️ Devolverlos al boletín». Toda la lógica es del harness; con uno que todavía no la trae, avisa y no toca nada.
 
 Sin claves ni datos personales: el repo del bot es público. Toda llamada al harness va en un hilo con tope de tiempo.
 """
@@ -40,8 +47,8 @@ import sys
 
 logger = logging.getLogger("panel_bot")
 
-VERSION = "v1.3"
-FECHA_VERSION = "30/11/2026"
+VERSION = "v1.4"
+FECHA_VERSION = "14/12/2026"
 HARNESS_DIR = os.environ.get("HARNESS_DIR", "/opt/me-harness")
 PLAZO_S = 25
 _PRENDIDA = {"1", "on", "si", "sí", "true", "vivo"}
@@ -90,6 +97,16 @@ class _Harness:
         """h_pesos:…: el harness guarda el cambio y devuelve el panel nuevo ({'texto', 'teclado', 'aviso'}) o None."""
         return _de_editor("callback_pesos")(data, quien="leo")
 
+    def higiene_panel(self):
+        """/higiene deshacer, paso 1: {'texto': html, 'teclado': inline_keyboard o None} que arma el harness (solo lee).
+        HarnessSinHigiene si este harness todavía no lo trae."""
+        try:
+            from agents import boletin_higiene
+            fn = boletin_higiene.deshacer_panel
+        except (ImportError, AttributeError):
+            raise HarnessSinHigiene("boletin_higiene.deshacer_panel")
+        return fn()
+
     def pasar_etapa(self, n, desde=None):
         """h_ea_etapa:[<desde>:]<hasta> → editor_auto.pasar_etapa(hasta, por="leo"[, desde=desde]). HarnessSinEtapa si este harness
         no la trae, o (con `desde`) si su pasar_etapa no acepta ese argumento. Solo eso cuenta como «no la trae»: un error de
@@ -122,6 +139,10 @@ class HarnessSinEtapa(Exception):
 
 class HarnessSinPesos(Exception):
     """El harness desplegado es anterior a editor_auto v1.2 (no tiene el panel de pesos)."""
+
+
+class HarnessSinHigiene(Exception):
+    """El harness desplegado es anterior a boletin_higiene v1.2 (no tiene /higiene deshacer)."""
 
 
 def _de_editor(nombre):
@@ -377,13 +398,82 @@ async def boton_etapa(query, n, desde=None) -> None:
     await _editar_con(query, linea, dejar)
 
 
+async def _sacar_teclado(query):
+    try:
+        await query.edit_message_reply_markup(reply_markup=None)
+    except Exception as e:
+        logger.debug("boton harness: no pude sacar el teclado: %s", e)
+
+
+async def _contestar(query, texto):
+    """Lo que contestó el harness: se saca el teclado (un solo uso) y el texto va como mensaje aparte."""
+    if texto is None:
+        await _avisar(query, "Este botón ya no hace nada.")
+        return
+    await _responder(query)
+    await _sacar_teclado(query)
+    try:
+        await query.message.reply_text(str(texto)[:3500], disable_web_page_preview=True)
+    except Exception as e:
+        logger.debug("boton harness: no pude contestar: %s", e)
+
+
+# Botones de la higiene del boletín que tocan el CRM contacto por contacto (sacar del boletín, devolver): con una tanda grande
+# tardan más que PLAZO_S y el hilo no se puede cortar.
+_LARGOS = ("h_bhg_sup:", "h_bhg_des:", "h_bhg_desult:")
+
+
+async def boton_largo(query, data) -> None:
+    """Un botón de _LARGOS. Si termina dentro de PLAZO_S, como cualquier otro del harness. Si no, el hilo sigue (y sigue
+    cambiando cosas): se dice «sigue trabajando», se saca el teclado (otro clic no arranca otra pasada: el harness lo rechaza) y
+    lo que contestó el harness llega aparte cuando termina. Nunca «No pude… probá de nuevo» mientras lo está haciendo."""
+    try:
+        fut = asyncio.ensure_future(asyncio.to_thread(harness().callback, data))
+        listo, _sigue = await asyncio.wait({fut}, timeout=PLAZO_S)          # al vencer no corta el hilo ni lanza
+        texto = fut.result() if listo else None
+    except Exception as e:
+        logger.warning("boton harness %s: %s", data[:20], e)
+        await _avisar(query, "⚠️ No pude hacerlo ahora (%s): probá de nuevo." % type(e).__name__)
+        return
+    if listo:
+        await _contestar(query, texto)
+        return
+    await _responder(query)
+    await _sacar_teclado(query)
+    try:
+        await query.message.reply_text("⏱ Sigue trabajando (tarda más de %d s: es un pedido por contacto). No hace falta tocar de "
+                                       "nuevo: te aviso acá cuando termine." % PLAZO_S, disable_web_page_preview=True)
+    except Exception as e:
+        logger.warning("boton harness: no pude avisar que sigue: %s", e)
+
+    async def tarde():
+        try:
+            r = await fut
+            linea = "Este botón ya no hace nada." if r is None else str(r)[:3500]
+        except Exception as e:
+            logger.warning("boton harness %s (tardío): %s", data[:20], e)
+            linea = ("⚠️ No pude terminarlo (%s). Puede haber quedado a medias: mirá cómo quedó antes de repetirlo."
+                     % type(e).__name__)
+        try:
+            await query.message.reply_text(linea, disable_web_page_preview=True)
+        except Exception as e:
+            logger.warning("boton harness: no pude mandar el resultado tardío: %s", e)
+    t = asyncio.ensure_future(tarde())
+    _TAREAS.add(t)
+    t.add_done_callback(_TAREAS.discard)
+
+
 async def boton_harness(query) -> None:
-    """h_bv2_… y h_ea_…: le pasa el callback al harness y le dice a Leo lo que el harness contestó (no lo que se esperaba).
-    Saca el teclado del mensaje para que no se toque dos veces. h_ea_etapa:<N> va a boton_etapa (edita el mismo mensaje)."""
+    """h_bv2_…, h_bhg_… y h_ea_…: le pasa el callback al harness y le dice a Leo lo que el harness contestó (no lo que se
+    esperaba). Saca el teclado del mensaje para que no se toque dos veces. h_ea_etapa:<N> va a boton_etapa (edita el mismo
+    mensaje) y los de _LARGOS a boton_largo (pueden tardar más que PLAZO_S)."""
     data = query.data or ""
     m = _RE_ETAPA.match(data)
     if m:
         await boton_etapa(query, int(m.group(2)), None if m.group(1) is None else int(m.group(1)))
+        return
+    if data.startswith(_LARGOS):
+        await boton_largo(query, data)
         return
     try:
         texto = await _hilo(harness().callback, data)
@@ -391,18 +481,7 @@ async def boton_harness(query) -> None:
         logger.warning("boton harness %s: %s", data[:20], e)
         await _avisar(query, "⚠️ No pude hacerlo ahora (%s): probá de nuevo." % type(e).__name__)
         return
-    if texto is None:
-        await _avisar(query, "Este botón ya no hace nada.")
-        return
-    await _responder(query)
-    try:
-        await query.edit_message_reply_markup(reply_markup=None)
-    except Exception as e:
-        logger.debug("boton harness: no pude sacar el teclado: %s", e)
-    try:
-        await query.message.reply_text(str(texto)[:3500], disable_web_page_preview=True)
-    except Exception as e:
-        logger.debug("boton harness: no pude contestar: %s", e)
+    await _contestar(query, texto)
 
 
 _AVISO_GUARDIA = ("h_gd_run:", "h_gd_ok:", "h_gd_mute:")
@@ -494,12 +573,42 @@ async def boton_pesos(update, context):
         logger.debug("boton pesos: no pude redibujar: %s", e)
 
 
+# ── /higiene deshacer ─────────────────────────────────────────────────────────────────────────────────────────────────
+_SIN_HIGIENE = "⚠️ El harness todavía no trae /higiene deshacer (falta desplegarlo). No toqué nada."
+_USO_HIGIENE = ("🧹 /higiene deshacer — devuelve al boletín a los que sacó la higiene de inactivos. Primero te muestro cuántos son y "
+                "desde cuándo; no cambia nada hasta que toques el botón.")
+
+
+async def cmd_higiene(update, context):
+    """/higiene deshacer, paso 1 de 2: muestra el panel que arma el harness (cuántos salieron del boletín por la higiene y desde
+    cuándo, con «↩️ Devolverlos al boletín» / «✖️ No»). Acá no se cambia nada: devuelve el botón (h_bhg_des…, por boton_harness).
+    Con la bandera de la higiene en 0 o en dry el harness contesta qué haría, sin botones."""
+    msg = update.message
+    args = [str(a).strip().lower() for a in (getattr(context, "args", None) or [])]
+    if args[:1] != ["deshacer"]:
+        await msg.reply_text(_USO_HIGIENE)
+        return
+    try:
+        r = await _hilo(harness().higiene_panel)
+    except HarnessSinHigiene as e:
+        logger.warning("/higiene: harness sin %s", e)
+        await msg.reply_text(_SIN_HIGIENE)
+        return
+    except Exception as e:
+        logger.warning("/higiene: %s", e)
+        await msg.reply_text("⚠️ No pude armar el panel de la higiene (%s). No toqué nada; probá de nuevo." % type(e).__name__)
+        return
+    await msg.reply_text(r["texto"], parse_mode="HTML", reply_markup=r.get("teclado"), disable_web_page_preview=True)
+
+
 def registrar(app):
-    """Registra /estado, /pausa y /pesos. Sus botones (pz_, h_pesos) los registra ruteo_botones con botones() (B1.2)."""
+    """Registra /estado, /pausa, /pesos y /higiene. Sus botones (pz_, h_pesos) los registra ruteo_botones con botones() (B1.2);
+    los de /higiene deshacer son h_bhg_…, que ya despacha handle_button → boton_harness."""
     from telegram.ext import CommandHandler
     app.add_handler(CommandHandler("estado", cmd_estado))
     app.add_handler(CommandHandler("pausa", cmd_pausa))
     app.add_handler(CommandHandler("pesos", cmd_pesos))
+    app.add_handler(CommandHandler("higiene", cmd_higiene))
 
 
 def botones():

@@ -14,6 +14,7 @@
 0 CommandHandler /estado → panel_bot.cmd_estado
 0 CommandHandler /pausa → panel_bot.cmd_pausa
 0 CommandHandler /pesos → panel_bot.cmd_pesos
+0 CommandHandler /higiene → panel_bot.cmd_higiene
 0 CommandHandler /nota → menu_v2.cmd_nota
 0 CommandHandler /propio → menu_v2.cmd_propio
 0 CommandHandler /comandos → main.cmd_comandos
@@ -238,6 +239,9 @@ harness     h_arca_prom:{}                       main.handle_button [h_arca_prom
 harness     h_aud_ajustar:{}                     main.handle_button [h_aud_ajustar:…]
 harness     h_aud_fix:{}                         main.handle_button [h_aud_fix:…]
 harness     h_aud_ok:{}                          main.handle_button [h_aud_ok:…]
+harness     h_bhg_des:{}                         main.handle_button [h_bhg_…]
+harness     h_bhg_desno                          main.handle_button [h_bhg_…]
+harness     h_bhg_desult:{}                      main.handle_button [h_bhg_…]
 harness     h_bhg_no:{}                          main.handle_button [h_bhg_…]
 harness     h_bhg_ok:{}                          main.handle_button [h_bhg_…]
 harness     h_bhg_sup:{}                         main.handle_button [h_bhg_…]

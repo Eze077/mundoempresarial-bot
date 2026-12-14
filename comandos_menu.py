@@ -9,7 +9,8 @@ Entra /encuesta (se usaba y no estaba). Los que salen del menú siguen funcionan
 30/11/2026 (plan v2.0, Anexo O): MENU_V2, el menú de 7 entradas. Con la bandera MENU_V2 prendida (en el .env del bot +
 reinicio: el menú se le manda a Telegram al arrancar) el menú pasa a ser MENU_V2 y todo lo demás queda «fuera del menú»,
 andando si se escribe. Apagada (sin variable), el menú es MENU, como siempre. /nota y /propio (menu_v2.py) y /guardados
-(entradas_v2.py) solo aparecen en /help con su bandera prendida."""
+(entradas_v2.py) solo aparecen en /help con su bandera prendida.
+14/12/2026: /higiene deshacer (panel_bot.py), fuera del menú: la vuelta atrás de la higiene de inactivos del boletín."""
 import os
 
 _PRENDIDA = {"1", "on", "si", "sí", "true", "vivo"}
@@ -79,6 +80,8 @@ OCULTOS = [
     ("stats", "(viejo) redirige a /coladepublicacion"),
     ("estado", "Tablero: pausa, pipeline, editor automático, boletín, colas de X y Meta, gasto, incidentes y banderas"),
     ("pausa", "Freno general: frena bot, publicación, boletín y capa automática (persiste) · /pausa off la saca"),
+    ("higiene", "/higiene deshacer — devuelve al boletín a los que sacó la higiene de inactivos: muestra cuántos y desde "
+                "cuándo, y no cambia nada hasta que tocás el botón"),
     ("STOP", "Pausar el bot (no procesa links ni programados)"),
     ("RESUME", "Reactivar el bot después de /STOP"),
     ("help", "Este listado (también /comandos y /start)"),

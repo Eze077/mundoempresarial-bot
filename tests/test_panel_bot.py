@@ -150,14 +150,15 @@ def test_estado_y_pausa_estan_en_el_menu():
 
 
 def test_registrar_agrega_los_comandos_y_los_botones_pz_y_h_pesos():
-    """B1.2: registrar() pone los comandos; los botones pz_ y h_pesos los registra ruteo_botones, primeros de su TABLA."""
+    """B1.2: registrar() pone los comandos; los botones pz_ y h_pesos los registra ruteo_botones, primeros de su TABLA. 14/12:
+    entra /higiene (sus botones son h_bhg_…, que ya despacha handle_button)."""
     from telegram.ext import Application, CommandHandler
     import ruteo_botones as RBT
     app = Application.builder().token("1:x").build()
     B.registrar(app)
     hs = app.handlers[0]
-    assert [type(x) for x in hs] == [CommandHandler, CommandHandler, CommandHandler]
-    assert {c for x in hs if isinstance(x, CommandHandler) for c in x.commands} == {"estado", "pausa", "pesos"}
+    assert [type(x) for x in hs] == [CommandHandler, CommandHandler, CommandHandler, CommandHandler]
+    assert {c for x in hs if isinstance(x, CommandHandler) for c in x.commands} == {"estado", "pausa", "pesos", "higiene"}
     assert B.botones() == {"pz_": B.boton_pausa, "h_pesos": B.boton_pesos}
     assert [RBT.patron(f) for f in RBT.TABLA[:2]] == ["^pz_", "^h_pesos"]
 
