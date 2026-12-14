@@ -6,49 +6,42 @@ Antes las «adivinaba» una regla de prefijo (agenda_reunion_bot.en_otro_flujo: 
 La regla contaba como espera 10 claves que solo guardan ids de mensajes (un toque en «✏️ Ajustar etiquetas» → «↩ Volver»
 dejaba tres sueltas y el Jefe, la reunión y las entradas v2 quedaban apagados hasta el próximo reinicio) y dos claves que
 solo esperan una FOTO (con la portada de una encuesta pedida, un «Jefe, …» escrito iba a parar a handle_link).
+Acá cuentan las esperas de TEXTO y los modos (siempre) y las de solo FOTO (solo para una foto). Las auxiliares no cuentan nunca.
 
-Bandera B1_ESPERAS (comandos_menu.bandera, como MENU_V2; en /etc/mundoempresarial-bot.env + reinicio; sin variable = apagada):
-  · apagada: en_otro_flujo sigue con la regla de prefijo, idéntica a antes;
-  · prendida: en_otro_flujo pregunta acá. Cuentan las esperas de TEXTO y los modos (siempre) y las de solo FOTO (solo para una
-    foto). Las auxiliares no cuentan nunca.
-Lo que NO cambia acá (otro paso): una espera de texto abierta sigue frenando audios y fotos (B1.4, con B1_DIRIGIDO, ya no).
+B1.3 (8/12/2026), «una pregunta a la vez» (P1 sí, P2 a, T1-T3 del relevamiento): toda espera se abre con poner() y se cierra
+con sacar() (y las familias, con una_sola()); main.py no escribe ni saca esas claves por su cuenta (lo exige
+tests/test_ruteo_b1.py).
+  - P1: la última pregunta reemplaza a las anteriores. Las anteriores se DUERMEN: salen de user_data (con sus ids
+    auxiliares, T1, y sus datos de compañía) y quedan en el registro solo para un reply (T2), hasta que vencen;
+  - P2: una pregunta vence a los 30 minutos de hecha (PLAZO_S; las de texto largo, a las 2 horas: PLAZOS). Pasado el
+    plazo, el próximo mensaje de Leo va por el camino normal y el bot avisa en UNA línea («⏱ Lo que te pedí (…)
+    venció…»). /cancelar las cierra antes (cmd_cancelar);
+  - T2: un reply de Telegram a un mensaje con el que el bot preguntó (el botón tocado y lo que el bot mandó o editó en ese
+    mismo toque: sus ids son las «anclas» de la pregunta) despierta ESA pregunta, aunque haya otra más nueva. Un botón de
+    ese mensaje también la alcanza: sacar() la encuentra dormida;
+  - T1: un id auxiliar sin su pregunta abierta se borra con el próximo mensaje;
+  - T3: los modos (/evento, /input_evento) no vencen, no se duermen y /cancelar no los cierra (se cierran con sus botones);
+    una pregunta pedida después gana mientras esté abierta (handle_link y handle_photo_message preguntan cede()). /vivo no
+    tiene un modo en user_data (su cobertura vive en vv_*, que esto no toca); sus preguntas son preguntas como las demás.
+El registro vive en user_data[REGISTRO], en memoria como todo user_data: un reinicio del bot cierra todas las preguntas
+(como siempre) y el plazo se cuenta desde que el bot preguntó (reloj de pared, ahora()). Vence al llegar el próximo
+mensaje: lo que hace al llegar cada interacción lo hace al_entrar(), que llama main._solo_admin (grupo -1, solo para el
+operador, antes que todo).
 
-B1.3 (8/12/2026), «una pregunta a la vez»: toda espera se abre con poner() y se cierra con sacar() (y las familias, con
-una_sola()); main.py ya no escribe ni saca esas claves por su cuenta (lo exige tests/test_ruteo_b1.py).
-Bandera B1_ESPERAS_2 (como B1_ESPERAS; pensada para usarse con B1_ESPERAS prendida):
-  · apagada: poner = asignar, sacar = pop, y nada más (como antes);
-  · prendida (P1 sí, P2 a, T1-T3 del relevamiento):
-    - P1: la última pregunta reemplaza a las anteriores. Las anteriores se DUERMEN: salen de user_data (con sus ids
-      auxiliares, T1, y sus datos de compañía) y quedan en el registro solo para un reply (T2), hasta que vencen;
-    - P2: una pregunta vence a los 30 minutos de hecha (PLAZO_S; las de texto largo, a las 2 horas: PLAZOS). Pasado el
-      plazo, el próximo mensaje de Leo va por el camino normal y el bot avisa en UNA línea («⏱ Lo que te pedí (…)
-      venció…»). /cancelar las cierra antes (cmd_cancelar);
-    - T2: un reply de Telegram a un mensaje con el que el bot preguntó (el botón tocado y lo que el bot mandó o editó en ese
-      mismo toque: sus ids son las «anclas» de la pregunta) despierta ESA pregunta, aunque haya otra más nueva. Un botón de
-      ese mensaje también la alcanza: sacar() la encuentra dormida;
-    - T1: un id auxiliar sin su pregunta abierta se borra con el próximo mensaje;
-    - T3: los modos (/evento, /input_evento) no vencen, no se duermen y /cancelar no los cierra (se cierran con sus botones);
-      una pregunta pedida después gana mientras esté abierta (handle_link y handle_photo_message preguntan cede()). /vivo no
-      tiene un modo en user_data (su cobertura vive en vv_*, que esto no toca); sus preguntas son preguntas como las demás.
-  El registro vive en user_data[REGISTRO], en memoria como todo user_data: un reinicio del bot cierra todas las preguntas
-  (como siempre) y el plazo se cuenta desde que el bot preguntó (reloj de pared, ahora()). Vence al llegar el próximo
-  mensaje: lo que hace al llegar cada interacción lo hace al_entrar(), que llama main._solo_admin (grupo -1, solo para el
-  operador, antes que todo).
+B1.4 (8/12/2026), «lo dirigido gana» (P3 a): con una pregunta abierta, lo que va dirigido a otro lado llega a su destino
+(adonde iría sin la pregunta) y la pregunta SIGUE abierta: un «Jefe, …» o un reply a un mensaje del Jefe (el Jefe), un audio
+y una foto (su camino de siempre), y un link de noticia cuando la pregunta no pide un link (una nota nueva). Lo decide
+se_lo_queda(), que le preguntan la reunión, las entradas v2, el Jefe y /nota antes de mandar algo a su fallback, y
+desvio(), que mira handle_link al empezar. Qué es un link de noticia: es_link_de_noticia(), la regla, en un solo lugar
+(un mensaje que es SOLO links, con las preguntas declaradas en PIDEN_LINK y PIDEN_TEXTO). Un reply al mensaje con el
+que el bot hizo la pregunta (un ancla, T2) es siempre su respuesta (responde_a). Los modos (/evento, /input_evento) y
+las preguntas que piden justo eso (una foto: TOMAN_FOTO; un audio: TOMAN_AUDIO) se siguen quedando con lo suyo. Lo dirigido
+que nadie puede atender contesta una línea (handle_link, handle_photo_message, una por álbum, y handle_evento_media, regla
+del 30/11).
 
-B1.4 (8/12/2026), «lo dirigido gana» (P3 a). Bandera B1_DIRIGIDO (como las otras; sin variable = apagada). NECESITA
-B1_ESPERAS_2: sin ella, la pregunta que abre la nota nueva quedaría detrás de la vieja, que se comería el texto siguiente.
-  · apagada, o prendida sin B1_ESPERAS_2: nada cambia (los satélites preguntan como antes: B1_ESPERAS o la regla de
-    prefijo). Prendida sola, un warning al arrancar (aviso_al_arrancar) y ninguno por mensaje;
-  · prendida con B1_ESPERAS_2: con una pregunta abierta, lo que va dirigido a otro lado llega a su destino (adonde iría sin
-    la pregunta) y la pregunta SIGUE abierta: un «Jefe, …» o un reply a un mensaje del Jefe (el Jefe), un audio y una foto
-    (su camino de siempre), y un link de noticia cuando la pregunta no pide un link (una nota nueva). Lo decide
-    se_lo_queda(), que le preguntan la reunión, las entradas v2, el Jefe y /nota antes de mandar algo a su fallback, y
-    desvio(), que mira handle_link al empezar. Qué es un link de noticia: es_link_de_noticia(), la regla, en un solo lugar
-    (un mensaje que es SOLO links, con las preguntas declaradas en PIDEN_LINK y PIDEN_TEXTO). Un reply al mensaje con el
-    que el bot hizo la pregunta (un ancla, T2) es siempre su respuesta (responde_a). Los modos (/evento, /input_evento) y
-    las preguntas que piden justo eso (una foto: TOMAN_FOTO; un audio: TOMAN_AUDIO) se siguen quedando con lo suyo. Usa
-    estas declaraciones aunque B1_ESPERAS esté apagada (lo de B1.1 viene incluido). Lo dirigido que nadie puede atender
-    contesta una línea (handle_link, handle_photo_message, una por álbum, y handle_evento_media, regla del 30/11).
+B1.7 (14/12/2026), cierre: las tres banderas con las que entró esto (B1_ESPERAS, B1_ESPERAS_2 y B1_DIRIGIDO) quedan fijas,
+prendidas. El bot ya no las lee: ponerlas en el entorno, en 0 o en 1, no cambia nada, y el camino de «apagada» (la regla de
+prefijo, poner = asignar, sacar = pop) se borró.
 
 Una prueba (tests/test_ruteo_b1.py, sección 6) exige que toda clave `awaiting*`/`waiting*` del código del bot esté
 declarada acá, que TEXTO sea exactamente lo que mira handle_link y en su orden, y que FOTO sea lo que mira solo
@@ -59,13 +52,7 @@ import logging
 import re
 import time
 
-import comandos_menu
-
 logger = logging.getLogger("esperas_bot")
-
-BANDERA = "B1_ESPERAS"
-BANDERA_2 = "B1_ESPERAS_2"                  # B1.3
-BANDERA_3 = "B1_DIRIGIDO"                   # B1.4
 
 # Lo que se come el próximo TEXTO de Leo: las ramas de main.handle_link, en SU orden (con varias abiertas gana la primera).
 # Incluye los modos /evento e /input_evento, que se comen todo (texto, audio, foto) mientras están abiertos.
@@ -97,10 +84,6 @@ AUXILIARES = {
 }
 
 
-def activo() -> bool:
-    return comandos_menu.bandera(BANDERA)
-
-
 def abierta(user_data, clave) -> bool:
     """¿Esa espera está abierta? Con la misma pregunta que le hace handle_link."""
     v = (user_data or {}).get(clave)
@@ -127,9 +110,9 @@ def otro_flujo(user_data, tipo="texto") -> bool:
 # ── B1.3: el único camino para abrir y cerrar una espera ──────────────────────────────────────────────────────────────────
 
 def poner(user_data, clave, valor=True):
-    """Abre la espera `clave` con `valor` (o guarda un id auxiliar). Apagada: user_data[clave] = valor. Prendida, si es una
-    pregunta o un modo: además la anota (hora, anclas) y las otras preguntas se duermen (P1)."""
-    if activo_2() and (clave in PREGUNTAS or clave in MODOS):
+    """Abre la espera `clave` con `valor` (o guarda un id auxiliar): user_data[clave] = valor. Si es una pregunta o un modo,
+    además la anota (hora, anclas) y las otras preguntas se duermen (P1)."""
+    if clave in PREGUNTAS or clave in MODOS:
         try:
             _abrir(user_data, clave, valor)
         except Exception as e:                       # el registro nunca le impide al bot preguntar
@@ -138,10 +121,10 @@ def poner(user_data, clave, valor=True):
 
 
 def sacar(user_data, clave, *defecto):
-    """Cierra la espera `clave` y devuelve su valor. Apagada: user_data.pop(clave, *defecto) (sin defecto y sin la clave,
-    KeyError). Prendida: si no está en user_data pero está dormida y la durmió este mismo toque, o es del mensaje del botón
-    tocado (T2), la saca desde el registro y devuelve su valor."""
-    if activo_2() and clave not in user_data:
+    """Cierra la espera `clave` y devuelve su valor, como user_data.pop(clave, *defecto) (sin defecto y sin la clave,
+    KeyError). Si no está en user_data pero está dormida y la durmió este mismo toque, o es del mensaje del botón tocado
+    (T2), la saca desde el registro y devuelve su valor."""
+    if clave not in user_data:
         try:
             e = _dormida_a_mano(user_data, clave)
             if e is not None:
@@ -149,13 +132,12 @@ def sacar(user_data, clave, *defecto):
         except Exception as e:
             logger.warning("esperas: no pude sacar %s del registro: %s", clave, e)
     v = user_data.pop(clave, *defecto)
-    if activo_2():
-        try:
-            r = _reg(user_data, crear=False)
-            if r is not None:
-                r["entradas"][:] = [e for e in r["entradas"] if not (e["dormida"] is None and e["clave"] == clave)]
-        except Exception as e:
-            logger.warning("esperas: no pude sacar %s del registro: %s", clave, e)
+    try:
+        r = _reg(user_data, crear=False)
+        if r is not None:
+            r["entradas"][:] = [e for e in r["entradas"] if not (e["dormida"] is None and e["clave"] == clave)]
+    except Exception as e:
+        logger.warning("esperas: no pude sacar %s del registro: %s", clave, e)
     return v
 
 
@@ -168,7 +150,7 @@ def una_sola(user_data, familia, clave=None):
         poner(user_data, clave, True)
 
 
-# ── B1.3 con B1_ESPERAS_2: una pregunta a la vez, vencimiento, /cancelar y reply ──────────────────────────────────────────────
+# ── B1.3: una pregunta a la vez, vencimiento, /cancelar y reply ───────────────────────────────────────────────────────────
 
 PLAZO_S = 30 * 60                           # P2 a: 30 minutos
 # Las de texto largo vencen a las 2 horas (Leo, 8/12/2026); el resto, a PLAZO_S. Una prueba exige que sean preguntas declaradas.
@@ -228,10 +210,6 @@ _NOMBRE_MODO = {"evento": "/evento", "input_evento": "/input_evento"}
 _TOQUE = contextvars.ContextVar("b1_esperas_toque", default=None)
 
 
-def activo_2() -> bool:
-    return comandos_menu.bandera(BANDERA_2)
-
-
 def ahora() -> float:
     """El reloj de las esperas (las pruebas lo mueven)."""
     return time.time()
@@ -282,7 +260,7 @@ def _nueva(r, clave, turno=None):
 
 
 def _sincronizar(user_data, r=None):
-    """Las preguntas y modos abiertos en user_data que el registro no conoce (de antes de prender la bandera, o puestos a mano
+    """Las preguntas y modos abiertos en user_data que el registro no conoce (poner() no los pudo anotar, o puestos a mano
     en una prueba): entran como los más viejos (turno 0), con el reloj desde ahora."""
     conocidas = set()
     if r is not None:
@@ -373,9 +351,7 @@ def _dormida_a_mano(user_data, clave):
 
 def cede(user_data, modo, tipo="texto") -> bool:
     """T3: ¿el modo abierto (evento / input_evento) le deja este mensaje a una pregunta pedida DESPUÉS y todavía abierta?
-    `tipo` "foto": solo cuentan las preguntas de foto que handle_photo_message mira después de los modos. Apagada: nunca."""
-    if not activo_2():
-        return False
+    `tipo` "foto": solo cuentan las preguntas de foto que handle_photo_message mira después de los modos."""
     try:
         r = _reg(user_data, crear=False)
         if r is None:
@@ -438,11 +414,9 @@ def _seguir_reply(user_data, r, msg):
 
 
 async def al_entrar(update, context) -> None:
-    """Lo llama main._solo_admin con cada interacción del operador, antes que todo. Apagada: nada. Prendida: si es un mensaje
-    nuevo, vence (P2, con su aviso de una línea), sigue el reply (T2) y limpia los ids sueltos (T1); siempre, arma el registro
-    de lo que el bot manda en este toque (las anclas de lo que pregunte)."""
-    if not activo_2():
-        return
+    """Lo llama main._solo_admin con cada interacción del operador, antes que todo. Si es un mensaje nuevo, vence (P2, con su
+    aviso de una línea), sigue el reply (T2) y limpia los ids sueltos (T1); siempre, arma el registro de lo que el bot manda
+    en este toque (las anclas de lo que pregunte)."""
     ud = getattr(context, "user_data", None)
     if ud is None:
         return
@@ -490,8 +464,8 @@ _ENVIOS = ("send_message", "edit_message_text", "edit_message_caption", "send_ph
 
 def instalar_anclas(clase=None) -> bool:
     """Envuelve los envíos del bot (por defecto telegram.ext.ExtBot, el de la Application) para anotar los ids de lo que manda
-    (anotar_enviado). El envío es el de siempre y devuelve lo mismo; anotar nunca lanza. Idempotente. main() la llama solo con
-    la bandera prendida al arrancar."""
+    (anotar_enviado). El envío es el de siempre y devuelve lo mismo; anotar nunca lanza. Idempotente. main() la llama al
+    arrancar."""
     if clase is None:
         from telegram.ext import ExtBot as clase
     hecho = False
@@ -533,9 +507,7 @@ def cancelar(user_data):
 
 
 async def cmd_cancelar(update, context) -> None:
-    """/cancelar (P2). Apagada: no hace nada, como antes de B1.3 (el comando no existía y no tenía respuesta)."""
-    if not activo_2():
-        return
+    """/cancelar (P2)."""
     cerradas, modos = cancelar(context.user_data)
     txt = ("✖️ Listo, cerré lo que te había pedido (%s)." % ", ".join(cerradas)) if cerradas \
         else "No tenía ninguna pregunta abierta."
@@ -544,7 +516,7 @@ async def cmd_cancelar(update, context) -> None:
     await update.message.reply_text(txt)
 
 
-# ── B1.4 (B1_DIRIGIDO): lo dirigido gana ────────────────────────────────────────────────────────────────────────────────────
+# ── B1.4: lo dirigido gana ─────────────────────────────────────────────────────────────────────────────────────────────────
 
 # Cada pregunta de texto, por lo que pide (una prueba exige que cada una esté en una y solo una):
 PIDEN_LINK = (                              # un link ES su respuesta (la URL de una foto, las fuentes, el video de una columna)
@@ -565,17 +537,6 @@ TOMAN_FOTO = FOTO + MODOS + TOMAN_FOTO_DESPUES_DE_LOS_MODOS
 TOMAN_AUDIO = ("awaiting_nota_manual",) + MODOS
 
 _URL = re.compile(r"https?://\S+", re.I)
-
-
-def dirigido() -> bool:
-    """B1_DIRIGIDO, solo con B1_ESPERAS_2 (P1: la pregunta que abre la nota nueva gana). Sola, no hace nada."""
-    return comandos_menu.bandera(BANDERA_3) and activo_2()
-
-
-def aviso_al_arrancar() -> None:
-    """main() la llama una vez al arrancar: B1_DIRIGIDO sin B1_ESPERAS_2 no tiene efecto, y se dice una sola vez."""
-    if comandos_menu.bandera(BANDERA_3) and not activo_2():
-        logger.warning("B1_DIRIGIDO necesita B1_ESPERAS_2: sin efecto")
 
 
 def _palabras_fuera_de_los_links(texto) -> int:

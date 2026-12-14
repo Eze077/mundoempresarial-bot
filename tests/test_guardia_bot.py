@@ -108,11 +108,12 @@ def test_el_despacho_del_harness_llega_a_agents_guardia(monkeypatch):
     assert B._Harness().callback("h_cur_frenar:1") is None
 
 
-def test_main_py_despacha_h_gd_a_la_guardia_antes_de_los_botones_viejos():
+def test_main_py_despacha_h_gd_a_la_guardia():
+    """B1.7 (14/12/2026): la rama de los botones viejos (h_bol_), que iba después de esta, se borró de handle_button."""
     src = open(os.path.join(RAIZ_BOT, "main.py"), encoding="utf-8").read()
     i = src.index('if query.data.startswith("h_gd_"):')
     assert "await _panel.boton_guardia(query)" in src[i:i + 120]
-    assert i < src.index('if query.data.startswith("h_bol_"):')
+    assert '"h_bol_"' not in src
     assert src.index('if query.data.startswith(("h_bv2_", "h_bhg_", "h_ea_")):') < i
 
 

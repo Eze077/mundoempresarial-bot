@@ -34,7 +34,7 @@ async def awaiting_evento_instr(update, context, text_in):
 
 
 async def evento(update, context, text_in):
-    if context.user_data.get("evento") is not None and not _esp.cede(context.user_data, "evento"):   # T3 (B1_ESPERAS_2)
+    if context.user_data.get("evento") is not None and not _esp.cede(context.user_data, "evento"):   # T3
         await _evento_add_text(update, context, text_in)
         return
     return NotImplemented

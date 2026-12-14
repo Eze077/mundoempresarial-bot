@@ -108,36 +108,12 @@ class FiltroReunion(filters.MessageFilter):
         return abierta()
 
 
-# Claves de `user_data` con las que el bot espera que Leo conteste OTRA cosa en su próximo mensaje. `handle_link` usa
-# `awaiting_*` (65 claves) y `waiting_*` (waiting_for_frase_ht, waiting_for_frase_custom_hour, waiting_for_frase_sched_ht,
-# waiting_for_edit_title, waiting_for_edit_photo, waiting_for_new_source; las del flujo de artículo viejo y del ECO se
-# borraron el 18/11/2026): todo lo que empiece así cuenta. Más estas, que se leen con pop() en el mismo handler.
-_PREFIJOS_OTRO_FLUJO = ("awaiting", "waiting")
-# awaiting_ln_feedback (30/11/2026, revisión del bot v2) guarda el ÍNDICE de la living note a reevaluar: puede ser 0, así que se mira
-# con «is not None» acá y no por el prefijo «awaiting» (que pide un valor verdadero: varios waiting_* se apagan con False).
-_CLAVES_OTRO_FLUJO = ("evento", "input_evento", "edito_rename_id", "edito_add_tema", "awaiting_ln_feedback")
-
-
 def en_otro_flujo(user_data, tipo="texto", texto=None, mensaje=None) -> bool:
     """Leo está contestando otra cosa del bot (una pregunta `awaiting_*`/`waiting_*`, una cobertura de evento): el mensaje
-    no es de la reunión y sigue su camino.
-    B1.1 (7/12/2026): con la bandera B1_ESPERAS lo decide esperas_bot.py, que conoce cada espera (las auxiliares no cuentan;
-    las de solo foto, solo con `tipo="foto"`). Apagada, la regla de prefijo de siempre y `tipo` no pesa.
-    B1.4 (8/12/2026): con B1_DIRIGIDO (y B1_ESPERAS_2, que necesita), esperas_bot.se_lo_queda: lo dirigido (`tipo` "jefe",
-    "audio", "foto", o un link de noticia en `texto` / `mensaje`) sigue a su destino aunque haya una pregunta abierta, salvo
-    un reply a la pregunta (`mensaje`). Sin las dos, `texto` y `mensaje` no pesan y "jefe" / "audio" cuentan como "texto"."""
-    if esperas_bot.dirigido():
-        return esperas_bot.se_lo_queda(user_data, tipo, texto, mensaje)
-    if esperas_bot.activo():
-        return esperas_bot.otro_flujo(user_data, tipo)
-    try:
-        ud = user_data or {}
-        for k, v in ud.items():
-            if str(k).startswith(_PREFIJOS_OTRO_FLUJO) and v:
-                return True
-        return any(ud.get(k) is not None for k in _CLAVES_OTRO_FLUJO)
-    except Exception:
-        return False
+    no es de la reunión y sigue su camino. Lo decide esperas_bot.se_lo_queda, que conoce cada espera (B1.1: las auxiliares no
+    cuentan; las de solo foto, solo con `tipo="foto"`). B1.4: lo dirigido (`tipo` "jefe", "audio", "foto", o un link de noticia
+    en `texto` / `mensaje`) sigue a su destino aunque haya una pregunta abierta, salvo un reply a la pregunta (`mensaje`)."""
+    return esperas_bot.se_lo_queda(user_data, tipo, texto, mensaje)
 
 
 def es_solo_links(texto) -> bool:

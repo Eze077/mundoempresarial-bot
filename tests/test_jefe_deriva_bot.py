@@ -65,9 +65,11 @@ def test_sin_derivar_no_se_corre_nada(h):
 
 
 def test_en_medio_de_otro_flujo_el_link_queda_pendiente_y_se_dice(h):
+    """Otro flujo = una pregunta que pide un link (acá, la URL de una foto): el link sería su respuesta. Con una que pide un
+    texto, el link es una nota nueva y sigue (B1.4; el caso, en tests/test_ruteo_b1.py)."""
     link, corridos = _link()
     m = Msg("x")
-    run(B.derivar_links(m, Upd(m), Ctx({"awaiting_tweet_directiva": True}), [TWEET], link))
+    run(B.derivar_links(m, Upd(m), Ctx({"awaiting_img_url_for": 101}), [TWEET], link))
     assert corridos == [] and "quedó pendiente" in m.respuestas[0][0]
 
 

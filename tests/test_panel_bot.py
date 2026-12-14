@@ -135,9 +135,9 @@ def test_main_py_usa_pausado_en_todos_los_lugares_de_bot_paused():
     assert src.count("if _pausado():") == 6 and src.count("pausado=_pausado") == 4   # agenda, Jefe, entradas v2 y (B1.6) el
     # despachador de mensajes (mensajes_bot.registrar)
     assert 'CommandHandler("STOP", cmd_stop)' in src and 'CommandHandler("RESUME", cmd_resume)' in src
-    # el despacho de los botones del harness va ANTES del de h_bol_ (que contesta «botón viejo»)
+    # el despacho de los botones del harness (la rama de h_bol_, el «botón viejo» que iba después, se borró en B1.7)
     i = src.index('if query.data.startswith(("h_bv2_", "h_bhg_", "h_ea_")):')
-    assert i < src.index('if query.data.startswith("h_bol_"):') and "await _panel.boton_harness(query)" in src[i:i + 200]
+    assert '"h_bol_"' not in src and "await _panel.boton_harness(query)" in src[i:i + 200]
     # /estado y /pausa registrados, y sus botones juntados para ruteo_botones (B1.2), antes del handle_button general
     i_fin = src.index("_rb.registrar(app, _botones, handle_button)")
     assert src.index("_panel.registrar(app)") < src.index("_botones = dict(_panel.botones())") < i_fin

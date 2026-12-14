@@ -117,9 +117,11 @@ def test_nota_con_link_externo_va_al_camino_del_link_con_el_texto(monkeypatch):
 
 
 def test_nota_en_medio_de_otro_flujo_no_carga_nada(monkeypatch):
+    """Otro flujo = una pregunta que pide un link (acá, la URL de una foto): handle_link tomaría el de /nota como su
+    respuesta. Con una que pide un texto, el link es una nota nueva y se carga (B1.4; el caso, en tests/test_ruteo_b1.py)."""
     monkeypatch.setenv("MENU_V2", "1")
     reg = llamadas()
-    m = correr(MV.cmd_nota, "https://ejemplo.com/a", user_data={"awaiting_tweet_directiva": True})
+    m = correr(MV.cmd_nota, "https://ejemplo.com/a", user_data={"awaiting_img_url_for": 101})
     assert reg == [] and "otro paso" in m.enviados[0]
 
 

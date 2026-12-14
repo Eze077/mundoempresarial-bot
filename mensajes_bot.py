@@ -2,7 +2,7 @@
 """B1.6 (8/12/2026): los mensajes de Leo (texto, voz o audio, foto, documento, video) los reparte un despachador por tipo que
 recorre una lista declarada, en lugar de 15 handlers de PTB en el grupo 0 que se pasan el mensaje por adentro (`fallback`).
 
-Bandera B1_MENSAJES (comandos_menu.bandera, como las otras B1; en /etc/mundoempresarial-bot.env; sin variable = apagada). Se
+Bandera B1_MENSAJES (comandos_menu.bandera, como MENU_V2; en /etc/mundoempresarial-bot.env; sin variable = apagada). Se
 lee UNA vez, al arrancar (main), porque cambia el registro de handlers: cambiarla pide reiniciar el bot.
   · apagada: los registros y los `fallback` de siempre, exactamente como antes (main.py y los satélites no cambian de camino);
   · prendida:
@@ -17,8 +17,8 @@ LA LISTA (ORDEN), la misma para todos los tipos; cada tipo usa los pasos que tie
   reply     (texto) un reply al mensaje con el que el bot hizo la pregunta abierta (T2) → el camino de siempre: es su respuesta.
   dirigido  lo que es para el Jefe sin tener que escucharlo: un texto «Jefe, …» o un reply a un mensaje suyo, una foto con
             epígrafe «Jefe, …» (con su filtro de siempre: ni con la reunión abierta ni con su bandera apagada).
-  pregunta  lo que se queda lo que el bot tiene abierto (agenda_reunion_bot.en_otro_flujo, la regla de siempre con sus
-            banderas B1_ESPERAS y B1_DIRIGIDO) → el camino de siempre, donde lo toma esa pregunta.
+  pregunta  lo que se queda lo que el bot tiene abierto (agenda_reunion_bot.en_otro_flujo, la regla de siempre) → el
+            camino de siempre, donde lo toma esa pregunta.
   reunion   la reunión de agenda abierta: texto y voz.
   entradas  entradas v2: lo suelto (texto, nota de voz, foto, documento) y lo reenviado con links en el epígrafe.
   escucha   (voz) el Jefe escucha las notas de voz y los audios que nadie tomó, para ver si empiezan con «Jefe». Una voz no se

@@ -90,7 +90,7 @@ OCULTOS = [
 ]
 
 # Comandos que solo existen con su bandera prendida: con la bandera apagada no contestan y no se nombran en /help.
-SOLO_CON_BANDERA = {"nota": "MENU_V2", "propio": "MENU_V2", "guardados": "ENTRADAS_V2", "cancelar": "B1_ESPERAS_2"}
+SOLO_CON_BANDERA = {"nota": "MENU_V2", "propio": "MENU_V2", "guardados": "ENTRADAS_V2"}
 
 
 def _existe(cmd: str) -> bool:

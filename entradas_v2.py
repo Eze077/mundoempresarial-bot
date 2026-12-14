@@ -100,8 +100,8 @@ def _pausado() -> bool:
 
 
 def _otro_flujo(context, tipo="texto", texto=None) -> bool:
-    """`tipo="foto"` para una foto: con B1_ESPERAS, la espera de solo foto la frena a ella y a nada más (esperas_bot.py).
-    B1.4 (B1_DIRIGIDO): "audio" para voz, audio o video y `texto` para ver si es un link de noticia: lo dirigido sigue acá."""
+    """`tipo="foto"` para una foto: la espera de solo foto la frena a ella y a nada más (esperas_bot.py).
+    B1.4: "audio" para voz, audio o video y `texto` para ver si es un link de noticia: lo dirigido sigue acá."""
     return _AB.en_otro_flujo(getattr(context, "user_data", None), tipo, texto)
 
 

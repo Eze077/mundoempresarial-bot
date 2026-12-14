@@ -397,10 +397,11 @@ def test_integracion_con_el_harness_real_reinicio_incluido(tmp_path, monkeypatch
 
 # ══ segunda pasada ═══════════════════════════════════════════════════════════
 
+# B1.7 (14/12/2026): se fueron de la lista las siete claves del flujo de artículo viejo y del ECO (borradas del bot el
+# 18/11/2026), que solo contaban por el prefijo: en_otro_flujo le pregunta a esperas_bot, que conoce las esperas de verdad.
 @pytest.mark.parametrize("clave", [
     "waiting_for_frase_ht", "waiting_for_frase_custom_hour", "waiting_for_frase_sched_ht", "waiting_for_edit_title",
-    "waiting_for_new_source", "waiting_eco_title", "waiting_eco_bajada", "waiting_for_hashtags",
-    "waiting_for_edit_photo", "waiting_for_custom_hour", "waiting_for_manual_text", "waiting_for_pre_sched_ht", "waiting_for_title",
+    "waiting_for_new_source", "waiting_for_edit_photo",
     "awaiting_frase_header", "awaiting_nota_manual", "awaiting_ciclaje_n", "awaiting_vv_titulo", "awaiting_evt_insumos",
     "awaiting_tweet_directiva", "awaiting_evento_instr"])
 def test_cada_clave_de_otro_flujo_que_usa_handle_link_deja_pasar_el_mensaje(h, clave):
@@ -415,16 +416,6 @@ def test_cada_clave_de_otro_flujo_que_usa_handle_link_deja_pasar_el_mensaje(h, c
 def test_claves_exactas_de_otro_flujo(clave):
     assert B.en_otro_flujo({clave: {"x": 1}}) is True and B.en_otro_flujo({clave: 42}) is True
     assert B.en_otro_flujo({}) is False
-
-
-def test_las_claves_waiting_y_awaiting_del_main_estan_cubiertas():
-    """Cualquier clave `waiting*`/`awaiting*` que main.py use hoy o mañana queda cubierta por el prefijo."""
-    import re
-    raiz = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    fuentes = "\n".join(open(os.path.join(raiz, f), encoding="utf-8").read() for f in ("main.py", "esperas_texto.py"))   # B1.5
-    claves = set(re.findall(r'["\']((?:waiting|awaiting)[a-z_0-9]*)["\']', fuentes))
-    assert len(claves) > 55          # 59 desde B1.2 (se fueron las dos de 🕐 Reprogramar de /programadas)
-    assert all(B.en_otro_flujo({k: True}) for k in claves)
 
 
 def test_el_trabajo_largo_de_cerrar_va_aparte_despues_de_contestar_el_boton(h):

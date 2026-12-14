@@ -8,32 +8,32 @@ Arma la Application con el main() REAL (todos los registrar(), en su orden) sin 
   3. la matriz de 11 entradas × 6 estados: quién termina atendiendo cada mensaje, con la reunión, las entradas v2 y el Jefe
      corriendo de verdad, y los handlers de main.py, el Jefe, la reunión y la transcripción reemplazados por espías;
   4. la línea de medición de handle_link («B1: la espera X tomó un mensaje (link / texto / jefe)»), sin contenido ni ids;
-  5. los casos del punto 4 del relevamiento B1 como xfail(strict=True) con su número: se dan vuelta en B1.1-B1.4;
-  6. B1.1: toda espera de user_data está declarada en esperas_bot.py, y cada una en su lugar (texto, foto o auxiliar); con la
-     bandera B1_ESPERAS apagada todo lo de arriba queda igual, y prendida cambian solo las celdas de los casos 2 y 8;
-  7. B1.2: ruteo_botones.py tiene las mismas ramas que handle_button; con la bandera B1_BOTONES apagada ni una fila de la tabla
-     de botones cambia, y prendida solo pasan a «Ese botón ya no hace nada» (P4) las que caían al final o en un retirado;
+  5. los casos del punto 4 del relevamiento B1, con su número: los que arreglaron B1.1-B1.4, del lado de lo que tiene que
+     pasar; los que faltan (9 y 10, y 11 y 12 con B1_MENSAJES apagada), como xfail(strict=True);
+  6. B1.1: toda espera de user_data está declarada en esperas_bot.py, y cada una en su lugar (texto, foto o auxiliar); los ids
+     sueltos no son una espera (caso 2) y la espera de una foto frena solo fotos (caso 8);
+  7. B1.2: ruteo_botones.py tiene las mismas ramas que handle_button; un botón que llega a handle_button sin rama contesta
+     «Ese botón ya no hace nada» (P4) y el mensaje queda como está;
   8. B1.2 (la tabla): todos los botones se registran juntos, en el orden de ruteo_botones.TABLA y con handle_button al último;
      ningún prefijo pisa a otro, y un botón con el prefijo y otro formato sigue a handle_button como antes;
   9. B1.3: ninguna espera se escribe ni se saca a mano (todo pasa por esperas_bot.poner / sacar / una_sola);
- 10. B1.3 (b), bandera B1_ESPERAS_2: apagada, la matriz de 3 queda igual aunque cada mensaje pase por _solo_admin (grupo -1);
-     prendida, una pregunta a la vez (P1), vencimiento a los 30 minutos con aviso de una línea (P2), /cancelar, el reply a
+ 10. B1.3 (b): una pregunta a la vez (P1), vencimiento a los 30 minutos con aviso de una línea (P2), /cancelar, el reply a
      una pregunta va a esa pregunta (T2), los ids sueltos se borran (T1) y los modos ceden ante una pregunta más nueva (T3).
      Los dos casos de Leo del relevamiento, en seco, con los botones de verdad. El reloj de las esperas se mueve a mano.
- 11. B1.4, bandera B1_DIRIGIDO (necesita B1_ESPERAS_2): apagada, o prendida sin B1_ESPERAS_2, la matriz es la de antes en
-     cada combinación de B1_ESPERAS y B1_ESPERAS_2; prendida con B1_ESPERAS_2, con una pregunta abierta lo dirigido (un
-     «Jefe, …», un reply al Jefe, un audio, una foto, un link de noticia) va adonde iría sin la pregunta, y la pregunta sigue
-     abierta (MATRIZ_B1_DIRIGIDO); un reply a la pregunta es su respuesta. Las reglas (a) qué es un link de noticia y (b) qué
-     es para el Jefe, (c) lo que se quedan los modos y las preguntas de foto o audio, (d) una línea para lo dirigido que nadie
-     toma (una por álbum), y los dos casos de Leo, en seco, con los handlers de verdad.
+ 11. B1.4: con una pregunta abierta lo dirigido (un «Jefe, …», un reply al Jefe, un audio, una foto, un link de noticia) va
+     adonde iría sin la pregunta, y la pregunta sigue abierta (MATRIZ); un reply a la pregunta es su respuesta. Las reglas
+     (a) qué es un link de noticia y (b) qué es para el Jefe, (c) lo que se quedan los modos y las preguntas de foto o audio,
+     (d) una línea para lo dirigido que nadie toma (una por álbum), y los dos casos de Leo, en seco, con los handlers de verdad.
  12. B1.5: las ramas de las esperas de texto salieron de handle_link a esperas_texto.py (una función por espera, en el orden de
      siempre); main.py las ata a sus globals sin importar main. Lo que leía handle_link con ast (3, 4, 6) lo lee abierto: el
      `for` de las ramas se abre en sus cuerpos. La comparación con el handle_link de antes es tests/b15_mudanza.py.
  13. B1.6, bandera B1_MENSAJES: apagada, el registro de siempre; prendida, la guarda de los editados (T4) y 5 despachadores
      (mensajes_bot.py) en lugar de los 15 handlers de mensajes, cada uno con su lista declarada, y un comando que no existe
      contesta una línea (T5). Toda prueba de la mesa corre con la bandera apagada y prendida; prendida hace lo mismo que
-     apagada en cada combinación de B1_ESPERAS, B1_ESPERAS_2 y B1_DIRIGIDO, salvo dos diferencias declaradas. Los siete casos
-     de Leo de B1.6.
+     apagada, salvo dos diferencias declaradas. Los siete casos de Leo de B1.6.
+ 14. B1.7, el cierre: las banderas B1_ESPERAS, B1_BOTONES, B1_ESPERAS_2 y B1_DIRIGIDO quedaron fijas. El código del bot ya no
+     las lee y ponerlas en el entorno (en 0 o en 1) no cambia nada. Las pruebas de «apagada = como antes» de 5, 6, 7, 10 y 11
+     se fueron con el camino viejo; las de «prendida» quedaron, sin poner ninguna bandera.
 
 1 y 2 están en tests/ruteo_b1_esperado.txt. Si cambia a propósito: RUTEO_B1_REGENERAR=1 lo reescribe; el diff del archivo en el
 commit muestra qué cambió de dueño. Sin red, sin Telegram, sin harness (salvo la prueba que compara la lista fija con una copia
@@ -70,8 +70,8 @@ ESPERADO = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ruteo_b1_es
 CHAT = USUARIO = 1000001                      # inventados
 ID_JEFE = 900                                 # un mensaje del Jefe (el doble del harness lo reconoce)
 BANDERAS = {"AGENDA_REUNION": "1", "MENU_V2": "1", "ENTRADAS_V2": "1", "JEFE_DIRECTIVAS": "1"}   # producción, 30/11
-FINAL = "main.handle_button [FINAL «Error: no hay nota pendiente.»]"
-P4 = "main.handle_button [P4 «Ese botón ya no hace nada»: alerta, el mensaje queda]"       # B1.2, con B1_BOTONES
+P4 = "main.handle_button [P4 «Ese botón ya no hace nada»: alerta, el mensaje queda]"       # B1.2: el botón sin rama
+B1_FIJAS = ("B1_ESPERAS", "B1_BOTONES", "B1_ESPERAS_2", "B1_DIRIGIDO")                      # B1.7: el bot ya no las lee
 NS = types.SimpleNamespace
 
 
@@ -126,51 +126,26 @@ def test_el_bloqueo_de_red_actua():
     assert run(asyncio.sleep(0, result="ok")) == "ok"
 
 
-@pytest.fixture(autouse=True)
-def _sin_b1_esperas_2(monkeypatch):
-    """B1_ESPERAS_2 y B1_DIRIGIDO apagadas salvo en las pruebas que las prenden (las de 9 comparan poner / sacar con un dict)."""
-    monkeypatch.delenv(esperas_bot.BANDERA_2, raising=False)
-    monkeypatch.delenv(esperas_bot.BANDERA_3, raising=False)
-
-
 @pytest.fixture
 def main(monkeypatch):
     for k in ("TELEGRAM_TOKEN", "WP_USER", "WP_PASS"):
         monkeypatch.setenv(k, "falso")
     for k, v in BANDERAS.items():
         monkeypatch.setenv(k, v)
-    for k in ("PAUSA_GENERAL", "HARNESS_DIR", esperas_bot.BANDERA, RBT.BANDERA, mensajes_bot.BANDERA):    # B1_ESPERAS,
-        monkeypatch.delenv(k, raising=False)              # B1_BOTONES, B1_MENSAJES: apagadas; cada prueba prende las suyas
+    for k in ("PAUSA_GENERAL", "HARNESS_DIR", mensajes_bot.BANDERA) + B1_FIJAS:     # B1_MENSAJES apagada: la prende la prueba
+        monkeypatch.delenv(k, raising=False)              # que la quiere. Las fijas de B1.7, afuera (la sección 14 las pone)
     import main as m
     monkeypatch.setattr(m, "BOT_PAUSED", False)
     monkeypatch.setattr(m, "ADMIN_CHAT_ID", str(CHAT))     # handle_link no persiste nada
     return m
 
 
-BANDERA_B1 = [pytest.param(None, id="sin_B1_ESPERAS"), pytest.param("0", id="B1_ESPERAS=0"), pytest.param("1", id="B1_ESPERAS=1")]
-
-
 def poner(monkeypatch, nombre, valor):
-    """Las banderas B1 se leen en cada mensaje o botón (comandos_menu.bandera), no al registrar: se cambian con la app armada."""
+    """Una variable del entorno, puesta o sacada (None). B1_MENSAJES se lee al registrar: va antes de armar la app."""
     if valor is None:
         monkeypatch.delenv(nombre, raising=False)
     else:
         monkeypatch.setenv(nombre, valor)
-
-
-def bandera_b1(monkeypatch, valor):
-    poner(monkeypatch, esperas_bot.BANDERA, valor)
-
-
-def b1_dirigido(monkeypatch, valor="1"):
-    """B1_DIRIGIDO necesita B1_ESPERAS_2: «1» prende las dos (las pruebas de cada combinación la cambian después: _banderas)."""
-    poner(monkeypatch, esperas_bot.BANDERA_3, valor)
-    if valor == "1":
-        poner(monkeypatch, esperas_bot.BANDERA_2, "1")
-
-
-SIN_B1_DIRIGIDO = pytest.param(None, id="sin_B1_DIRIGIDO")
-CON_B1_DIRIGIDO = pytest.param("1", id="B1_DIRIGIDO=1")
 
 
 def armar(m, monkeypatch, **espias):
@@ -188,7 +163,7 @@ def armar(m, monkeypatch, **espias):
     monkeypatch.setattr(m, "_wait_for_lock_release", lambda *a, **k: None)
     monkeypatch.setattr(m, "_restore_scheduled_jobs", lambda app: None)
     monkeypatch.setattr(m._f1, "instalar_medicion_respuestas", lambda **k: None)
-    # B1.3: con B1_ESPERAS_2, main() envuelve los envíos de ExtBot (la clase, para todo el proceso): acá nunca.
+    # B1.3: main() envuelve los envíos de ExtBot (la clase, para todo el proceso): acá nunca.
     monkeypatch.setattr(esperas_bot, "instalar_anclas", espias.pop("instalar_anclas", lambda clase=None: False))
     for nombre, f in espias.items():
         monkeypatch.setattr(m, nombre, f)
@@ -269,8 +244,7 @@ def ramas_handle_button(fuente):
 
 
 def dueno_boton(app, ramas, valor):
-    """Quién atiende el botón. Con B1_BOTONES prendida (ruteo_botones.activo()), lo que en handle_button cae al final o en una
-    rama retirada es P4."""
+    """Quién atiende el botón. Lo que llega a handle_button y no tiene rama es P4 (lo contesta su entrada)."""
     q = CallbackQuery("1", User(USUARIO, "Operador", False), "1", data=valor)
     h = atiende(app, Update(1, callback_query=q))
     if h is None:
@@ -280,18 +254,17 @@ def dueno_boton(app, ramas, valor):
         h = app.handlers[0][-1]
     if quien(h) != "main.handle_button":
         return quien(h)
-    p4 = RBT.activo()
     for conds in ramas:
         for k, v in conds:
             if _coincide([(k, v)], valor):
-                return P4 if (p4 and v in RBT.RETIRADOS) else "main.handle_button [%s%s]" % (v, "…" if k == "*" else "")
-    return P4 if p4 else FINAL
+                return "main.handle_button [%s%s]" % (v, "…" if k == "*" else "")
+    return P4
 
 
 # Los que se arman en tiempo de ejecución y el AST no ve (leídos a mano): entradas_v2.ofrecer(antes=[(…, "gv2_n")]).
 EXTRA_BOT = ("gv2_n:{}",)
-# Los que el bot ya no arma pero pueden quedar en mensajes viejos del chat: los h_wp_ de /programadas (B1.2, P5) y los de
-# las ramas retiradas de handle_button (ruteo_botones.RETIRADOS).
+# Los que el bot ya no arma pero pueden quedar en mensajes viejos del chat: los h_wp_ de /programadas (B1.2, P5) y los de lo
+# retirado (la edición semanal vieja, el boletín viejo y las reglas de agentes), que tuvieron su rama en handle_button hasta B1.7.
 VIEJOS = ("h_wp_reschedule:{}", "h_wp_publish_now:{}", "h_wp_to_draft:{}", "h_ed_{}", "h_bol_{}", "h_agtrule_add:{}",
           "h_agtrule_skip:{}")
 
@@ -331,8 +304,8 @@ def _comparar(seccion, hoy):
             f.write("# B1.0: quién atiende hoy cada cosa. Lo controla tests/test_ruteo_b1.py; RUTEO_B1_REGENERAR=1 lo reescribe.\n"
                     "# [registro]: grupo, handler, filtro o patrón → función, en el orden de main() (en un grupo gana el primero).\n"
                     "# [botones]: quién arma el botón, su callback_data ({} = un valor) → quién lo atiende. En handle_button: la\n"
-                    "# primera rama de arriba cuya condición sobre query.data coincide (FINAL = ninguna). viejo = el bot ya no lo\n"
-                    "# arma, pero puede quedar en un mensaje viejo del chat. Con B1_BOTONES, FINAL y los retirados pasan a P4.\n")
+                    "# primera rama de arriba cuya condición sobre query.data coincide (P4 = ninguna: la alerta, y el mensaje\n"
+                    "# queda). viejo = el bot ya no lo arma, pero puede quedar en un mensaje viejo del chat.\n")
             for k in ("registro", "botones"):
                 if k in secs:
                     f.write("\n[%s]\n%s\n" % (k, "\n".join(secs[k])))
@@ -345,47 +318,25 @@ def _comparar(seccion, hoy):
 
 # ══ 1 y 2: registro y botones ═════════════════════════════════════════════════════════════════════════════════════════
 
-@pytest.mark.parametrize("bandera", BANDERA_B1)
-def test_registro_de_handlers(main, monkeypatch, bandera):
-    bandera_b1(monkeypatch, bandera)
+def test_registro_de_handlers(main, monkeypatch):
     app = armar(main, monkeypatch)
     hoy = ["%d %s" % (g, firma(h)) for g in sorted(app.handlers) for h in app.handlers[g]]
     _comparar("registro", hoy)
 
 
-@pytest.mark.parametrize("bandera", BANDERA_B1)
-def test_quien_atiende_cada_boton(main, monkeypatch, bandera):
-    bandera_b1(monkeypatch, bandera)
+def test_quien_atiende_cada_boton(main, monkeypatch):
     app = armar(main, monkeypatch)
     _comparar("botones", tabla_botones(app, _fuente_main()))
 
 
 def test_ningun_boton_del_bot_cae_al_final(main, monkeypatch):
-    """Desde B1.2 (P5) ningún botón que arma el bot cae al final: los que caen son del harness o de mensajes viejos."""
+    """Desde B1.2 (P5) ningún botón que arma el bot se queda sin rama: los que caen en P4 son del harness o de mensajes viejos
+    (todos los viejos: los h_wp_ de /programadas y, desde B1.7, los de lo retirado)."""
     app = armar(main, monkeypatch)
-    caen = sorted(f.split()[1] for f in tabla_botones(app, _fuente_main()) if f.startswith("bot") and f.endswith(FINAL))
-    assert caen == []
-
-
-def _con_p4(fila):
-    """Una fila de la tabla esperada como queda con B1_BOTONES: el final y los retirados de handle_button pasan a P4."""
-    origen, plantilla, dueno = fila.split(None, 2)
-    if dueno == FINAL or dueno in ["main.handle_button [%s…]" % r for r in RBT.RETIRADOS]:
-        dueno = P4
-    return "%-11s %-36s %s" % (origen, plantilla, dueno)
-
-
-@pytest.mark.parametrize("valor", [pytest.param("0", id="B1_BOTONES=0"), pytest.param("1", id="B1_BOTONES=1")])
-def test_quien_atiende_cada_boton_con_b1_botones(main, monkeypatch, valor):
-    """Comparación mecánica con tests/ruteo_b1_esperado.txt, fila por fila: apagada, ni una distinta; prendida, cambian solo las
-    que caían al final o en un retirado, y a P4. Los patrones de PTB no dependen de la bandera: cambia solo handle_button."""
-    poner(monkeypatch, RBT.BANDERA, valor)
-    app = armar(main, monkeypatch)
-    esperado = _secciones()["botones"]
-    hoy = tabla_botones(app, _fuente_main())
-    assert hoy == (esperado if valor == "0" else [_con_p4(f) for f in esperado])
-    if valor == "1":
-        assert sum(f.endswith(P4) for f in hoy) == sum(f.endswith(FINAL) for f in esperado) + len(VIEJOS) - 3
+    tabla = tabla_botones(app, _fuente_main())
+    assert sorted(f.split()[1] for f in tabla if f.startswith("bot") and f.endswith(P4)) == []
+    viejos = [f for f in tabla if f.startswith("viejo")]
+    assert len(viejos) == len(VIEJOS) and all(f.endswith(P4) for f in viejos)
 
 
 def test_lista_del_harness_al_dia():
@@ -500,41 +451,11 @@ ESTADOS = {
     "reunion": {},                                                      # la reunión de agenda abierta
 }
 
-# Hoy. «link:<clave>» = handle_link y esa espera se lo come; «📌» = entradas v2 ofrece guardarlo; «—» = ningún handler.
+# «link:<clave>» = handle_link y esa espera se lo come; «📌» = entradas v2 ofrece guardarlo; «—» = ningún handler.
+# B1.1: «sueltas» es igual a «nada» (caso 2: los ids sueltos no son una espera) y en «solo_foto» lo que no es una foto también
+# (caso 8: la espera de una foto frena solo fotos). B1.4: con el ✏️ Título abierto («espera») todo lo dirigido va adonde iría
+# sin la pregunta («nada»); el texto común sigue yendo a la pregunta (P3 a).
 MATRIZ = {
-    "texto":      ("📌", "link:awaiting_brief_title_for", "link", "link", "link:evento", "reunión"),
-    "link":       ("link", "link:awaiting_brief_title_for", "link", "link", "link:evento", "reunión"),
-    "jefe":       ("jefe", "link:awaiting_brief_title_for", "link", "link", "link:evento", "reunión"),
-    "reply_jefe": ("jefe", "link:awaiting_brief_title_for", "link", "link", "link:evento", "reunión"),
-    "voz_jefe":   ("jefe", "media", "media", "media", "media", "reunión"),
-    "voz":        ("jefe", "media", "media", "media", "media", "reunión"),
-    "audio":      ("📌", "media", "media", "media", "media", "reunión"),
-    "foto":       ("📌", "foto", "foto", "foto", "foto", "📌"),
-    "foto_jefe":  ("jefe", "foto", "foto", "foto", "foto", "foto"),
-    "pdf":        ("doc", "doc", "doc", "doc", "doc", "doc"),
-    "video":      ("📌", "media", "media", "media", "media", "📌"),
-}
-
-# B1.1, con B1_ESPERAS prendida. Cambian dos columnas y nada más: «sueltas» queda igual a «nada» (caso 2: los ids sueltos no
-# son una espera) y en «solo_foto» lo que no es una foto queda igual a «nada» (caso 8: la espera de una foto frena solo fotos).
-MATRIZ_B1_ESPERAS = {
-    "texto":      ("📌", "link:awaiting_brief_title_for", "📌", "📌", "link:evento", "reunión"),
-    "link":       ("link", "link:awaiting_brief_title_for", "link", "link", "link:evento", "reunión"),
-    "jefe":       ("jefe", "link:awaiting_brief_title_for", "jefe", "jefe", "link:evento", "reunión"),
-    "reply_jefe": ("jefe", "link:awaiting_brief_title_for", "jefe", "jefe", "link:evento", "reunión"),
-    "voz_jefe":   ("jefe", "media", "jefe", "jefe", "media", "reunión"),
-    "voz":        ("jefe", "media", "jefe", "jefe", "media", "reunión"),
-    "audio":      ("📌", "media", "📌", "📌", "media", "reunión"),
-    "foto":       ("📌", "foto", "📌", "foto", "foto", "📌"),
-    "foto_jefe":  ("jefe", "foto", "jefe", "foto", "foto", "foto"),
-    "pdf":        ("doc", "doc", "doc", "doc", "doc", "doc"),
-    "video":      ("📌", "media", "📌", "📌", "media", "📌"),
-}
-
-# B1.4, con B1_DIRIGIDO y B1_ESPERAS_2 prendidas (con B1_ESPERAS o sin ella: trae lo de B1.1). Sobre la de B1.1 cambia una
-# columna, la del ✏️ Título abierto: todo lo dirigido va adonde iría sin la pregunta («nada»); el texto común sigue yendo a la
-# pregunta (P3 a).
-MATRIZ_B1_DIRIGIDO = {
     "texto":      ("📌", "link:awaiting_brief_title_for", "📌", "📌", "link:evento", "reunión"),
     "link":       ("link", "link", "link", "link", "link:evento", "reunión"),
     "jefe":       ("jefe", "jefe", "jefe", "jefe", "link:evento", "reunión"),
@@ -648,10 +569,8 @@ def mesa(main, monkeypatch, mensajes):
 
     def esp(nombre):
         async def f(update, context, *a, **k):
-            if nombre == "link":
-                d = None
-                if esperas_bot.dirigido():          # B1.4: lo primero que hace handle_link (la prueba de 11 lo ata a main.py)
-                    d = esperas_bot.desvio(context.user_data, update.message.text.strip(), update.message)
+            if nombre == "link":                    # B1.4: lo primero que hace handle_link (la prueba de 11 lo ata a main.py)
+                d = esperas_bot.desvio(context.user_data, update.message.text.strip(), update.message)
                 clave = None if d else espera_que_toma(context.user_data, claves)
                 rastro.append(("link" if d[0] == "link" else "link [una línea: era para el Jefe]") if d
                               else "link:" + clave if clave else "link")
@@ -687,8 +606,8 @@ def mesa(main, monkeypatch, mensajes):
         t.app = armar(m, monkeypatch, **{k: v for k, v in espias.items() if k not in reales})
 
     def pasar(entrada, estado, user_data=None, entrar=False):
-        """`entrar`: antes, el grupo -1 de verdad (main._solo_admin, que con B1_ESPERAS_2 llama esperas_bot.al_entrar), en el
-        mismo toque (la misma tarea, como en PTB)."""
+        """`entrar`: antes, el grupo -1 de verdad (main._solo_admin, que llama esperas_bot.al_entrar), en el mismo toque (la
+        misma tarea, como en PTB)."""
         e = ENTRADAS[entrada] if isinstance(entrada, str) else entrada
         t.dice = e.get("dice", "")
         rastro.clear()
@@ -714,38 +633,27 @@ def mesa(main, monkeypatch, mensajes):
     return t
 
 
-@pytest.mark.parametrize("bandera,esperada", [pytest.param(None, MATRIZ, id="sin_B1_ESPERAS"),
-                                               pytest.param("0", MATRIZ, id="B1_ESPERAS=0"),
-                                               pytest.param("1", MATRIZ_B1_ESPERAS, id="B1_ESPERAS=1")])
-def test_matriz_de_entradas_por_estados(mesa, monkeypatch, bandera, esperada):
-    bandera_b1(monkeypatch, bandera)
+def test_matriz_de_entradas_por_estados(mesa):
     mesa.preparar()
     hoy = {ent: tuple(mesa.pasar(ent, est)[0] for est in ESTADOS) for ent in ENTRADAS}
-    assert hoy == esperada
+    assert hoy == MATRIZ
 
 
-def test_con_b1_esperas_cambian_solo_las_celdas_de_los_casos_2_y_8():
+def test_en_la_matriz_lo_suelto_no_frena_y_solo_el_texto_comun_va_a_la_pregunta():
+    """Lo que dejaron B1.1 y B1.4, dicho sobre la matriz: «sueltas» es igual a «nada» (caso 2) y, salvo para una foto,
+    «solo_foto» también (caso 8); con el ✏️ Título abierto, solo el texto común va a la pregunta (P3 a)."""
     cols = list(ESTADOS)
     for ent in ENTRADAS:
-        antes = dict(zip(cols, MATRIZ[ent]))
-        esperado = dict(antes, sueltas=antes["nada"])
-        if not ENTRADAS[ent].get("photo"):
-            esperado["solo_foto"] = antes["nada"]
-        assert dict(zip(cols, MATRIZ_B1_ESPERAS[ent])) == esperado, ent
-
-
-def test_con_b1_dirigido_cambia_solo_la_columna_de_la_pregunta_abierta_y_no_el_texto_comun():
-    cols = list(ESTADOS)
-    for ent in ENTRADAS:
-        antes = dict(zip(cols, MATRIZ_B1_ESPERAS[ent]))
-        esperado = dict(antes, espera=antes["espera"] if ent == "texto" else antes["nada"])
-        assert dict(zip(cols, MATRIZ_B1_DIRIGIDO[ent])) == esperado, ent
+        fila = dict(zip(cols, MATRIZ[ent]))
+        assert fila["sueltas"] == fila["nada"], ent
+        assert ENTRADAS[ent].get("photo") or fila["solo_foto"] == fila["nada"], ent
+        assert fila["espera"] == ("link:awaiting_brief_title_for" if ent == "texto" else fila["nada"]), ent
 
 
 # ══ 4: la línea de medición de handle_link ════════════════════════════════════════════════════════════════════════════
 
 def test_la_medicion_mira_las_esperas_en_el_orden_de_handle_link():
-    """esperas_bot.TEXTO (lo que mira la medición y, con B1_ESPERAS, en_otro_flujo) es lo que mira handle_link, en su orden.
+    """esperas_bot.TEXTO (lo que miran la medición y en_otro_flujo) es lo que mira handle_link, en su orden.
     OJO: claves_de_handle_link solo ve las sentencias de PRIMER nivel de handle_link (los `if` y las asignaciones de su cuerpo):
     una rama nueva metida dentro de un `try` o de un `if` anidado no la ve, y esta prueba no avisa. Los 52 fijos hacen que se
     note una rama que se agrega o se saca arriba; una clave nueva en cualquier lado la ataja la prueba de la sección 6 (toda
@@ -756,15 +664,36 @@ def test_la_medicion_mira_las_esperas_en_el_orden_de_handle_link():
     assert {k for k, no_none in claves if no_none} == set(esperas_bot.NO_ES_NONE)
 
 
-@pytest.mark.parametrize("texto,tipo", [("12:3x", "texto"), ("https://diario.ejemplo.com.ar/a", "link"), ("Jefe, mañana", "jefe")])
-def test_linea_de_medicion_sin_contenido_ni_ids(main, caplog, texto, tipo):
+@pytest.mark.parametrize("texto,linea,contesta,camino", [
+    ("12:3x", "B1: la espera awaiting_enc_hora tomó un mensaje (texto)",
+     ["Formato inválido. DD/MM HH:MM (o HH:MM para hoy):"], False),               # la espera hizo lo de siempre
+    ("https://diario.ejemplo.com.ar/a", "B1: un mensaje dirigido (link) pasó de largo la espera awaiting_enc_hora", [], True),
+    ("Jefe, mañana", "B1: un mensaje dirigido (jefe) pasó de largo la espera awaiting_enc_hora",
+     ["🧑‍💼 Eso era para el Jefe y no lo pudo tomar: no lo usé como la hora de la encuesta, que sigue esperando."], False)])
+def test_linea_de_medicion_sin_contenido_ni_ids(main, monkeypatch, caplog, texto, linea, contesta, camino):
+    """UNA línea por mensaje, sin el contenido ni ids: la de lo que la pregunta tomó (el texto común) o la de lo dirigido que
+    la pasó de largo (B1.4: un link de noticia, que sigue al camino del link, y un «Jefe, …» que llegó hasta handle_link)."""
+    caminos = []
+
+    async def link_camino(update, context, text_in):
+        caminos.append(text_in)
+    monkeypatch.setattr(main, "_link_camino", link_camino)
     msg = _Msg({"text": texto}, [])
-    with caplog.at_level(logging.INFO, logger=main.logger.name):
+    with caplog.at_level(logging.INFO):
         run(main.handle_link(NS(message=msg, effective_message=msg), NS(user_data={"awaiting_enc_hora": True}, chat_data={})))
     lineas = [r.getMessage() for r in caplog.records if r.getMessage().startswith("B1:")]
-    assert lineas == ["B1: la espera awaiting_enc_hora tomó un mensaje (%s)" % tipo]
+    assert lineas == [linea]
     assert texto not in lineas[0] and str(CHAT) not in lineas[0]
-    assert msg.enviados == ["Formato inválido. DD/MM HH:MM (o HH:MM para hoy):"]       # la espera hizo lo de siempre
+    assert msg.enviados == contesta and caminos == ([texto] if camino else [])
+
+
+@pytest.mark.parametrize("texto,tipo", [("12:3x", "texto"), ("https://diario.ejemplo.com.ar/a", "link"), ("Jefe, mañana", "jefe")])
+def test_la_medicion_dice_que_clase_de_mensaje_tomo_la_espera(main, caplog, texto, tipo):
+    """Un modo (/evento) se queda con todo: también con un link y con un «Jefe, …», y la línea lo dice."""
+    with caplog.at_level(logging.INFO, logger=main.logger.name):
+        main._b1_medir({"evento": {}}, texto)
+    lineas = [r.getMessage() for r in caplog.records if r.getMessage().startswith("B1:")]
+    assert lineas == ["B1: la espera evento tomó un mensaje (%s)" % tipo]
 
 
 @pytest.mark.parametrize("ud,clave", [
@@ -795,70 +724,45 @@ def _xf(caso, motivo):
     return pytest.mark.xfail(strict=True, raises=AssertionError, reason="caso %s: %s" % (caso, motivo))
 
 
-@pytest.mark.parametrize("dirigido", [
-    pytest.param(None, id="sin_B1_DIRIGIDO", marks=_xf(1, "con una espera abierta, los audios y las fotos no tienen respuesta")),
-    CON_B1_DIRIGIDO])                                                   # B1.4: dado vuelta con la bandera
 @pytest.mark.parametrize("entrada", ["voz", "foto"])
-def test_caso1_audio_y_foto_con_espera_abierta_tienen_respuesta(mesa, monkeypatch, entrada, dirigido):
+def test_caso1_audio_y_foto_con_espera_abierta_tienen_respuesta(mesa, entrada):
     """«📌» es entradas_v2.ofrecer (acá, un espía): siempre le contesta a Leo con su «¿Lo guardo?» (test_entradas_v2)."""
-    b1_dirigido(monkeypatch, dirigido)
     mesa.preparar(reales=("handle_evento_media", "handle_photo_message"))
     dueno, enviados, _ = mesa.pasar(entrada, "espera")
     assert enviados or dueno == "📌", "nadie le contestó a Leo"
 
 
-@pytest.mark.parametrize("dirigido", [
-    pytest.param(None, id="sin_B1_DIRIGIDO", marks=_xf(
-        "1 (nuevo, B1.0)", "con la reunión de agenda abierta, una foto con epígrafe «Jefe, …» no tiene respuesta: el Jefe se "
-        "corre por la reunión, entradas v2 la deja por el «Jefe» y handle_photo_message no tiene nada que hacer")),
-    CON_B1_DIRIGIDO])                                                   # B1.4: la regla del 30/11, una línea
-def test_caso1_foto_al_jefe_con_la_reunion_abierta_tiene_respuesta(mesa, monkeypatch, dirigido):
-    b1_dirigido(monkeypatch, dirigido)
+def test_caso1_foto_al_jefe_con_la_reunion_abierta_tiene_respuesta(mesa):
+    """Caso 1 (nuevo, B1.0): con la reunión de agenda abierta, una foto con epígrafe «Jefe, …» no tenía respuesta (el Jefe se
+    corre por la reunión, entradas v2 la deja por el «Jefe» y handle_photo_message no tenía nada que hacer). B1.4: la regla
+    del 30/11, una línea."""
     mesa.preparar(reales=("handle_photo_message",))
     _, enviados, _ = mesa.pasar("foto_jefe", "reunion")
     assert enviados, "nadie le contestó a Leo"
 
 
-@pytest.mark.parametrize("bandera", [
-    pytest.param(None, id="sin_B1_ESPERAS", marks=_xf(2, "tres claves auxiliares sueltas apagan al Jefe hasta el próximo reinicio")),
-    pytest.param("1", id="B1_ESPERAS=1")])                              # B1.1: dado vuelta con la bandera
-def test_caso2_claves_sueltas_no_apagan_al_jefe(mesa, monkeypatch, bandera):
-    bandera_b1(monkeypatch, bandera)
+def test_caso2_claves_sueltas_no_apagan_al_jefe(mesa):
+    """Caso 2: tres claves auxiliares sueltas apagaban al Jefe hasta el próximo reinicio (B1.1)."""
     mesa.preparar()
     assert mesa.pasar("jefe", "sueltas")[0] == "jefe"
 
 
-@pytest.mark.parametrize("dirigido", [
-    pytest.param(None, id="sin_B1_DIRIGIDO", marks=_xf(3, "una pregunta olvidada se come el link que sigue (P3 a: es una nota "
-                                                          "nueva)")),
-    CON_B1_DIRIGIDO])                                                   # B1.4: dado vuelta con la bandera
 @pytest.mark.parametrize("espera", ["awaiting_tweet_directiva", "awaiting_brief_title_for", "waiting_for_edit_title",
                                     "awaiting_ajuste"])
-def test_caso3_un_link_con_una_pregunta_abierta_es_nota_nueva(mesa, monkeypatch, espera, dirigido):
-    b1_dirigido(monkeypatch, dirigido)
+def test_caso3_un_link_con_una_pregunta_abierta_es_nota_nueva(mesa, espera):
+    """Caso 3: una pregunta olvidada se comía el link que seguía (B1.4, P3 a: es una nota nueva)."""
     mesa.preparar()
     assert mesa.pasar("link", "nada", user_data={espera: 101})[0] == "link"
 
 
-@pytest.mark.parametrize("dirigido", [
-    pytest.param(None, id="sin_B1_DIRIGIDO", marks=_xf("3b", "un «Jefe, …» con el ✏️ Título abierto queda como título de la "
-                                                             "nota")),
-    CON_B1_DIRIGIDO])                                                   # B1.4: dado vuelta con la bandera
-def test_caso3b_jefe_con_titulo_abierto_va_al_jefe(mesa, monkeypatch, dirigido):
-    b1_dirigido(monkeypatch, dirigido)
+def test_caso3b_jefe_con_titulo_abierto_va_al_jefe(mesa):
+    """Caso 3b: un «Jefe, …» con el ✏️ Título abierto quedaba como título de la nota (B1.4)."""
     mesa.preparar()
     assert mesa.pasar("jefe", "espera")[0] == "jefe"
 
 
-SIN_B1_ESPERAS_2 = pytest.param(None, id="sin_B1_ESPERAS_2")
-CON_B1_ESPERAS_2 = pytest.param("1", id="B1_ESPERAS_2=1")
-
-
-@pytest.mark.parametrize("bandera", [
-    pytest.param(None, id="sin_B1_ESPERAS_2", marks=_xf(4, "gana la pregunta más vieja, no la última")),
-    CON_B1_ESPERAS_2])                                                  # B1.3: dado vuelta con la bandera (P1)
-def test_caso4_gana_la_ultima_pregunta(mesa, monkeypatch, bandera):
-    poner(monkeypatch, esperas_bot.BANDERA_2, bandera)
+def test_caso4_gana_la_ultima_pregunta(mesa):
+    """Caso 4: ganaba la pregunta más vieja, no la última (B1.3, P1)."""
     mesa.preparar()
     ud = {}
     esperas_bot.poner(ud, "awaiting_ajuste", 7)                     # primero ✏️ Ajustar,
@@ -866,13 +770,8 @@ def test_caso4_gana_la_ultima_pregunta(mesa, monkeypatch, bandera):
     assert mesa.pasar("texto", "nada", user_data=ud, entrar=True)[0] == "link:awaiting_brief_title_for"
 
 
-@pytest.mark.parametrize("bandera", [
-    pytest.param(None, id="sin_B1_ESPERAS_2", marks=_xf("5 y 3e", "una espera no se puede cerrar: no hay /cancelar")),
-    CON_B1_ESPERAS_2])                                                  # B1.3: dado vuelta con la bandera (P2)
-def test_caso5_hay_cancelar(main, monkeypatch, bandera):
-    """Desde B1.3 /cancelar está registrado siempre (como /nota o /guardados): apagada no contesta ni cierra nada, como cuando
-    no existía. Por eso la prueba mira lo que hace, no si hay handler."""
-    poner(monkeypatch, esperas_bot.BANDERA_2, bandera)
+def test_caso5_hay_cancelar(main, monkeypatch):
+    """Casos 5 y 3e: una espera no se podía cerrar (B1.3, P2: /cancelar la cierra y lo dice)."""
     app = armar(main, monkeypatch)
     h = atiende(app, update_real({"text": "/cancelar"}))
     assert h is not None
@@ -912,41 +811,22 @@ def _por_la_app(app, data):
     return atiende(app, Update(1, callback_query=CallbackQuery("1", User(USUARIO, "Operador", False), "1", data=data)))
 
 
-SIN_B1_BOTONES = pytest.param(None, id="sin_B1_BOTONES")
-CON_B1_BOTONES = pytest.param("1", id="B1_BOTONES=1")
-
-
-@pytest.mark.parametrize("bandera", [
-    pytest.param(None, id="sin_B1_BOTONES", marks=_xf(6, "los tres botones de /programadas caen al final de handle_button y "
-                                                       "borran el panel")),
-    CON_B1_BOTONES])                                                    # B1.2: dado vuelta con la bandera
 @pytest.mark.parametrize("valor", ["h_wp_reschedule:1", "h_wp_publish_now:1", "h_wp_to_draft:1"])
-def test_caso6_botones_de_programadas_no_borran_el_panel(main, monkeypatch, bandera, valor):
-    """B1.2 (P5): el bot ya no los arma; uno que quedó en un mensaje viejo, con la bandera, avisa y el panel queda."""
-    poner(monkeypatch, RBT.BANDERA, bandera)
+def test_caso6_botones_de_programadas_no_borran_el_panel(main, monkeypatch, valor):
+    """Caso 6: los tres botones de /programadas caían al final de handle_button y borraban el panel. B1.2 (P5): el bot ya no
+    los arma; uno que quedó en un mensaje viejo avisa (P4) y el panel queda."""
     app = armar(main, monkeypatch)
     assert quien(_por_la_app(app, valor)) == "main.handle_button"
     assert _tocar(main.handle_button, valor).editado == []
 
 
-def test_hoy_el_final_de_handle_button_pisa_el_mensaje(main):
-    assert _tocar(main.handle_button, "zz_b1_sin_dueno:1").editado == ["Error: no hay nota pendiente."]
-
-
-@pytest.mark.parametrize("bandera", [
-    pytest.param(None, id="sin_B1_BOTONES", marks=_xf(7, "un botón sin dueño reemplaza el mensaje por «Error: no hay nota "
-                                                       "pendiente.»")),
-    CON_B1_BOTONES])                                                    # B1.2: dado vuelta con la bandera
-def test_caso7_boton_sin_dueno_no_pisa_el_mensaje(main, monkeypatch, bandera):
-    poner(monkeypatch, RBT.BANDERA, bandera)
+def test_caso7_boton_sin_dueno_no_pisa_el_mensaje(main):
+    """Caso 7: un botón sin dueño reemplazaba el mensaje por «Error: no hay nota pendiente.» (B1.2, P4)."""
     assert _tocar(main.handle_button, "zz_b1_sin_dueno:1").editado == []
 
 
-@pytest.mark.parametrize("bandera", [
-    pytest.param(None, id="sin_B1_ESPERAS", marks=_xf(8, "una espera de solo foto manda el «Jefe, …» a handle_link")),
-    pytest.param("1", id="B1_ESPERAS=1")])                              # B1.1: dado vuelta con la bandera
-def test_caso8_espera_de_foto_no_frena_al_jefe(mesa, monkeypatch, bandera):
-    bandera_b1(monkeypatch, bandera)
+def test_caso8_espera_de_foto_no_frena_al_jefe(mesa):
+    """Caso 8: una espera de solo foto mandaba el «Jefe, …» a handle_link (B1.1)."""
     mesa.preparar()
     assert mesa.pasar("jefe", "solo_foto")[0] == "jefe"
 
@@ -997,7 +877,6 @@ def test_caso12_comando_desconocido_tiene_respuesta(main, monkeypatch, valor):
 # ══ 6: B1.1, las esperas declaradas en un solo lugar (esperas_bot.py) ═════════════════════════════════════════════════════
 
 _ESPERA = re.compile(r"^(?:awaiting|waiting)\w*$")
-_PREFIJOS_VIEJOS = {"awaiting", "waiting"}          # la regla de agenda_reunion_bot (B1_ESPERAS apagada): no son claves
 
 
 def _arboles_del_bot():
@@ -1034,7 +913,7 @@ def _declaradas():
 def test_toda_espera_del_codigo_esta_declarada():
     lits, prefijos = literales_del_bot()
     decl = set(_declaradas())
-    sin_declarar = sorted(k for k in lits if _ESPERA.match(k) and k not in decl | _PREFIJOS_VIEJOS)
+    sin_declarar = sorted(k for k in lits if _ESPERA.match(k) and k not in decl)
     assert sin_declarar == [], "declarala en esperas_bot.py (TEXTO, FOTO o AUXILIARES): %s" % sin_declarar
     assert prefijos == {"awaiting_vv_", "awaiting_efem_"}
     assert all(any(k.startswith(p) for k in esperas_bot.TEXTO) for p in prefijos)
@@ -1080,41 +959,19 @@ def test_que_toma_es_la_misma_espera_que_handle_link(ud, clave):
     assert esperas_bot.que_toma(ud) == clave == espera_que_toma(ud or {}, claves_de_handle_link(_fuente_main()))
 
 
-# ── B1.1: la bandera B1_ESPERAS ────────────────────────────────────────────────────────────────────────────────────────────
+# ── B1.1: en_otro_flujo le pregunta a esperas_bot ──────────────────────────────────────────────────────────────────────────
 
-def _regla_de_prefijo(user_data):
-    """agenda_reunion_bot.en_otro_flujo de antes de B1.1, copiada tal cual: la referencia de «apagada = igual que antes»."""
-    ud = user_data or {}
-    for k, v in ud.items():
-        if str(k).startswith(("awaiting", "waiting")) and v:
-            return True
-    return any(ud.get(k) is not None for k in ("evento", "input_evento", "edito_rename_id", "edito_add_tema", "awaiting_ln_feedback"))
-
-
-def _muestras():
-    valores = (True, 7, "x", {}, 0, False, None)
-    claves = _declaradas() + ["awaiting_x", "waiting_algo", "frase_pending"]
-    sueltas = {"awaiting_kw_panel_msg_id": 501, "awaiting_kw_panel_chat_id": CHAT, "awaiting_kw_prompt_msg_id": 502}
-    return [None, {}, sueltas, dict(sueltas, awaiting_enc_foto=True)] + [{k: v} for k in claves for v in valores]
-
-
-@pytest.mark.parametrize("bandera", [None, "0", "no", "apagada"])
-def test_apagada_en_otro_flujo_es_la_regla_de_siempre(monkeypatch, bandera):
+def test_en_otro_flujo_pregunta_a_esperas_bot():
     import agenda_reunion_bot as AB
-    bandera_b1(monkeypatch, bandera)
-    for ud in _muestras():
-        regla = _regla_de_prefijo(ud)
-        assert AB.en_otro_flujo(ud) is regla and AB.en_otro_flujo(ud, "texto") is regla and AB.en_otro_flujo(ud, "foto") is regla, ud
-
-
-def test_prendida_en_otro_flujo_pregunta_a_esperas_bot(monkeypatch):
-    import agenda_reunion_bot as AB
-    bandera_b1(monkeypatch, "1")
-    for k in esperas_bot.TEXTO:                                 # las de texto y los modos: frenan todo, como siempre
-        v = 0 if k in esperas_bot.NO_ES_NONE else True
-        assert AB.en_otro_flujo({k: v}) is True and AB.en_otro_flujo({k: v}, "foto") is True, k
-    for k in esperas_bot.FOTO:                                  # las de solo foto: solo a una foto
+    E = esperas_bot
+    for k in E.TEXTO:                                           # las de texto y los modos se quedan con un texto; con una foto
+        v = 0 if k in E.NO_ES_NONE else True                    # o un audio, solo los modos y las que piden eso (B1.4)
+        assert AB.en_otro_flujo({k: v}) is True, k
+        assert AB.en_otro_flujo({k: v}, "foto") is (k in E.TOMAN_FOTO), k
+        assert AB.en_otro_flujo({k: v}, "audio") is (k in E.TOMAN_AUDIO), k
+    for k in E.FOTO:                                            # las de solo foto: solo a una foto
         assert AB.en_otro_flujo({k: True}) is False and AB.en_otro_flujo({k: True}, "foto") is True, k
+        assert AB.en_otro_flujo({k: True}, "audio") is False, k
     for k in _auxiliares() + ["awaiting_x", "frase_pending"]:  # los ids sueltos (y lo no declarado, que la sección 6 no deja)
         assert AB.en_otro_flujo({k: 501}) is False and AB.en_otro_flujo({k: 501}, "foto") is False, k
     assert AB.en_otro_flujo({"waiting_for_new_source": False}) is False and AB.en_otro_flujo(None, "foto") is False
@@ -1123,24 +980,19 @@ def test_prendida_en_otro_flujo_pregunta_a_esperas_bot(monkeypatch):
 FOTO_REENVIADA = {"photo": True, "caption": "mirá https://diario.ejemplo.com.ar/economia/nota-123", "reenviado": True}
 
 
-@pytest.mark.parametrize("bandera", BANDERA_B1)
-def test_la_espera_de_foto_sigue_tomando_las_fotos(mesa, monkeypatch, bandera, mensajes):
-    """Con o sin la bandera, una foto (suelta, para el Jefe o reenviada con un link en el epígrafe) con la portada de una
-    encuesta pedida va a handle_photo_message, que es la que la espera. (B1.6: con B1_MENSAJES la toma el despachador.)"""
-    bandera_b1(monkeypatch, bandera)
+def test_la_espera_de_foto_sigue_tomando_las_fotos(mesa, mensajes):
+    """Una foto (suelta, para el Jefe o reenviada con un link en el epígrafe) con la portada de una encuesta pedida va a
+    handle_photo_message, que es la que la espera. (B1.6: con B1_MENSAJES la toma el despachador.)"""
     mesa.preparar()
     assert quien(atiende(mesa.app, update_real(FOTO_REENVIADA))) == \
         ("mensajes_bot.despachar_foto" if mensajes else "entradas_v2.h_reenviado_con_caption")
     assert [mesa.pasar(e, "solo_foto")[0] for e in ("foto", "foto_jefe", FOTO_REENVIADA)] == ["foto"] * 3
 
 
-def test_con_b1_esperas_la_voz_con_la_espera_de_foto_va_al_jefe(mesa, monkeypatch):
-    """Arreglo de B1.1 que no estaba en la lista del punto 4 (es el caso 8 con una nota de voz): hoy se pierde en
-    handle_evento_media, que no contesta."""
+def test_la_voz_con_la_espera_de_foto_va_al_jefe(mesa):
+    """Arreglo de B1.1 que no estaba en la lista del punto 4 (es el caso 8 con una nota de voz): antes se perdía en
+    handle_evento_media, que no contestaba."""
     mesa.preparar(reales=("handle_evento_media",))
-    _, enviados, _ = mesa.pasar("voz", "solo_foto")
-    assert enviados == []
-    bandera_b1(monkeypatch, "1")
     assert mesa.pasar("voz", "solo_foto")[0] == "jefe"
 
 
@@ -1174,13 +1026,11 @@ def _boton_de_verdad(app, data, ctx, tg):
     assert not [r for r in q.respuestas if r and "Error" in r], q.respuestas
 
 
-@pytest.mark.parametrize("bandera", BANDERA_B1)
-def test_caso_de_leo_ajustar_etiquetas_volver_y_jefe(mesa, monkeypatch, harness_real, bandera):
+def test_caso_de_leo_ajustar_etiquetas_volver_y_jefe(mesa, monkeypatch, harness_real):
     """El caso que Leo prueba en seco, con los botones de verdad (main.handle_button sobre el broker de la copia del harness):
-    «✏️ Ajustar etiquetas», y sin escribir nada «↩ Volver» del panel. Quedan tres ids sueltos en user_data. Sin la bandera, el
-    «Jefe, hoy nada de Milei» que sigue cae en handle_link («No encontré un link»), como hoy; con B1_ESPERAS, lo atiende el Jefe."""
+    «✏️ Ajustar etiquetas», y sin escribir nada «↩ Volver» del panel. Quedan tres ids sueltos en user_data. Antes de B1.1, el
+    «Jefe, hoy nada de Milei» que sigue caía en handle_link («No encontré un link»); ahora lo atiende el Jefe."""
     import notas_harness
-    bandera_b1(monkeypatch, bandera)
     mesa.preparar(reales=("handle_link",))
     monkeypatch.setattr(notas_harness, "_BROKER", harness_real.broker)
     cur = types.ModuleType("agents.curador")                    # el curador de verdad es del harness: acá, la tarjeta
@@ -1195,13 +1045,11 @@ def test_caso_de_leo_ajustar_etiquetas_volver_y_jefe(mesa, monkeypatch, harness_
     _boton_de_verdad(mesa.app, "h_cur_kw_add:%d" % jid, ctx, tg)
     assert ud.get("awaiting_kw_for") == jid
     _boton_de_verdad(mesa.app, "h_cur_volver:%d" % jid, ctx, tg)
-    assert sorted(ud) == sorted(esperas_bot.AUXILIARES["awaiting_kw_for"])      # sin espera, con los tres ids
+    sueltas = sorted(k for k in ud if k != esperas_bot.REGISTRO)
+    assert sueltas == sorted(esperas_bot.AUXILIARES["awaiting_kw_for"])          # sin espera, con los tres ids
     assert tg.salida[-1].startswith("<b>Una nota de prueba</b>")                 # la tarjeta volvió
     dueno, enviados, _ = mesa.pasar("jefe", "nada", user_data=ud)
-    if bandera == "1":
-        assert (dueno, enviados) == ("jefe", [])
-    else:
-        assert enviados == ["No encontré un link en el mensaje. Mandame una URL (http/https)."]
+    assert (dueno, enviados) == ("jefe", [])
 
 
 # ══ 7: B1.2, los botones: las ramas de handle_button declaradas (ruteo_botones.py) y el botón sin dueño ══════════════════
@@ -1213,10 +1061,9 @@ def _ramas_planas():
 
 def test_ruteo_botones_tiene_las_ramas_de_handle_button():
     ramas, exactos, prefijos = _ramas_planas()
-    assert len(ramas) == 63
+    assert len(ramas) == 60                                     # 63 hasta B1.7, que borró las tres de lo retirado
     assert set(RBT.EXACTOS) == exactos
     assert set(RBT.PREFIJOS) == prefijos and len(RBT.PREFIJOS) == len(prefijos)
-    assert set(RBT.RETIRADOS) <= prefijos
 
 
 def _sin_try(cuerpo):
@@ -1243,20 +1090,18 @@ def test_handle_button_es_solo_ramas_sobre_query_data():
                 otras.append(ast.unparse(st.test))
             assert not st.orelse or (len(st.orelse) == 1 and isinstance(st.orelse[0], ast.If)), st.lineno   # sin else suelto
             st = st.orelse[0] if st.orelse else None
-    assert otras == ["_rb.activo() and (not _rb.tiene_rama(query.data))", "_rb.activo()"]     # la entrada y el final de B1.2
-    assert sueltas == ["query = update.callback_query", "await query.answer()",
-                       "logger.info('botón sin handler: %s', (query.data or '')[:30])",
-                       "await query.edit_message_text('Error: no hay nota pendiente.')"]
+    assert otras == ["not _rb.tiene_rama(query.data)"]                                         # la entrada de B1.2 (P4)
+    assert sueltas == ["query = update.callback_query", "await query.answer()", "await _rb.sin_dueno(query)"]
 
 
 def test_tiene_rama_es_el_modelo(main, monkeypatch):
-    """Para cada callback_data de la tabla (y unos raros): tiene rama ⇔ el modelo no lo manda al final ni a un retirado."""
+    """Para cada callback_data de la tabla (y unos raros): tiene rama ⇔ el modelo no lo manda a P4."""
     ramas, _, _ = _ramas_planas()
     valores = [f.split()[1].replace("{}", "20261207") for f in _secciones()["botones"]]
     valores += ["", "pip_", "pip_close ", "h_cola", "enc_tg:1", "frase_toggle_x", "h_ed_", "h_agtrule_add", "jv_x:1"]
     for v in valores:
         modelo = next((w for c in ramas for k, w in c if _coincide([(k, w)], v)), None)
-        assert RBT.tiene_rama(v) is (modelo is not None and modelo not in RBT.RETIRADOS), v
+        assert RBT.tiene_rama(v) is (modelo is not None), v
     assert RBT.tiene_rama(None) is False
 
 
@@ -1265,25 +1110,12 @@ SIN_DUENO = ["zz_b1_sin_dueno:1", "h_wp_reschedule:101", "h_wp_publish_now:101",
 
 
 @pytest.mark.parametrize("data", SIN_DUENO)
-def test_con_b1_botones_el_boton_sin_dueno_avisa_una_vez_y_no_toca_el_mensaje(main, monkeypatch, data):
-    poner(monkeypatch, RBT.BANDERA, "1")
+def test_el_boton_sin_dueno_avisa_una_vez_y_no_toca_el_mensaje(main, data):
     q = _tocar(main.handle_button, data)
     assert (q.editado, q.borrado, q.respuestas) == ([], [], [(RBT.ALERTA, True)])
 
 
-@pytest.mark.parametrize("bandera", [SIN_B1_BOTONES, pytest.param("0", id="B1_BOTONES=0")])
-@pytest.mark.parametrize("data,hoy", [
-    ("zz_b1_sin_dueno:1", "Error: no hay nota pendiente."), ("h_wp_reschedule:101", "Error: no hay nota pendiente."),
-    ("h_coti301:aplicar", "Error: no hay nota pendiente."), ("h_ed_ok:5", "Este botón ya no funciona"),
-    ("h_bol_enviar:3", "Este botón es del esquema viejo"), ("h_agtrule_add:7", "ℹ️ <b>Este mecanismo se retiró (13/8).</b>")])
-def test_sin_b1_botones_el_final_y_los_retirados_como_siempre(main, monkeypatch, bandera, data, hoy):
-    poner(monkeypatch, RBT.BANDERA, bandera)
-    q = _tocar(main.handle_button, data)
-    assert q.respuestas == [(None, False)] and len(q.editado) == 1 and q.editado[0].startswith(hoy)
-
-
-def test_con_b1_botones_un_boton_con_rama_sigue_igual(main, monkeypatch):
-    poner(monkeypatch, RBT.BANDERA, "1")
+def test_un_boton_con_rama_sigue_igual(main):
     q = _tocar(main.handle_button, "pip_close")                 # su rama: borra el panel y contesta
     assert q.borrado == [True] and q.respuestas[0] == (None, False) and (RBT.ALERTA, True) not in q.respuestas
 
@@ -1294,7 +1126,7 @@ def test_p5_el_bot_ya_no_arma_los_botones_h_wp():
 
 
 def test_p5_programadas_muestra_lo_de_la_web_sin_botones(main, monkeypatch):
-    """/programadas: la nota del harness con ✏️ y ❌, la programada en la web solo para ver (con la bandera o sin ella)."""
+    """/programadas: la nota del harness con ✏️ y ❌, la programada en la web solo para ver."""
     cfg = types.ModuleType("config")
     cfg.WP_URL, cfg.WP_USER, cfg.WP_PASS = "https://wp.ejemplo.invalid", "usuario", "clave-falsa"
     monkeypatch.setitem(sys.modules, "config", cfg)
@@ -1312,22 +1144,16 @@ def test_p5_programadas_muestra_lo_de_la_web_sin_botones(main, monkeypatch):
     assert datos == ["h_cola_back:101", "h_cola_cancel_job:101", "h_cola_ver_programadas", "pip_close"]
 
 
-@pytest.mark.parametrize("bandera", [SIN_B1_BOTONES, CON_B1_BOTONES])
-def test_caso_de_leo_botones_viejos_y_raros(main, monkeypatch, bandera):
+def test_caso_de_leo_botones_viejos_y_raros(main, monkeypatch):
     """En seco, por la app: 🕐 de un /programadas viejo, un botón viejo h_ed_ y un jcr_ con formato raro (desde la tabla lo
-    toma el ^jcr_ de ruteo_botones, que no ve su formato y lo pasa a handle_button). Con B1_BOTONES: la alerta y el mensaje
-    intacto; sin ella, el mensaje se reemplaza, como hoy."""
-    poner(monkeypatch, RBT.BANDERA, bandera)
+    toma el ^jcr_ de ruteo_botones, que no ve su formato y lo pasa a handle_button): la alerta y el mensaje intacto."""
     app = armar(main, monkeypatch)
     for data, dueno in (("h_wp_reschedule:101", "main.handle_button"), ("h_ed_ok:5", "main.handle_button"),
                         ("jcr_ok:abc", "jefe_criterio_bot.hacer_handler_boton.handle")):
         h = _por_la_app(app, data)
         assert quien(h) == dueno, data
         q = _tocar(h.callback, data)
-        if bandera:
-            assert (q.editado, q.borrado, q.respuestas) == ([], [], [(RBT.ALERTA, True)]), data
-        else:
-            assert len(q.editado) == 1, data
+        assert (q.editado, q.borrado, q.respuestas) == ([], [], [(RBT.ALERTA, True)]), data
 
 
 # ══ 8: B1.2 (b), la tabla: los botones se registran juntos, en orden, y handle_button al último ════════════════════════
@@ -1356,19 +1182,14 @@ def test_ningun_prefijo_de_la_tabla_pisa_a_otro_ni_a_una_rama_de_handle_button()
 FORMATO_RARO = ["gv2_g:x", "jen_borrar:1", "jcr_ok:abc", "ortit:abc", "fpd_si:", "pfc_ok:1", "h_coti_salto:BLUE:1", "h_rad_si:"]
 
 
-@pytest.mark.parametrize("bandera", [SIN_B1_BOTONES, CON_B1_BOTONES])
 @pytest.mark.parametrize("valor", FORMATO_RARO)
-def test_con_el_prefijo_y_otro_formato_sigue_a_handle_button(main, monkeypatch, bandera, valor):
-    poner(monkeypatch, RBT.BANDERA, bandera)
+def test_con_el_prefijo_y_otro_formato_sigue_a_handle_button(main, monkeypatch, valor):
     app = armar(main, monkeypatch)
     h = _por_la_app(app, valor)
     assert h is not app.handlers[0][-1] and h.callback.formato is not None and not h.callback.formato.match(valor)
-    assert dueno_boton(app, ramas_handle_button(_fuente_main()), valor) == (P4 if bandera else FINAL)
+    assert dueno_boton(app, ramas_handle_button(_fuente_main()), valor) == P4
     q = _tocar(h.callback, valor)                                     # de verdad: el envoltorio y después handle_button
-    if bandera:
-        assert (q.editado, q.borrado, q.respuestas) == ([], [], [(RBT.ALERTA, True)])
-    else:
-        assert q.editado == ["Error: no hay nota pendiente."] and q.borrado == []
+    assert (q.editado, q.borrado, q.respuestas) == ([], [], [(RBT.ALERTA, True)])
 
 
 def test_con_formato_reparte_entre_el_dueno_y_el_final():
@@ -1448,11 +1269,12 @@ def test_las_tres_familias_usan_una_sola():
 
 @pytest.mark.parametrize("ud,args", [({}, ("awaiting_enc_hora", True)), ({"awaiting_kw_for": 1}, ("awaiting_kw_for", 2)),
                                      ({}, ("evento", {})), ({}, ("awaiting_ln_feedback", 0))])
-def test_poner_es_asignar(ud, args):
+def test_poner_deja_el_valor_en_user_data(ud, args):
+    """Lo que ve el handler que la lee: la clave con su valor (lo demás es el registro, que es de esperas_bot)."""
     a, b = dict(ud), dict(ud)
     esperas_bot.poner(a, *args)
     b[args[0]] = args[1]
-    assert a == b
+    assert a.pop(esperas_bot.REGISTRO)["entradas"] and a == b
 
 
 @pytest.mark.parametrize("ud,args", [({"awaiting_enc_hora": True}, ("awaiting_enc_hora",)), ({}, ("awaiting_enc_hora", None)),
@@ -1467,26 +1289,20 @@ def test_sacar_sin_defecto_y_sin_la_clave_es_keyerror_como_pop():
         esperas_bot.sacar({}, "awaiting_manual_harness_title")
 
 
-def test_una_sola_es_lo_que_hacian_los_helpers():
+def test_una_sola_cierra_la_familia_y_abre_una():
+    """Lo que hacían _efem_espera, _nm_espera y _vv_espera: cerrar todas las de la familia y abrir una (o ninguna). La que se
+    abre es una pregunta nueva: la que estaba abierta fuera de la familia (el ajuste) se duerme (P1)."""
     fam = ("awaiting_efem_nombre", "awaiting_efem_fecha", "awaiting_efem_angulo", "awaiting_efem_segmento")
     for clave in (None, "", "awaiting_efem_fecha"):
         ud = {"awaiting_efem_nombre": True, "awaiting_efem_segmento": True, "efem": {"x": 1}, "awaiting_ajuste": 7}
-        viejo = dict(ud)
-        for f in fam:                                 # el cuerpo de _efem_espera antes de B1.3, tal cual
-            viejo.pop(f, None)
-        if clave:
-            viejo[clave] = True
         esperas_bot.una_sola(ud, fam, clave)
-        assert ud == viejo, clave
+        ud.pop(esperas_bot.REGISTRO, None)
+        assert ud == ({"efem": {"x": 1}, clave: True} if clave else {"efem": {"x": 1}, "awaiting_ajuste": 7}), clave
 
 
-# ══ 10: B1.3 (b), bandera B1_ESPERAS_2: una pregunta a la vez ═══════════════════════════════════════════════════════════════
+# ══ 10: B1.3 (b), una pregunta a la vez ════════════════════════════════════════════════════════════════════════════════════
 
 _INSTALAR_ANCLAS = esperas_bot.instalar_anclas
-
-
-def b1_esperas_2(monkeypatch, valor="1"):
-    poner(monkeypatch, esperas_bot.BANDERA_2, valor)
 
 
 @pytest.fixture
@@ -1601,55 +1417,20 @@ def _harness_de_mentira(monkeypatch, m):
 AVISO = "⏱ Lo que te pedí (%s) venció: tu mensaje sigue por el camino normal."
 
 
-# ── apagada = como hoy ────────────────────────────────────────────────────────────────────────────────────────────────────
+# ── el arranque ───────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-@pytest.mark.parametrize("bandera_2", [SIN_B1_ESPERAS_2, pytest.param("0", id="B1_ESPERAS_2=0")])
-@pytest.mark.parametrize("bandera,esperada", [pytest.param(None, MATRIZ, id="sin_B1_ESPERAS"),
-                                               pytest.param("0", MATRIZ, id="B1_ESPERAS=0"),
-                                               pytest.param("1", MATRIZ_B1_ESPERAS, id="B1_ESPERAS=1")])
-def test_apagada_la_matriz_es_la_de_hoy_aunque_pase_por_solo_admin(mesa, monkeypatch, bandera_2, bandera, esperada):
-    """APAGADA = la conducta de hoy, con B1_ESPERAS prendida y apagada: cada mensaje pasa antes por el grupo -1 de verdad
-    (_solo_admin, que llama esperas_bot.al_entrar) y la matriz de 3 es la misma; user_data no se toca."""
-    b1_esperas_2(monkeypatch, bandera_2)
-    bandera_b1(monkeypatch, bandera)
-    mesa.preparar()
-    assert _matriz(mesa, entrar=True) == esperada
-    for est in ESTADOS:
-        ud = {k: (dict(v) if isinstance(v, dict) else v) for k, v in ESTADOS[est].items()}
-        mesa.pasar("texto", est, user_data=ud, entrar=True)
-        assert ud == ESTADOS[est], est
-
-
-@pytest.mark.parametrize("bandera", [None, "0"])
-def test_apagada_poner_sacar_y_cancelar_no_hacen_nada_nuevo(main, monkeypatch, reloj, bandera):
-    b1_esperas_2(monkeypatch, bandera)
-    ud = {}
-    _un_toque(ud, lambda: [esperas_bot.poner(ud, "awaiting_ajuste", 7), esperas_bot.poner(ud, "awaiting_brief_title_for", 101)],
-              boton=77)
-    reloj.pasar(90)
-    assert _un_toque(ud) == [] and ud == {"awaiting_ajuste": 7, "awaiting_brief_title_for": 101}
-    assert esperas_bot.cede({"evento": {}, "awaiting_brief_title_for": 1}, "evento") is False
-    enviados = []
-    run(esperas_bot.cmd_cancelar(NS(message=_Msg({"text": "/cancelar"}, enviados)), NS(user_data=ud)))
-    assert enviados == [] and ud == {"awaiting_ajuste": 7, "awaiting_brief_title_for": 101}
-    assert "/cancelar" not in __import__("comandos_menu").texto_ayuda()
-
-
-@pytest.mark.parametrize("bandera", [None, "1"])
-def test_main_envuelve_los_envios_solo_con_la_bandera(main, monkeypatch, bandera):
+def test_main_envuelve_los_envios_al_arrancar(main, monkeypatch):
     llamadas = []
-    b1_esperas_2(monkeypatch, bandera)
     app = armar(main, monkeypatch, instalar_anclas=lambda clase=None: llamadas.append(clase))
-    assert llamadas == ([None] if bandera else [])
+    assert llamadas == [None]
     assert app.persistence is None          # user_data vive en memoria: un reinicio cierra todas las preguntas (como siempre)
 
 
 def test_si_envolver_los_envios_falla_el_bot_arranca_igual(main, monkeypatch, caplog):
-    """Con la bandera prendida, si instalar_anclas lanza al arrancar, main() sigue (sin anclas: un reply a una pregunta vieja
-    no la despierta) y queda un warning sin datos de nadie. El registro de handlers es el de siempre."""
+    """Si instalar_anclas lanza al arrancar, main() sigue (sin anclas: un reply a una pregunta vieja no la despierta) y queda
+    un warning sin datos de nadie. El registro de handlers es el de siempre."""
     def rompe(clase=None):
         raise RuntimeError("PTB cambió")
-    b1_esperas_2(monkeypatch)
     with caplog.at_level(logging.WARNING, logger=main.logger.name):
         app = armar(main, monkeypatch, instalar_anclas=rompe)
     assert ["esperas: sin anclas de reply (RuntimeError)"] == [r.getMessage() for r in caplog.records
@@ -1666,21 +1447,7 @@ def test_si_al_entrar_falla_el_mensaje_sigue(main, monkeypatch):
     assert run(main._solo_admin(NS(message=msg, effective_user=msg.from_user, callback_query=None), NS(user_data={}))) is None
 
 
-# ── prendida: la matriz, la declaración ───────────────────────────────────────────────────────────────────────────────────
-
-@pytest.mark.parametrize("bandera,base", [pytest.param(None, MATRIZ, id="sin_B1_ESPERAS"),
-                                           pytest.param("1", MATRIZ_B1_ESPERAS, id="B1_ESPERAS=1")])
-def test_prendida_sin_que_venza_nada_cambia_solo_la_columna_de_las_sueltas(mesa, monkeypatch, reloj, bandera, base):
-    """Prendida y sin que pase el tiempo, la matriz es la de hoy salvo «sueltas», que queda igual a «nada»: los ids sin su
-    pregunta se borran al entrar (T1), así que el caso 2 también se arregla sin B1_ESPERAS."""
-    b1_esperas_2(monkeypatch)
-    bandera_b1(monkeypatch, bandera)
-    mesa.preparar()
-    cols = list(ESTADOS)
-    esperada = {ent: tuple(fila[cols.index("nada")] if c == "sueltas" else fila[i] for i, c in enumerate(cols))
-                for ent, fila in base.items()}
-    assert _matriz(mesa, entrar=True) == esperada
-
+# ── la declaración ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 def test_cada_pregunta_tiene_nombre_y_lo_declarado_cierra():
     E = esperas_bot
@@ -1719,12 +1486,9 @@ def test_handle_photo_message_mira_despues_de_los_modos_lo_que_dice_esperas_bot(
 
 # ── los dos casos de Leo, en seco ─────────────────────────────────────────────────────────────────────────────────────────
 
-@pytest.mark.parametrize("bandera", [None, "1"], ids=["sin_B1_ESPERAS", "B1_ESPERAS=1"])
-def test_caso_de_leo_ajustar_sin_contestar_y_despues_titulo(mesa, main, monkeypatch, reloj, bandera):
+def test_caso_de_leo_ajustar_sin_contestar_y_despues_titulo(mesa, main, monkeypatch, reloj):
     """«✏️ Ajustar sin contestar → ✏️ Título → escribe el título: va a esa tarjeta.» Con los botones de verdad (handle_button)
     y la espera del título de verdad (handle_link): el título queda fijado en la nota #202 y el ajuste queda dormido."""
-    b1_esperas_2(monkeypatch)
-    bandera_b1(monkeypatch, bandera)
     fijados = _harness_de_mentira(monkeypatch, main)
     mesa.preparar(reales=("handle_link",))
     ud, tg = {}, _bot_con_anclas()
@@ -1742,41 +1506,26 @@ def test_caso_de_leo_ajustar_sin_contestar_y_despues_titulo(mesa, main, monkeypa
     assert esperas_bot.que_toma(ud) is None
 
 
-def test_hoy_ajustar_y_despues_titulo_el_titulo_va_al_ajuste(mesa, main, monkeypatch):
-    """El mismo caso sin B1_ESPERAS_2: lo de siempre (caso 4 del relevamiento)."""
-    _harness_de_mentira(monkeypatch, main)
-    mesa.preparar()
-    ud, tg = {}, _TgIds()
-    ctx = NS(user_data=ud, chat_data={}, bot=tg, args=[], application=NS())
-    _tocar_de_verdad(main, mesa.app, "h_edit_ajustar:7:0", ctx, mensaje=77)
-    _tocar_de_verdad(main, mesa.app, "h_cur_title:202", ctx, mensaje=88)
-    assert mesa.pasar({"text": "Un título para la nota"}, "nada", user_data=ud, entrar=True)[0] == "link:awaiting_ajuste"
-
-
-@pytest.mark.parametrize("bandera_2,minutos,dueno,aviso", [
-    pytest.param(None, 31, "link:awaiting_enc_hora", [], id="sin_B1_ESPERAS_2-31min"),
-    pytest.param("1", 29, "link:awaiting_enc_hora", [], id="B1_ESPERAS_2-29min"),
-    pytest.param("1", 31, "link", [AVISO % "la hora de la encuesta"], id="B1_ESPERAS_2-31min")])
-@pytest.mark.parametrize("bandera", [None, "1"], ids=["sin_B1_ESPERAS", "B1_ESPERAS=1"])
-def test_caso_de_leo_programar_la_encuesta_y_un_link_despues(mesa, main, monkeypatch, reloj, bandera, bandera_2, minutos,
-                                                            dueno, aviso):
-    """«📅 Programar» de la encuesta (el botón de verdad) y, `minutos` después, Leo pega un link. Con B1_ESPERAS_2 y 31
-    minutos: es nota nueva (handle_link sin espera: «link») y el bot avisa en una línea. A los 29 todavía es la hora."""
-    b1_esperas_2(monkeypatch, bandera_2)
-    bandera_b1(monkeypatch, bandera)
+@pytest.mark.parametrize("minutos,aviso,sigue", [pytest.param(29, [], True, id="29min"),
+                                                 pytest.param(31, [AVISO % "la hora de la encuesta"], False, id="31min")])
+def test_caso_de_leo_programar_la_encuesta_y_un_link_despues(mesa, main, monkeypatch, reloj, minutos, aviso, sigue):
+    """«📅 Programar» de la encuesta (el botón de verdad) y, `minutos` después, Leo pega un link: es nota nueva (handle_link sin
+    espera: «link»). A los 31 minutos la pregunta venció y el bot avisa en una línea. A los 29 sigue abierta y no hay aviso (el
+    link pasó de largo, B1.4): lo que Leo escriba después todavía es la hora."""
     mesa.preparar()
     ud, tg = {"enc": {"pregunta": "¿Sube el dólar?", "opciones": ["Sí", "No"]}}, _bot_con_anclas()
     ctx = NS(user_data=ud, chat_data={}, bot=tg, args=[], application=NS())
     _tocar_de_verdad(main, mesa.app, "enc_sched", ctx, mensaje=77)
     assert ud["awaiting_enc_hora"] is True and tg.salida[-1].startswith("📅 Escribí cuándo publicarla")
     reloj.pasar(minutos)
-    assert mesa.pasar("link", "nada", user_data=ud, entrar=True)[:2] == (dueno, aviso)
+    assert mesa.pasar("link", "nada", user_data=ud, entrar=True)[:2] == ("link", aviso)
+    assert esperas_bot.abierta(ud, "awaiting_enc_hora") is sigue
+    assert mesa.pasar("texto", "nada", user_data=ud, entrar=True)[0] == ("link:awaiting_enc_hora" if sigue else "📌")
 
 
 # ── P1, P2 y /cancelar ────────────────────────────────────────────────────────────────────────────────────────────────────
 
 def test_p2_vence_a_los_30_minutos_de_preguntada_con_su_equipaje(monkeypatch, reloj):
-    b1_esperas_2(monkeypatch)
     ud = {}
     _un_toque(ud, lambda: [esperas_bot.poner(ud, "awaiting_kw_for", 5), esperas_bot.poner(ud, "awaiting_kw_panel_msg_id", 70),
                            esperas_bot.poner(ud, "awaiting_kw_panel_chat_id", CHAT)], boton=70)
@@ -1794,7 +1543,6 @@ def test_p2_toda_clave_de_plazos_es_una_pregunta_declarada():
 @pytest.mark.parametrize("clave,valor,larga", [("awaiting_evt_insumos", True, True), ("awaiting_nota_manual", True, True),
                                                ("awaiting_ajuste", 7, True), ("awaiting_brief_title_for", 101, False)])
 def test_p2_las_de_texto_largo_vencen_a_las_2_horas_y_las_demas_a_los_30_minutos(monkeypatch, reloj, clave, valor, larga):
-    b1_esperas_2(monkeypatch)
     ud = {}
     _un_toque(ud, lambda: esperas_bot.poner(ud, clave, valor), boton=70)
     aviso = [AVISO % esperas_bot.describir(clave, valor)]
@@ -1808,7 +1556,6 @@ def test_p2_las_de_texto_largo_vencen_a_las_2_horas_y_las_demas_a_los_30_minutos
 
 
 def test_p2_una_larga_dormida_tambien_dura_2_horas(monkeypatch, reloj):
-    b1_esperas_2(monkeypatch)
     ud = {}
     _un_toque(ud, lambda: esperas_bot.poner(ud, "awaiting_ajuste", 7), boton=77)
     _un_toque(ud, lambda: esperas_bot.poner(ud, "awaiting_brief_title_for", 101), boton=88)    # el ajuste se duerme
@@ -1816,16 +1563,7 @@ def test_p2_una_larga_dormida_tambien_dura_2_horas(monkeypatch, reloj):
     assert _un_toque(ud, e={"text": "x", "responde_a": 77}) == [AVISO % "el título de la nota #101"] and ud["awaiting_ajuste"] == 7
 
 
-def test_p2_sin_b1_esperas_2_no_vence_nada(monkeypatch, reloj):
-    ud = {}
-    _un_toque(ud, lambda: esperas_bot.poner(ud, "awaiting_ajuste", 7), boton=77)
-    _un_toque(ud, lambda: esperas_bot.poner(ud, "awaiting_brief_title_for", 101), boton=88)
-    reloj.pasar(500)
-    assert _un_toque(ud) == [] and ud == {"awaiting_ajuste": 7, "awaiting_brief_title_for": 101}
-
-
 def test_p2_las_dormidas_vencen_sin_aviso_y_preguntar_de_nuevo_reinicia_el_plazo(monkeypatch, reloj):
-    b1_esperas_2(monkeypatch)
     ud = {}
     _un_toque(ud, lambda: esperas_bot.poner(ud, "awaiting_tags_for", 7), boton=77)
     reloj.pasar(10)
@@ -1838,10 +1576,8 @@ def test_p2_las_dormidas_vencen_sin_aviso_y_preguntar_de_nuevo_reinicia_el_plazo
     assert _un_toque(ud) == [] and ud["awaiting_brief_title_for"] == 101
 
 
-def test_p2_una_espera_de_antes_de_prender_la_bandera_cuenta_desde_el_primer_mensaje(monkeypatch, reloj):
-    """Con el bot andando, prender la bandera necesita reiniciarlo (como toda bandera del .env) y el reinicio vacía user_data;
-    igual, una espera abierta sin anotar (o puesta a mano) cuenta desde el primer mensaje que la ve."""
-    b1_esperas_2(monkeypatch)
+def test_p2_una_espera_que_el_registro_no_conoce_cuenta_desde_el_primer_mensaje(reloj):
+    """Una espera abierta sin anotar (poner() no pudo, o puesta a mano) cuenta desde el primer mensaje que la ve."""
     ud = {"awaiting_enc_hora": True}
     assert _un_toque(ud) == [] and ud["awaiting_enc_hora"] is True
     reloj.pasar(30)
@@ -1849,7 +1585,6 @@ def test_p2_una_espera_de_antes_de_prender_la_bandera_cuenta_desde_el_primer_men
 
 
 def test_p1_la_ultima_pregunta_gana_y_la_misma_otra_vez_no_se_duplica(monkeypatch, reloj):
-    b1_esperas_2(monkeypatch)
     ud = {"enc": {"x": 1}}
     _un_toque(ud, lambda: esperas_bot.poner(ud, "awaiting_ajuste", 7), boton=77)
     _un_toque(ud, lambda: esperas_bot.poner(ud, "awaiting_brief_title_for", 101), boton=88)
@@ -1864,7 +1599,6 @@ def test_p1_la_ultima_pregunta_gana_y_la_misma_otra_vez_no_se_duplica(monkeypatc
 
 
 def test_p1_las_companeras_se_duermen_con_su_pregunta(monkeypatch, reloj):
-    b1_esperas_2(monkeypatch)
     ud = {}
 
     def tweet():
@@ -1878,7 +1612,6 @@ def test_p1_las_companeras_se_duermen_con_su_pregunta(monkeypatch, reloj):
 
 
 def test_cancelar_cierra_las_preguntas_y_no_los_modos(monkeypatch, reloj):
-    b1_esperas_2(monkeypatch)
     ud = {}
     enviados = []
 
@@ -1901,14 +1634,12 @@ def test_cancelar_cierra_las_preguntas_y_no_los_modos(monkeypatch, reloj):
 # ── T1, T2 y T3 ───────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 def test_t1_los_ids_sueltos_se_borran_al_entrar_y_contesta_el_jefe(mesa, monkeypatch):
-    b1_esperas_2(monkeypatch)
     mesa.preparar()
     ud = dict(ESTADOS["sueltas"])
     assert mesa.pasar("jefe", "nada", user_data=ud, entrar=True)[0] == "jefe" and ud == {}
 
 
 def test_t1_t2_los_ids_duermen_y_despiertan_con_su_pregunta_y_un_boton_suyo_la_alcanza(monkeypatch, reloj):
-    b1_esperas_2(monkeypatch)
     ud = {}
 
     def etiquetas():                                                 # h_cur_kw_add: la espera, sus ids y el aviso (600)
@@ -1939,7 +1670,6 @@ def test_t1_t2_los_ids_duermen_y_despiertan_con_su_pregunta_y_un_boton_suyo_la_a
 
 def test_t2_lo_que_el_handler_duerme_y_despues_cierra_se_cierra(monkeypatch, reloj):
     """cmd_evento abre el modo y después saca la instrucción (que el modo acaba de dormir): queda cerrada, sin reply posible."""
-    b1_esperas_2(monkeypatch)
     ud = {}
 
     def instr():
@@ -1953,7 +1683,6 @@ def test_t2_lo_que_el_handler_duerme_y_despues_cierra_se_cierra(monkeypatch, rel
 
 
 def test_t2_un_reply_a_una_pregunta_vencida_va_por_el_camino_normal(mesa, main, monkeypatch, reloj):
-    b1_esperas_2(monkeypatch)
     _harness_de_mentira(monkeypatch, main)
     mesa.preparar()
     ud, tg = {}, _bot_con_anclas()
@@ -1974,11 +1703,8 @@ def test_t2_un_reply_a_una_pregunta_vencida_va_por_el_camino_normal(mesa, main, 
     assert esperas_bot.que_toma(ud) is None and esperas_bot.REGISTRO not in ud
 
 
-@pytest.mark.parametrize("bandera,a_donde", [(None, ["evento", "evento"]), ("1", [202, "evento"])])
-def test_t3_una_pregunta_pedida_despues_le_gana_al_modo(mesa, main, monkeypatch, reloj, bandera, a_donde):
-    """Con /evento abierto, ✏️ Título de una tarjeta: el texto va al título (y el siguiente, al /evento otra vez). Sin la
-    bandera, como hoy: el /evento se come el título."""
-    b1_esperas_2(monkeypatch, bandera)
+def test_t3_una_pregunta_pedida_despues_le_gana_al_modo(mesa, main, monkeypatch, reloj):
+    """Con /evento abierto, ✏️ Título de una tarjeta: el texto va al título (y el siguiente, al /evento otra vez)."""
     fijados = _harness_de_mentira(monkeypatch, main)
     textos = []
 
@@ -1995,12 +1721,11 @@ def test_t3_una_pregunta_pedida_despues_le_gana_al_modo(mesa, main, monkeypatch,
         antes = (len(textos), len(fijados))
         mesa.pasar({"text": texto}, "nada", user_data=ud, entrar=True)
         vio.append("evento" if len(textos) > antes[0] else fijados[-1] if len(fijados) > antes[1] else None)
-    assert vio == a_donde
+    assert vio == [202, "evento"]
     assert esperas_bot.abierta(ud, "evento")
 
 
 def test_t3_la_tanda_nueva_no_le_gana_a_la_pregunta_y_la_foto_cede_solo_a_una_de_foto(monkeypatch, reloj):
-    b1_esperas_2(monkeypatch)
     ud = {}
     _un_toque(ud, lambda: esperas_bot.poner(ud, "input_evento", {"textos": [], "audios": [], "fotos": []}), e={"text": "/x"})
     _un_toque(ud, lambda: esperas_bot.poner(ud, "awaiting_brief_title_for", 202), boton=88)
@@ -2017,7 +1742,6 @@ def test_t3_la_tanda_nueva_no_le_gana_a_la_pregunta_y_la_foto_cede_solo_a_una_de
 # ── los envíos del bot: las anclas (T2) ───────────────────────────────────────────────────────────────────────────────────
 
 def test_instalar_anclas_no_cambia_lo_que_devuelve_ni_lo_que_lanza(monkeypatch, reloj):
-    b1_esperas_2(monkeypatch)
 
     class Bot:
         async def send_message(self, chat_id=None, text=None, **k):
@@ -2048,7 +1772,6 @@ def test_las_anclas_con_el_extbot_de_verdad(monkeypatch, reloj):
     import json
     from telegram.ext import ExtBot
     from telegram.request import BaseRequest
-    b1_esperas_2(monkeypatch)
     ids = iter(range(700, 800))
 
     class Conexion(BaseRequest):
@@ -2086,7 +1809,7 @@ def test_las_anclas_con_el_extbot_de_verdad(monkeypatch, reloj):
     assert not getattr(ExtBot.send_message, "_b1_anclas", False)
 
 
-# ══ 11: B1.4, bandera B1_DIRIGIDO: lo dirigido gana ═══════════════════════════════════════════════════════════════════════
+# ══ 11: B1.4, lo dirigido gana ═════════════════════════════════════════════════════════════════════════════════════════════
 
 import jefe_directivas_bot  # noqa: E402
 
@@ -2096,17 +1819,6 @@ TWEET = "https://x.com/alguien/status/1234567890"
 LARGO = ("Mi mirada: el evento mostró que las pymes exportadoras esperan señales del Central. Fuentes: " + URL
          + " y https://otro.ejemplo.com.ar/b")
 JEFE = "Jefe, hoy nada de fútbol"
-# Apagada, o prendida sin B1_ESPERAS_2 (revisión 1: B1_DIRIGIDO la necesita; sola, no hace nada): cada combinación.
-SIN_EFECTO = [pytest.param(d, e, e2, id="B1_DIRIGIDO=%s,B1_ESPERAS=%s,B1_ESPERAS_2=%s" % (d or "-", e or "-", e2 or "-"))
-              for d in (None, "0", "1") for e in (None, "1") for e2 in (None, "1") if not (d == "1" and e2)]
-
-
-def _banderas(monkeypatch, dirigido, esperas, esperas_2):
-    b1_dirigido(monkeypatch, dirigido)
-    bandera_b1(monkeypatch, esperas)
-    b1_esperas_2(monkeypatch, esperas_2)
-
-
 def _camino_del_link_de_mentira(monkeypatch, m, titulo="Una nota de economía"):
     """Lo que el camino del link (main._link_camino) y la espera del ángulo del tweet le piden al harness y a la red, de
     mentira. Devuelve (las notas que se cargaron: ("link", url) o ("tweet", ángulo); las notas a las que se les fijó título)."""
@@ -2139,106 +1851,37 @@ def _camino_del_link_de_mentira(monkeypatch, m, titulo="Una nota de economía"):
     return notas, fijados
 
 
-# ── apagada = como antes ─────────────────────────────────────────────────────────────────────────────────────────────────
-
-@pytest.mark.parametrize("dirigido,esperas,esperas_2", SIN_EFECTO)
-def test_b14_apagada_la_matriz_es_la_de_antes_en_cada_combinacion(mesa, monkeypatch, reloj, dirigido, esperas, esperas_2):
-    """APAGADA (o prendida sin B1_ESPERAS_2) = lo de antes de B1.4 con B1_ESPERAS y B1_ESPERAS_2 prendidas o apagadas (cada
-    mensaje pasa por _solo_admin): la matriz de B1.1 (o la de hoy) y, con B1_ESPERAS_2, «sueltas» igual a «nada» (T1)."""
-    _banderas(monkeypatch, dirigido, esperas, esperas_2)
-    mesa.preparar()
-    base, cols = (MATRIZ_B1_ESPERAS if esperas else MATRIZ), list(ESTADOS)
-    esperada = {ent: tuple(fila[cols.index("nada")] if (c == "sueltas" and esperas_2) else fila[i] for i, c in enumerate(cols))
-                for ent, fila in base.items()}
-    assert _matriz(mesa, entrar=True) == esperada
-
-
-@pytest.mark.parametrize("dirigido", [SIN_B1_DIRIGIDO, pytest.param("1", id="B1_DIRIGIDO=1_sin_B1_ESPERAS_2")])
-@pytest.mark.parametrize("esperas", [None, "1"])
-def test_b14_apagada_en_otro_flujo_no_mira_el_tipo_ni_el_texto_nuevos(monkeypatch, esperas, dirigido):
-    import agenda_reunion_bot as AB
-    bandera_b1(monkeypatch, esperas)
-    poner(monkeypatch, esperas_bot.BANDERA_3, dirigido)                 # sin B1_ESPERAS_2 (el fixture la saca)
-    assert not esperas_bot.dirigido()
-    for ud in _muestras():
-        antes = AB.en_otro_flujo(ud)
-        for tipo in ("texto", "jefe", "audio"):
-            for texto in (None, URL, JEFE):
-                assert AB.en_otro_flujo(ud, tipo, texto, _Msg({"text": texto, "reply_jefe": True}, [])) is antes, (ud, tipo)
-        assert AB.en_otro_flujo(ud, "foto", URL) is AB.en_otro_flujo(ud, "foto")
-
-
-@pytest.mark.parametrize("dirigido,esperas_2,avisos", [(None, None, 0), ("1", None, 1), ("1", "1", 0), (None, "1", 0),
-                                                       ("0", None, 0)])
-def test_b14_b1_dirigido_sin_b1_esperas_2_avisa_una_vez_al_arrancar_y_no_por_mensaje(mesa, monkeypatch, caplog, dirigido,
-                                                                                     esperas_2, avisos):
-    _banderas(monkeypatch, dirigido, None, esperas_2)
-    with caplog.at_level(logging.WARNING):
-        mesa.preparar()                                                    # main() de verdad
-        for ent in ("texto", "link", "jefe", "voz", "foto"):
-            mesa.pasar(ent, "espera", entrar=True)
-    assert [r.getMessage() for r in caplog.records if "B1_DIRIGIDO" in r.getMessage()] == \
-        ["B1_DIRIGIDO necesita B1_ESPERAS_2: sin efecto"] * avisos
-
+# ── la matriz ────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 @pytest.mark.parametrize("espera", ["awaiting_cola_kw_for", "waiting_for_edit_title"])
-@pytest.mark.parametrize("esperas_2,toma", [pytest.param(None, None, id="sin_B1_ESPERAS_2"),
-                                            pytest.param("1", "awaiting_manual_harness_title", id="B1_ESPERAS_2=1")])
-def test_b14_revision_1_sin_b1_esperas_2_la_pregunta_vieja_no_se_come_lo_que_sigue(monkeypatch, reloj, espera, esperas_2, toma):
-    """El caso de la revisión 1 (lo que la hizo necesitar B1_ESPERAS_2): las etiquetas de la nota 101 (o el título de una nota
-    publicada) abiertas y llega un link de noticia del que no se puede sacar el título. Con B1_ESPERAS_2, una nota nueva que
-    abre su pregunta («Escribí el título…») y esa gana (P1): el texto siguiente es su título. Sin B1_ESPERAS_2, B1_DIRIGIDO no
-    hace nada: el link es de la pregunta, como hoy (sin desvío, la nota nueva nunca abre la suya detrás de la vieja)."""
-    _banderas(monkeypatch, "1", "1", esperas_2)
+def test_b14_revision_1_la_pregunta_que_abre_la_nota_nueva_le_gana_a_la_vieja(reloj, espera):
+    """El caso de la revisión 1 (por el que «lo dirigido gana» necesita «una pregunta a la vez»): las etiquetas de la nota 101
+    (o el título de una nota publicada) abiertas y llega un link de noticia del que no se puede sacar el título. Es una nota
+    nueva que abre su pregunta («Escribí el título…») y esa gana (P1): el texto siguiente es su título, no el de la vieja."""
     ud = {}
     esperas_bot.poner(ud, espera, 101)
-    assert esperas_bot.dirigido() is bool(toma)
-    d = esperas_bot.desvio(ud, "https://diario.ejemplo.com.ar/nota-x") if esperas_bot.dirigido() else None   # handle_link
-    if d:                                                                   # lo que hace _link_camino sin título
-        ud["pending_manual_url"] = "https://diario.ejemplo.com.ar/nota-x"
-        esperas_bot.poner(ud, "awaiting_manual_harness_title", True)
-    assert esperas_bot.que_toma(ud) == (toma or espera) and bool(d) is bool(toma)
+    d = esperas_bot.desvio(ud, "https://diario.ejemplo.com.ar/nota-x")          # handle_link
+    assert d and d[0] == "link"
+    ud["pending_manual_url"] = "https://diario.ejemplo.com.ar/nota-x"           # lo que hace _link_camino sin título
+    esperas_bot.poner(ud, "awaiting_manual_harness_title", True)
+    assert esperas_bot.que_toma(ud) == "awaiting_manual_harness_title"
 
 
-def test_b14_apagada_lo_nuevo_de_main_esta_detras_de_la_bandera():
-    """Lo nuevo de main.py (el desvío de handle_link, la guarda del tweet y las dos líneas) está adentro de un
-    `if _esp.dirigido():`. El final de handle_link (el camino del link) se mudó a _link_camino tal cual."""
-    marcas = {"handle_link": {"_esp.desvio", "Eso era para el Jefe"}, "_link_camino": {"Todavía espero el ángulo"},
-              "handle_photo_message": {"Recibí la foto, pero"}, "handle_evento_media": {"Recibí el audio, pero"}}
-    for fn, suyas in marcas.items():
-        f = _funcion(fn)
-        adentro = {id(n) for i in ast.walk(f) if isinstance(i, ast.If) and ast.unparse(i.test).startswith("_esp.dirigido()")
-                   for st in i.body for n in ast.walk(st)}
-        vistas = set()
-        for n in ast.walk(f):
-            s = n.value if isinstance(n, ast.Constant) and isinstance(n.value, str) else (
-                ast.unparse(n.func) if isinstance(n, ast.Call) else "")
-            for mk in suyas:
-                if mk in s:
-                    assert id(n) in adentro, (fn, mk)
-                    vistas.add(mk)
-        assert vistas == suyas, fn
-
-
-# ── prendida: la matriz, en las cuatro combinaciones ─────────────────────────────────────────────────────────────────────
-
-@pytest.mark.parametrize("esperas", [pytest.param(None, id="sin_B1_ESPERAS"), pytest.param("1", id="B1_ESPERAS=1")])
-def test_b14_prendida_la_matriz(mesa, monkeypatch, reloj, esperas):
-    """Con B1_DIRIGIDO y B1_ESPERAS_2 la matriz es MATRIZ_B1_DIRIGIDO, con B1_ESPERAS prendida o apagada (trae lo de B1.1)."""
-    _banderas(monkeypatch, "1", esperas, "1")
+def test_b14_la_matriz_pasando_por_solo_admin(mesa, reloj):
+    """La misma matriz con cada mensaje pasando antes por el grupo -1 de verdad (_solo_admin → esperas_bot.al_entrar)."""
     mesa.preparar()
-    assert _matriz(mesa, entrar=True) == MATRIZ_B1_DIRIGIDO
+    assert _matriz(mesa, entrar=True) == MATRIZ
 
 
 def test_b14_lo_primero_de_handle_link_es_lo_que_modela_la_mesa():
     """La mesa reemplaza handle_link por un espía que modela su comienzo (esperas_bot.desvio antes de las esperas): acá se ata
     ese modelo a main.py, y la de abajo corre el handle_link de verdad."""
-    cuerpo = [ast.unparse(st) for st in _funcion("handle_link").body[:4]]     # B1.5: sin el `global ADMIN_CHAT_ID` de arriba
+    cuerpo = [ast.unparse(st) for st in _funcion("handle_link").body[:6]]     # B1.5: sin el `global ADMIN_CHAT_ID` de arriba
     assert cuerpo[0].startswith("if _pausado():")
-    assert cuerpo[1] == "text_in = update.message.text.strip()" and cuerpo[3] == "_b1_medir(context.user_data, text_in)"
-    assert cuerpo[2].startswith("if _esp.dirigido():\n    _dsv = _esp.desvio(context.user_data, text_in, update.message)\n"
-                                "    if _dsv and _dsv[0] == 'link':\n        await _link_camino(update, context, text_in)\n"
-                                "        return\n    if _dsv:\n")
+    assert cuerpo[1] == "text_in = update.message.text.strip()" and cuerpo[5] == "_b1_medir(context.user_data, text_in)"
+    assert cuerpo[2] == "_dsv = _esp.desvio(context.user_data, text_in, update.message)"
+    assert cuerpo[3] == "if _dsv and _dsv[0] == 'link':\n    await _link_camino(update, context, text_in)\n    return"
+    assert cuerpo[4].startswith("if _dsv:\n    await update.message.reply_text(") and cuerpo[4].endswith("\n    return")
     camino = _funcion("_link_camino")
     assert ast.unparse(camino.body[1]) == "url = extract_url_from_text(text_in)"      # el «Flujo normal» de siempre
 
@@ -2247,7 +1890,6 @@ def test_b14_lo_primero_de_handle_link_es_lo_que_modela_la_mesa():
                                            ("waiting_for_edit_title", True), ("awaiting_ajuste", True),
                                            ("awaiting_img_url_for", False)])
 def test_b14_handle_link_de_verdad_manda_el_link_de_noticia_al_camino_y_deja_la_pregunta(main, monkeypatch, espera, camino):
-    b1_dirigido(monkeypatch)
     caminos = []
 
     async def link_camino(update, context, text_in):
@@ -2299,8 +1941,7 @@ def test_b14_regla_a_que_es_un_link_de_noticia(texto, es, solo):
     ("awaiting_nota_manual", "link:awaiting_nota_manual"),         # pide un link (el video de la columna)
     ("awaiting_ajuste", "link"),                                   # pide un texto: el link solo es una nota nueva
     ("awaiting_brief_title_for", "link")])
-def test_b14_regla_a_con_las_preguntas_de_texto_largo(mesa, monkeypatch, espera, solo):
-    b1_dirigido(monkeypatch)
+def test_b14_regla_a_con_las_preguntas_de_texto_largo(mesa, espera, solo):
     mesa.preparar()
     assert mesa.pasar({"text": URL}, "nada", user_data={espera: 7})[0] == solo
     for texto in (LARGO, "mirá esto " + URL, "Mi título corto " + URL):         # traen un link: son la respuesta
@@ -2325,8 +1966,7 @@ def test_b14_regla_b_el_detector_del_jefe_y_sus_falsos_positivos(texto, es):
     ("Jefe de Gabinete anunció hoy un paquete para pymes exportadoras", "link:awaiting_nota_manual"),
     ("El Jefe de Gabinete anunció hoy un paquete; el jefe de la cámara lo celebró", "link:awaiting_nota_manual"),
     (JEFE, "jefe")])
-def test_b14_regla_b_no_le_roba_la_columna_a_la_nota_manual(mesa, monkeypatch, texto, a):
-    b1_dirigido(monkeypatch)
+def test_b14_regla_b_no_le_roba_la_columna_a_la_nota_manual(mesa, texto, a):
     mesa.preparar()
     assert mesa.pasar({"text": texto}, "nada", user_data={"awaiting_nota_manual": True})[0] == a
 
@@ -2344,17 +1984,15 @@ def test_b14_regla_b_no_le_roba_la_columna_a_la_nota_manual(mesa, monkeypatch, t
     ({"awaiting_wm_foto_for": 101}, "voz", "jefe"),                      # una pregunta de foto no frena un audio,
     ({"awaiting_nota_manual": True}, "foto", "📌"),                       # ni una de audio una foto,
     ({"awaiting_brief_title_for": 101}, FOTO_REENVIADA, "link")])         # y una foto reenviada con un link es una nota nueva
-def test_b14_regla_c_las_preguntas_de_foto_o_audio_y_los_modos_ganan_lo_suyo(mesa, monkeypatch, espera, entrada, a):
-    b1_dirigido(monkeypatch)
+def test_b14_regla_c_las_preguntas_de_foto_o_audio_y_los_modos_ganan_lo_suyo(mesa, espera, entrada, a):
     mesa.preparar()
     assert mesa.pasar(entrada, "nada", user_data=dict(espera))[0] == a
 
 
-def test_b14_con_un_modo_debajo_de_la_pregunta_el_link_no_es_nota_nueva_y_el_jefe_va_al_jefe(monkeypatch, reloj):
-    """T3 (B1_ESPERAS_2): con /evento abierto y una pregunta pedida después, la pregunta toma el texto. Un link de noticia, sin
-    la pregunta, sería material de la cobertura (no una nota nueva) y handle_link no lo puede llevar al modo: lo sigue tomando
-    la pregunta, como en B1.3. Un «Jefe, …» va al Jefe igual."""
-    _banderas(monkeypatch, "1", None, "1")
+def test_b14_con_un_modo_debajo_de_la_pregunta_el_link_no_es_nota_nueva_y_el_jefe_va_al_jefe(reloj):
+    """T3: con /evento abierto y una pregunta pedida después, la pregunta toma el texto. Un link de noticia, sin la pregunta,
+    sería material de la cobertura (no una nota nueva) y handle_link no lo puede llevar al modo: lo sigue tomando la pregunta,
+    como en B1.3. Un «Jefe, …» va al Jefe igual."""
     ud = {}
     _un_toque(ud, lambda: esperas_bot.poner(ud, "evento", {"nombre": "Una cobertura"}), boton=70)
     reloj.pasar(1)
@@ -2369,9 +2007,8 @@ def test_b14_con_un_modo_debajo_de_la_pregunta_el_link_no_es_nota_nueva_y_el_jef
 
 @pytest.mark.parametrize("entrada,a", [("texto", "link:awaiting_brief_title_for"), ("jefe", "reunión"),
                                        ("reply_jefe", "reunión"), ("link", "reunión"), ("voz", "reunión")])
-def test_b14_con_la_reunion_abierta_y_una_pregunta_lo_dirigido_va_a_la_reunion(mesa, monkeypatch, entrada, a):
+def test_b14_con_la_reunion_abierta_y_una_pregunta_lo_dirigido_va_a_la_reunion(mesa, entrada, a):
     """La reunión de agenda es adonde va todo sin la pregunta: ahí va lo dirigido; el texto común, a la pregunta (como hoy)."""
-    b1_dirigido(monkeypatch)
     mesa.preparar()
     assert mesa.pasar(entrada, "reunion", user_data={"awaiting_brief_title_for": 101})[0] == a
 
@@ -2379,7 +2016,6 @@ def test_b14_con_la_reunion_abierta_y_una_pregunta_lo_dirigido_va_a_la_reunion(m
 # ── la regla (d): lo dirigido que nadie toma contesta una línea ─────────────────────────────────────────────────────────
 
 def test_b14_regla_d_un_jefe_que_el_jefe_no_toma_contesta_una_linea_y_la_pregunta_sigue(mesa, monkeypatch):
-    b1_dirigido(monkeypatch)
     monkeypatch.setenv("JEFE_DIRECTIVAS", "0")
     mesa.preparar(reales=("handle_link",))
     ud = {"awaiting_brief_title_for": 101}
@@ -2393,19 +2029,16 @@ def test_b14_regla_d_un_jefe_que_el_jefe_no_toma_contesta_una_linea_y_la_pregunt
     ("voz", "🎙️ Recibí el audio, pero fuera de una cobertura (/evento) o una nota manual no sé qué hacer con él: no lo usé."),
     ("foto", "📷 Recibí la foto, pero no te estaba pidiendo ninguna: no hice nada con ella.")])
 def test_b14_regla_d_un_audio_o_una_foto_que_nadie_toma_contesta_una_linea(mesa, monkeypatch, entrada, linea):
-    """Sin las entradas v2 ni el Jefe, con el ✏️ Título abierto. Apagada, el silencio de siempre (caso 1)."""
+    """Sin las entradas v2 ni el Jefe, con el ✏️ Título abierto (antes de B1.4, el silencio del caso 1)."""
     monkeypatch.setenv("JEFE_DIRECTIVAS", "0")
     monkeypatch.setenv("ENTRADAS_V2", "0")
     mesa.preparar(reales=("handle_evento_media", "handle_photo_message"))
-    assert mesa.pasar(entrada, "espera")[1] == []
-    b1_dirigido(monkeypatch)
     ud = {"awaiting_brief_title_for": 101}
     assert mesa.pasar(entrada, "nada", user_data=ud)[1] == [linea] and ud == {"awaiting_brief_title_for": 101}
 
 
 def test_b14_regla_d_un_album_que_nadie_pidio_contesta_una_linea_por_album(main, monkeypatch):
     """Las N fotos de un álbum (el mismo media_group_id) llegan de a una: UNA línea por álbum, no N. Una suelta, la suya."""
-    b1_dirigido(monkeypatch)
     ud, enviados = {"awaiting_brief_title_for": 101}, []
     for album in ("a1", "a1", "a1", "a2", "a2", None, None):
         m = _Msg({"photo": True}, enviados)
@@ -2416,7 +2049,6 @@ def test_b14_regla_d_un_album_que_nadie_pidio_contesta_una_linea_por_album(main,
 
 
 def test_b14_un_tweet_con_otro_esperando_su_angulo_no_lo_pisa(mesa, main, monkeypatch):
-    b1_dirigido(monkeypatch)
     _camino_del_link_de_mentira(monkeypatch, main)
     leidos = []
     monkeypatch.setattr(main, "scrape_tweet", lambda url: leidos.append(url))
@@ -2432,7 +2064,6 @@ def test_b14_nota_y_los_links_que_deriva_el_jefe(monkeypatch):
     """/nota <link> y los links que deriva el Jefe preguntan lo mismo: un link de noticia pasa (la pregunta no lo pide); con
     una pregunta que pide un link, o un /nota con instrucción, la línea de siempre («⏸ …»)."""
     import menu_v2
-    b1_dirigido(monkeypatch)
     monkeypatch.setenv("MENU_V2", "1")
     monkeypatch.delenv("ENTRADAS_V2", raising=False)
     corridos = []
@@ -2459,7 +2090,6 @@ def test_b14_caso_de_leo_titulo_abierto_y_un_jefe(mesa, main, monkeypatch, reloj
     """«✏️ Título abierto → "Jefe, hoy nada de fútbol" lo contesta el Jefe y el título sigue esperando; después escribe el título
     y va a esa tarjeta.» El botón de verdad (handle_button), el Jefe de verdad (su harness, de mentira, contesta) y la espera
     del título de verdad (handle_link)."""
-    _banderas(monkeypatch, "1", None, "1")
     fijados = _harness_de_mentira(monkeypatch, main)
     mesa.preparar(reales=("handle_link",))
     pedidos = []
@@ -2489,7 +2119,6 @@ def test_b14_caso_de_leo_titulo_abierto_y_un_jefe(mesa, main, monkeypatch, reloj
 def test_b14_caso_de_leo_tweet_esperando_el_angulo_y_otro_link(mesa, main, monkeypatch, reloj):
     """«Link de tweet (el bot pide el ángulo) → otro link de noticia: dos notas, y el ángulo sigue esperando.» El camino del
     link y la espera del ángulo de verdad (handle_link), con el harness y la red de mentira."""
-    _banderas(monkeypatch, "1", None, "1")
     notas, _ = _camino_del_link_de_mentira(monkeypatch, main)
     mesa.preparar(reales=("handle_link",))
     ud = {}
@@ -2506,27 +2135,18 @@ def test_b14_caso_de_leo_tweet_esperando_el_angulo_y_otro_link(mesa, main, monke
     assert esperas_bot.que_toma(ud) is None and "tweet_nota" not in ud
 
 
-def test_b14_un_link_sin_titulo_con_el_titulo_abierto_y_sin_b1_esperas_2_es_lo_de_hoy(mesa, main, monkeypatch, reloj):
-    """Con B1_DIRIGIDO y B1_ESPERAS_2, un link de noticia del que no se puede sacar el título con el ✏️ Título abierto: una nota
-    nueva que pide su título («Escribí el título…») y esa pregunta gana (P1). Con B1_DIRIGIDO sola, todo igual que apagada
-    (los mismos mensajes, la misma pregunta abierta, los mismos títulos fijados)."""
+def test_b14_un_link_sin_titulo_con_el_titulo_abierto_abre_su_pregunta_y_esa_gana(mesa, main, monkeypatch, reloj):
+    """Un link de noticia del que no se puede sacar el título, con el ✏️ Título abierto: una nota nueva que pide su título
+    («Escribí el título…») y esa pregunta gana (P1)."""
     _, fijados = _camino_del_link_de_mentira(monkeypatch, main, titulo="")
     mesa.preparar(reales=("handle_link",))
-
-    def caso(dirigido, esperas_2):
-        _banderas(monkeypatch, dirigido, None, esperas_2)
-        fijados.clear()
-        ud, tg = {}, _bot_con_anclas()
-        ctx = NS(user_data=ud, chat_data={}, bot=tg, args=[], application=NS())
-        _tocar_de_verdad(main, mesa.app, "h_cur_title:202", ctx, mensaje=88)
-        reloj.pasar(1)
-        _, enviados, _ = mesa.pasar("link", "nada", user_data=ud, entrar=True)
-        return enviados, esperas_bot.que_toma(ud), list(fijados), tg.salida
-    enviados, toma, fijo, _ = caso("1", "1")
+    ud, tg = {}, _bot_con_anclas()
+    ctx = NS(user_data=ud, chat_data={}, bot=tg, args=[], application=NS())
+    _tocar_de_verdad(main, mesa.app, "h_cur_title:202", ctx, mensaje=88)
+    reloj.pasar(1)
+    _, enviados, _ = mesa.pasar("link", "nada", user_data=ud, entrar=True)
     assert enviados[-1] == "⚠️ No pude extraer el título. Escribí el título para esta nota:"
-    assert toma == "awaiting_manual_harness_title" and fijo == []
-    hoy = caso(None, None)
-    assert hoy[1] != "awaiting_manual_harness_title" and caso("1", None) == hoy
+    assert esperas_bot.que_toma(ud) == "awaiting_manual_harness_title" and fijados == []
 
 
 # ── un reply a la pregunta es su respuesta (revisión 1) ─────────────────────────────────────────────────────────────────
@@ -2537,7 +2157,6 @@ def test_b14_un_reply_a_la_pregunta_es_su_respuesta_aunque_sea_un_link_o_un_jefe
     """Un reply explícito al mensaje con el que el bot preguntó (un ancla, T2) es SIEMPRE la respuesta a esa pregunta, aunque
     sea un link solo o empiece con «Jefe» (y aunque esté dormida: el reply la despierta). Sin reply, o con un reply a otro
     mensaje, lo dirigido va a su destino."""
-    _banderas(monkeypatch, "1", None, "1")
     _harness_de_mentira(monkeypatch, main)
     mesa.preparar()
     ud, tg = {}, _bot_con_anclas()
@@ -2551,8 +2170,7 @@ def test_b14_un_reply_a_la_pregunta_es_su_respuesta_aunque_sea_un_link_o_un_jefe
     assert mesa.pasar({"text": texto, "responde_a": 88}, "nada", user_data=ud, entrar=True)[0] == "link:awaiting_brief_title_for"
 
 
-def test_b14_responde_a_mira_solo_las_anclas_de_esa_pregunta_despierta(monkeypatch, reloj):
-    _banderas(monkeypatch, "1", None, "1")
+def test_b14_responde_a_mira_solo_las_anclas_de_esa_pregunta_despierta(reloj):
     ud = {}
     _un_toque(ud, lambda: esperas_bot.poner(ud, "awaiting_brief_title_for", 202), boton=88)
     m = _Msg({"text": URL, "responde_a": 88}, [])
@@ -2590,11 +2208,11 @@ def test_b15_cada_espera_de_texto_tiene_su_rama_y_en_el_orden_de_siempre():
 def test_b15_handle_link_es_pausa_espera_link():
     """handle_link quedó como pausa → (B1.4) lo dirigido → la medición → las esperas, en su orden → el camino del link."""
     cuerpo = [ast.unparse(st) for st in _funcion("handle_link").body]
-    assert len(cuerpo) == 6
-    assert cuerpo[0].startswith("if _pausado():") and cuerpo[2].startswith("if _esp.dirigido():")
-    assert cuerpo[4] == ("for _rama in _ESPERAS_TEXTO:\n    if await _rama(update, context, text_in) is not NotImplemented:\n"
+    assert len(cuerpo) == 8
+    assert cuerpo[0].startswith("if _pausado():") and cuerpo[2].startswith("_dsv = _esp.desvio(")
+    assert cuerpo[6] == ("for _rama in _ESPERAS_TEXTO:\n    if await _rama(update, context, text_in) is not NotImplemented:\n"
                          "        return")
-    assert cuerpo[5] == "await _link_camino(update, context, text_in)"
+    assert cuerpo[7] == "await _link_camino(update, context, text_in)"
 
 
 def test_b15_esperas_texto_no_importa_main():
@@ -2633,10 +2251,8 @@ def test_b15_sin_espera_ninguna_rama_lo_toma_ni_toca_nada(main):
 # ══ 13: B1.6, un despachador de mensajes (bandera B1_MENSAJES) ════════════════════════════════════════════════════════════
 # Las pruebas de la mesa de arriba corren todas con la bandera apagada y prendida (fixture `mensajes`): las matrices, los
 # casos de Leo de B1.3 y B1.4 y los xfail que siguen siéndolo (el 9). Acá: el registro, la lista declarada, los siete casos
-# de Leo de B1.6, prendida = apagada en cada combinación de banderas, las dos diferencias declaradas, T4 y T5.
+# de Leo de B1.6, prendida = apagada, las dos diferencias declaradas, T4 y T5.
 
-# Las banderas B1 de producción (8/12/2026): B1_ESPERAS, B1_BOTONES, B1_ESPERAS_2 y B1_DIRIGIDO.
-PRODUCCION_B1 = {esperas_bot.BANDERA: "1", RBT.BANDERA: "1", esperas_bot.BANDERA_2: "1", esperas_bot.BANDERA_3: "1"}
 SOLO_PRENDIDA = pytest.mark.parametrize("mensajes", [pytest.param("1", id="B1_MENSAJES=1")])
 DESPACHADORES = [
     "0 MessageHandler <filters.TEXT and <inverted filters.UpdateType.EDITED>> → mensajes_bot.despachar_texto",
@@ -2669,11 +2285,6 @@ LISTA_B16 = {
                   ("siempre", "handle_document", "main.handle_document")],
     "video": [_PAUSA, _PREGUNTA, _REENVIADO, _MEDIA_SUELTA],
 }
-
-
-def _produccion(monkeypatch):
-    for k, v in PRODUCCION_B1.items():
-        poner(monkeypatch, k, v)
 
 
 def _registro(app):
@@ -2710,11 +2321,8 @@ def _enrutar_de_mentira(monkeypatch):
 # ── apagada = como antes; prendida, 6 en lugar de 15 ─────────────────────────────────────────────────────────────────────
 
 @pytest.mark.parametrize("valor", [pytest.param(None, id="sin_B1_MENSAJES"), pytest.param("0", id="B1_MENSAJES=0")])
-@pytest.mark.parametrize("produccion", [False, True], ids=["sin_banderas_B1", "banderas_B1_de_produccion"])
-def test_b16_apagada_el_registro_es_el_de_antes(main, monkeypatch, valor, produccion):
+def test_b16_apagada_el_registro_es_el_de_antes(main, monkeypatch, valor):
     """Apagada: el registro de siempre, handler por handler (tests/ruteo_b1_esperado.txt), con sus 15 de mensajes."""
-    if produccion:
-        _produccion(monkeypatch)
     poner(monkeypatch, mensajes_bot.BANDERA, valor)
     hoy = _registro(armar(main, monkeypatch))
     assert hoy == _secciones()["registro"]
@@ -2724,7 +2332,6 @@ def test_b16_apagada_el_registro_es_el_de_antes(main, monkeypatch, valor, produc
 def test_b16_prendida_el_registro(main, monkeypatch):
     """Prendida: lo mismo, salvo los 15 handlers de mensajes, que pasan a ser la guarda de los editados (lo primero del grupo 0)
     y los 5 despachadores (donde estaba handle_link, después de todos los comandos). Los grupos -2 y -1 y los botones, igual."""
-    _produccion(monkeypatch)
     poner(monkeypatch, mensajes_bot.BANDERA, "1")
     esperado = []
     for f in _secciones()["registro"]:
@@ -2746,7 +2353,6 @@ def test_b16_la_lista_declarada():
 
 def test_b16_cada_tipo_recorre_su_lista_en_el_orden_declarado(main, monkeypatch):
     """Cada despachador: los pasos de su tipo, en ORDEN; los de los satélites atienden con su handler de siempre."""
-    _produccion(monkeypatch)
     poner(monkeypatch, mensajes_bot.BANDERA, "1")
     d = _despachadores(armar(main, monkeypatch))
     assert list(d) == list(mensajes_bot.TIPOS)
@@ -2761,7 +2367,6 @@ def test_b16_los_handlers_de_los_satelites_y_sus_fallback_son_los_de_siempre(mai
     """Apagada, los 15 handlers registrados; prendida, el atender() de los pasos: las mismas 15 funciones, con el mismo
     `fallback` (lo que hacen cuando, ya adentro, no lo pueden terminar: la reunión cerrada, un audio que no era para el Jefe)."""
     import entradas_v2
-    _produccion(monkeypatch)
     poner(monkeypatch, mensajes_bot.BANDERA, valor)
     app = armar(main, monkeypatch)
     if valor:
@@ -2790,14 +2395,13 @@ def test_b16_los_handlers_de_los_satelites_y_sus_fallback_son_los_de_siempre(mai
 # ── los siete casos de Leo (con la bandera prendida; la mesa los corre también apagada: lo mismo que hoy) ──────────────────
 
 def test_b16_caso_de_leo_1_la_matriz_y_p1_a_p4(mesa, main, monkeypatch, reloj):
-    """Con las banderas de producción: la matriz de B1.0 es la de B1.4 (P3 a: el texto común va a la pregunta abierta), los
-    botones sin dueño o retirados contestan «Ese botón ya no hace nada» (P4), la última pregunta gana (P1) y a los 31 minutos
-    la pregunta venció y avisa en una línea (P2)."""
-    _produccion(monkeypatch)
+    """La matriz es la de B1.4 (P3 a: el texto común va a la pregunta abierta), los botones sin dueño o retirados contestan
+    «Ese botón ya no hace nada» (P4), la última pregunta gana (P1) y a los 31 minutos la pregunta venció y avisa en una línea
+    (P2)."""
     _harness_de_mentira(monkeypatch, main)
     mesa.preparar()
-    assert _matriz(mesa, entrar=True) == MATRIZ_B1_DIRIGIDO
-    assert tabla_botones(mesa.app, _fuente_main()) == [_con_p4(f) for f in _secciones()["botones"]]
+    assert _matriz(mesa, entrar=True) == MATRIZ
+    assert tabla_botones(mesa.app, _fuente_main()) == _secciones()["botones"]
     ud, tg = {}, _bot_con_anclas()
     ctx = NS(user_data=ud, chat_data={}, bot=tg, args=[], application=NS())
     _tocar_de_verdad(main, mesa.app, "h_edit_ajustar:7:0", ctx, mensaje=77)
@@ -2818,7 +2422,6 @@ def test_b16_caso_de_leo_1_la_matriz_y_p1_a_p4(mesa, main, monkeypatch, reloj):
 def test_b16_caso_de_leo_2_el_audio_de_la_reunion_va_a_la_reunion(mesa, monkeypatch, reloj, entrada, ud):
     """La reunión de las 8:15 abierta: la nota de voz (o un audio) va a la reunión, transcripta una vez; ni al Jefe ni a
     entradas v2, aunque haya una pregunta abierta."""
-    _produccion(monkeypatch)
     mesa.preparar()
     assert mesa.pasar(entrada, "reunion", user_data=dict(ud), entrar=True) == \
         ("reunión", ["🎙️ Escuchando…", "🎙️ Entendí: «%s»" % ENTRADAS[entrada]["dice"]], 1)
@@ -2828,12 +2431,11 @@ def test_b16_caso_de_leo_2_el_audio_de_la_reunion_va_a_la_reunion(mesa, monkeypa
                                   ({"evento": {"titulo": "Una cobertura"}}, "link:evento")],
                          ids=["sin_pregunta", "titulo_abierto", "cobertura_abierta"])
 def test_b16_caso_de_leo_3_jefe_escrito_con_la_reunion_abierta(mesa, monkeypatch, reloj, ud, a):
-    """Lo de hoy en producción (B1_DIRIGIDO=1), leído en el código: con la reunión abierta el filtro de texto del Jefe no toma
+    """Lo de hoy en producción, leído en el código: con la reunión abierta el filtro de texto del Jefe no toma
     nada (jefe_directivas_bot.FiltroTexto: reunion_abierta()); el «Jefe, …» lo toma el handler de texto de la reunión, que lo
     manda a handle_link solo si lo abierto se lo queda (en_otro_flujo(user_data, mensaje=…) → esperas_bot.se_lo_queda): una
     pregunta de texto no se queda un «Jefe, …» (para_el_jefe) y un modo (/evento) sí. Con el despachador, el paso del Jefe no lo
     quiere por la reunión, la pregunta abierta es esa misma regla y la reunión lo toma."""
-    _produccion(monkeypatch)
     mesa.preparar()
     assert mesa.pasar("jefe", "reunion", user_data=dict(ud), entrar=True)[0] == a
 
@@ -2843,14 +2445,12 @@ def test_b16_caso_de_leo_3_jefe_escrito_con_la_reunion_abierta(mesa, monkeypatch
 def test_b16_caso_de_leo_4_audio_o_foto_con_una_pregunta_abierta(mesa, monkeypatch, reloj, entrada, estado):
     """Lo mismo que hoy (B1.4): con el ✏️ Título abierto lo dirigido va adonde iría sin la pregunta; con una foto pedida, la
     foto va a esa pregunta."""
-    _produccion(monkeypatch)
     mesa.preparar()
-    assert mesa.pasar(entrada, estado, entrar=True)[0] == MATRIZ_B1_DIRIGIDO[entrada][list(ESTADOS).index(estado)]
+    assert mesa.pasar(entrada, estado, entrar=True)[0] == MATRIZ[entrada][list(ESTADOS).index(estado)]
 
 
 def test_b16_caso_de_leo_5_un_link_sin_pregunta_es_nota_nueva(mesa, main, monkeypatch, reloj):
     """El handle_link de verdad: sin pregunta abierta, el link va al camino del link (una nota nueva)."""
-    _produccion(monkeypatch)
     caminos = []
 
     async def link_camino(update, context, text_in):
@@ -2863,7 +2463,6 @@ def test_b16_caso_de_leo_5_un_link_sin_pregunta_es_nota_nueva(mesa, main, monkey
 
 @pytest.mark.parametrize("estado", ["nada", "espera", "solo_foto", "reunion"])
 def test_b16_caso_de_leo_6_una_foto_con_set_frases_base(mesa, monkeypatch, reloj, estado):
-    _produccion(monkeypatch)
     mesa.preparar()
     assert mesa.pasar({"photo": True, "caption": "/set_frases_base"}, estado, entrar=True)[0] == "set_frases_base"
 
@@ -2875,14 +2474,13 @@ REENVIADOS = {"texto": {"text": "mirá " + URL, "reenviado": True}, "foto": FOTO
 
 @pytest.mark.parametrize("entrada", list(REENVIADOS))
 def test_b16_caso_de_leo_7_un_reenviado_con_links_va_a_entradas_v2(mesa, monkeypatch, reloj, entrada):
-    _produccion(monkeypatch)
     vistos = _enrutar_de_mentira(monkeypatch)
     mesa.preparar()
     _, enviados, _ = mesa.pasar(REENVIADOS[entrada], "nada", entrar=True)
     assert vistos == ["mirá " + URL] and enviados == []
 
 
-# ── prendida = apagada, en cada combinación de banderas ──────────────────────────────────────────────────────────────────
+# ── prendida = apagada ───────────────────────────────────────────────────────────────────────────────────────────────────
 
 ENTRADAS_B16 = dict(ENTRADAS, **{"reenviado_" + k: v for k, v in REENVIADOS.items()},
                     voz_reenviada_jefe={"voice": True, "reenviado": True, "dice": JEFE},
@@ -2898,8 +2496,6 @@ ESTADOS_B16 = dict({k: ("reunion" if k == "reunion" else "nada", v) for k, v in 
                    nota_manual=("nada", {"awaiting_nota_manual": True}),
                    wm_foto=("nada", {"awaiting_wm_foto_for": 101}))
 EN_PAUSA_B16 = ("nada", "espera", "reunion")
-COMBOS_B16 = [pytest.param(e, e2, d, id="B1_ESPERAS=%s,B1_ESPERAS_2=%s,B1_DIRIGIDO=%s" % (e or "-", e2 or "-", d or "-"))
-              for e in (None, "1") for e2 in (None, "1") for d in (None, "1")]
 
 
 def _todo(mesa, main, monkeypatch, vistos):
@@ -2923,13 +2519,11 @@ def _todo(mesa, main, monkeypatch, vistos):
 
 
 @pytest.mark.parametrize("mensajes", [pytest.param(None, id="apagada_y_prendida")])
-@pytest.mark.parametrize("esperas,esperas_2,dirigido", COMBOS_B16)
-def test_b16_prendida_hace_lo_mismo_que_apagada(mesa, main, monkeypatch, reloj, esperas, esperas_2, dirigido):
+def test_b16_prendida_hace_lo_mismo_que_apagada(mesa, main, monkeypatch, reloj):
     """La misma app, armada sin y con B1_MENSAJES: cada mensaje (los 11 de la matriz y los reenviados, los «Jefe» que no se
     ven, la foto de /set_frases_base, los replies al Jefe) en cada estado (los 6 de la matriz, la reunión con una pregunta o
     con una cobertura, una nota manual, una foto pedida; y en pausa) termina igual: el mismo dueño, la misma respuesta, las
     mismas transcripciones y el mismo user_data. Las dos diferencias declaradas tienen su prueba aparte."""
-    _banderas(monkeypatch, dirigido, esperas, esperas_2)
     vistos = _enrutar_de_mentira(monkeypatch)
     mesa.preparar()
     assert not _despachadores(mesa.app)
@@ -2951,7 +2545,6 @@ def test_b16_una_foto_reenviada_que_empieza_con_jefe_y_trae_un_link_sigue_a_entr
     empieza con «Jefe» y trae un link NO es una orden de Leo: la toma entradas v2 como un reenviado con links, con la bandera
     apagada y prendida (antes de B1.6, su handler estaba registrado antes que el del Jefe). Un texto reenviado así (con algo
     más que el link) ya iba al Jefe antes de B1.6 (entradas v2 no toma los «Jefe, …») y sigue igual."""
-    _produccion(monkeypatch)
     vistos = _enrutar_de_mentira(monkeypatch)
     mesa.preparar()
     dueno = mesa.pasar({"photo": True, "caption": "Jefe, mirá " + URL, "reenviado": True}, "nada", entrar=True)[0]
@@ -2970,7 +2563,6 @@ def test_b16_una_foto_reenviada_que_empieza_con_jefe_y_trae_un_link_sigue_a_entr
 def test_b16_foto_reenviada_con_jefe_y_link_con_entradas_v2_apagada_va_al_jefe_como_antes(mesa, monkeypatch, reloj, mensajes):
     """Vuelta 2 de la revisión 12/12: con ENTRADAS_V2 apagada nadie toma los reenvíos con links, así que una foto reenviada con
     «Jefe, mirá <link>» iba al Jefe antes de B1.6, y sigue yendo, con B1_MENSAJES apagada y prendida."""
-    _produccion(monkeypatch)
     monkeypatch.setenv("ENTRADAS_V2", "0")
     mesa.preparar()
     assert mesa.pasar({"photo": True, "caption": "Jefe, mirá " + URL, "reenviado": True}, "nada", entrar=True)[0] == "jefe"
@@ -2993,7 +2585,6 @@ def test_b16_diferencia_declarada_2_set_frases_base_en_una_foto_que_otro_handler
     o con una foto pedida: antes la tomaba el handler del Jefe (o el del reenviado), que la cedía a SU fallback
     (handle_photo_message); ahora la pausa y la pregunta abierta van al camino de siempre de la foto, que mira primero
     /set_frases_base."""
-    _produccion(monkeypatch)
     mesa.preparar()
     al_jefe = {"photo": True, "caption": "/set_frases_base", "reply_jefe": True}
     reenviada = {"photo": True, "caption": "/set_frases_base " + URL, "reenviado": True}
@@ -3014,7 +2605,6 @@ EDITADOS = {"comando": {"text": "/briefing"}, "texto": {"text": "Mañana miramos
 def test_b16_t4_ningun_handler_toma_un_mensaje_editado(main, monkeypatch, e):
     """Prendida, un mensaje editado lo toma la guarda (lo primero del grupo 0), que no hace nada. Los grupos -2 (registro) y
     -1 (_solo_admin) lo siguen viendo. Sin editar, la guarda no lo toma."""
-    _produccion(monkeypatch)
     poner(monkeypatch, mensajes_bot.BANDERA, "1")
     app = armar(main, monkeypatch)
     h = atiende(app, update_real(e, editado=True))
@@ -3033,7 +2623,6 @@ def test_b16_t4_apagada_un_editado_sigue_como_antes(main, monkeypatch):
 @pytest.mark.parametrize("ud", [{}, {"awaiting_brief_title_for": 101}], ids=["sin_pregunta", "titulo_abierto"])
 def test_b16_t5_un_comando_que_no_existe_contesta_una_linea(main, monkeypatch, ud):
     """Lo contesta el despachador de texto antes de mirar nada (tampoco se lo come una pregunta abierta)."""
-    _produccion(monkeypatch)
     poner(monkeypatch, mensajes_bot.BANDERA, "1")
     app = armar(main, monkeypatch)
     h = atiende(app, update_real({"text": "/comando_que_no_existe algo"}))
@@ -3048,7 +2637,6 @@ def test_b16_t5_un_comando_que_no_existe_contesta_una_linea(main, monkeypatch, u
 def test_b16_t5_no_le_roba_a_ningun_comando(main, monkeypatch):
     """Cada comando registrado (los de main.py, /nota y /propio de MENU_V2, /cancelar, los de los satélites: /agenda,
     /guardados, /jefe, /criterios) lo sigue tomando su CommandHandler: solo, con algo atrás y con «@bot»."""
-    _produccion(monkeypatch)
     apagada = sorted({c for h in armar(main, monkeypatch).handlers[0] if isinstance(h, CommandHandler) for c in h.commands})
     poner(monkeypatch, mensajes_bot.BANDERA, "1")
     app = armar(main, monkeypatch)
@@ -3088,3 +2676,73 @@ def test_b16_si_mensajes_bot_no_carga_el_bot_importa_igual_sin_despachador():
     p = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, env=env, cwd=raiz, timeout=120)
     assert p.returncode == 0, p.stderr[-1500:]
     assert "MB True True" in p.stdout, p.stdout[-500:]
+
+
+# ══ 14: B1.7, el cierre: las cuatro banderas, fijas ═════════════════════════════════════════════════════════════════════════
+# B1_ESPERAS, B1_BOTONES, B1_ESPERAS_2 y B1_DIRIGIDO ya no se leen. Lo que hacían prendidas es lo que el bot hace siempre (las
+# secciones de arriba, que corren sin ponerlas); acá, que ponerlas en el entorno (en 0 o en 1) no cambia nada.
+
+def test_b17_el_codigo_del_bot_ya_no_nombra_las_banderas_fijas():
+    """Ningún .py del bot tiene el nombre de una de las cuatro como texto (lo que se le pasaría a comandos_menu.bandera() o a
+    os.environ): solo quedan en los comentarios que cuentan la historia. B1_MENSAJES sigue (su semana termina después)."""
+    nombres = {}
+    for ruta in sorted(glob.glob(os.path.join(RAIZ_BOT, "*.py"))):
+        with open(ruta, encoding="utf-8") as f:
+            for lit in _literales(ast.parse(f.read())):
+                nombres.setdefault(lit, []).append(os.path.basename(ruta))
+    assert {k: nombres[k] for k in B1_FIJAS if k in nombres} == {}
+    assert nombres["B1_MENSAJES"] == ["mensajes_bot.py"] and mensajes_bot.BANDERA == "B1_MENSAJES"
+    viejos = ("BANDERA", "BANDERA_2", "BANDERA_3", "activo", "activo_2", "dirigido", "aviso_al_arrancar", "RETIRADOS")
+    assert [(m.__name__, n) for m in (esperas_bot, RBT) for n in viejos if hasattr(m, n)] == []
+    assert "cancelar" not in __import__("comandos_menu").SOLO_CON_BANDERA         # /cancelar, en la ayuda siempre
+
+
+ENTORNOS_B17 = [pytest.param({k: "0"}, id=k + "=0") for k in B1_FIJAS] + [
+    pytest.param(dict.fromkeys(B1_FIJAS, "0"), id="las_cuatro=0"),
+    pytest.param(dict.fromkeys(B1_FIJAS, "1"), id="las_cuatro=1")]
+
+
+@pytest.mark.parametrize("entorno", ENTORNOS_B17)
+def test_b17_con_una_bandera_fija_en_el_entorno_el_registro_es_el_mismo_y_el_bot_no_dice_nada(main, monkeypatch, caplog,
+                                                                                             entorno):
+    """El registro de handlers, el de siempre (tests/ruteo_b1_esperado.txt), y ninguna línea del arranque nombra una bandera
+    (antes, B1_DIRIGIDO sin B1_ESPERAS_2 dejaba un aviso)."""
+    for k, v in entorno.items():
+        monkeypatch.setenv(k, v)
+    with caplog.at_level(logging.INFO):
+        app = armar(main, monkeypatch)
+    assert _registro(app) == _secciones()["registro"]
+    assert not [r.getMessage() for r in caplog.records if "B1_" in r.getMessage()]
+
+
+@pytest.mark.parametrize("entorno", ENTORNOS_B17)
+def test_b17_poner_una_bandera_fija_en_el_entorno_no_cambia_nada(mesa, main, monkeypatch, reloj, entorno):
+    """Con B1_BOTONES=0 (o cualquiera de las cuatro, o las cuatro, en 0 o en 1) en el entorno: la misma tabla de botones y la
+    misma matriz; el botón sin dueño contesta «Ese botón ya no hace nada» (P4), la última pregunta gana (P1), la pregunta
+    vieja vence y avisa (P2), lo dirigido no se lo come la pregunta abierta (P3 a) y /cancelar contesta y está en la ayuda."""
+    for k, v in entorno.items():
+        monkeypatch.setenv(k, v)
+    _harness_de_mentira(monkeypatch, main)
+    mesa.preparar()
+    assert tabla_botones(mesa.app, _fuente_main()) == _secciones()["botones"]
+    assert _matriz(mesa, entrar=True) == MATRIZ
+    q = _tocar(main.handle_button, "zz_b1_sin_dueno:1")                                           # P4
+    assert (q.editado, q.borrado, q.respuestas) == ([], [], [(RBT.ALERTA, True)])
+    ud, tg = {}, _bot_con_anclas()
+    ctx = NS(user_data=ud, chat_data={}, bot=tg, args=[], application=NS())
+    _tocar_de_verdad(main, mesa.app, "h_edit_ajustar:7:0", ctx, mensaje=77)
+    reloj.pasar(3)
+    _tocar_de_verdad(main, mesa.app, "h_cur_title:202", ctx, mensaje=88)
+    assert "awaiting_ajuste" not in ud and esperas_bot.que_toma(ud) == "awaiting_brief_title_for"      # P1
+    assert mesa.pasar("jefe", "nada", user_data=ud, entrar=True)[0] == "jefe"                          # P3 a
+    assert esperas_bot.que_toma(ud) == "awaiting_brief_title_for"
+    enviados = []
+    _un_toque(ud, lambda: esperas_bot.cmd_cancelar(NS(message=_Msg({"text": "/cancelar"}, enviados)), NS(user_data=ud)),
+              e={"text": "/cancelar"})
+    assert enviados == ["✖️ Listo, cerré lo que te había pedido (el título de la nota #202)."]
+    assert esperas_bot.que_toma(ud) is None and "/cancelar" in __import__("comandos_menu").texto_ayuda()
+    ud = {"enc": {"pregunta": "¿Sube el dólar?", "opciones": ["Sí", "No"]}}
+    ctx = NS(user_data=ud, chat_data={}, bot=tg, args=[], application=NS())
+    _tocar_de_verdad(main, mesa.app, "enc_sched", ctx, mensaje=77)
+    reloj.pasar(31)
+    assert mesa.pasar("link", "nada", user_data=ud, entrar=True)[:2] == ("link", [AVISO % "la hora de la encuesta"])  # P2

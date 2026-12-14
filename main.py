@@ -31,7 +31,7 @@ import panel_bot as _panel  # /estado, /pausa (freno general) y botones h_bv2_/h
 import notas_harness as _nh  # B2.1 (3/12/2026): los botones que mueven una nota pasan por la guarda de frenado (NOTAS_HARNESS)
 import esperas_bot as _esp  # B1.1 (7/12/2026): las esperas de user_data, declaradas en un solo lugar
 import esperas_texto as _et  # B1.5 (8/12/2026): las ramas de las esperas de texto, fuera de handle_link (se atan a estos globals)
-import ruteo_botones as _rb  # B1.2 (7/12/2026): las ramas de handle_button declaradas y el botón sin dueño (B1_BOTONES)
+import ruteo_botones as _rb  # B1.2 (7/12/2026): las ramas de handle_button declaradas y el botón sin dueño (P4)
 _mb_falla = None
 try:   # B1.6 (8/12/2026): con B1_MENSAJES, un despachador de mensajes por tipo con su lista declarada. Si no carga (importa
     import mensajes_bot as _mb  # la reunión de agenda), el bot arranca igual, como antes: sin despachador (revisión 12/12)
@@ -127,7 +127,7 @@ async def _solo_admin(update, context):
         except Exception as e:
             logger.debug("registro de uso: %s", e)
         try:
-            await _esp.al_entrar(update, context)   # B1.3 (B1_ESPERAS_2): vence, sigue el reply, anota; apagada no hace nada
+            await _esp.al_entrar(update, context)   # B1.3: vence lo viejo, sigue el reply y anota lo que mande el bot
         except Exception as e:
             logger.warning("esperas al entrar: %s", e)
         return  # operador → flujo normal
@@ -4327,15 +4327,15 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.message.reply_text(_txt_pausado())
         return
     text_in = update.message.text.strip()
-    if _esp.dirigido():   # B1.4 (B1_DIRIGIDO): lo dirigido no se lo come la pregunta abierta, que sigue abierta (P3 a)
-        _dsv = _esp.desvio(context.user_data, text_in, update.message)
-        if _dsv and _dsv[0] == "link":      # un link de noticia y la pregunta no pide un link: una nota nueva
-            await _link_camino(update, context, text_in)
-            return
-        if _dsv:                            # era para el Jefe y no lo tomó (apagado o no pudo): una línea, nada se pierde
-            await update.message.reply_text(
-                f"🧑‍💼 Eso era para el Jefe y no lo pudo tomar: no lo usé como {_dsv[1]}, que sigue esperando.")
-            return
+    # B1.4: lo dirigido no se lo come la pregunta abierta, que sigue abierta (P3 a)
+    _dsv = _esp.desvio(context.user_data, text_in, update.message)
+    if _dsv and _dsv[0] == "link":      # un link de noticia y la pregunta no pide un link: una nota nueva
+        await _link_camino(update, context, text_in)
+        return
+    if _dsv:                            # era para el Jefe y no lo tomó (apagado o no pudo): una línea, nada se pierde
+        await update.message.reply_text(
+            f"🧑‍💼 Eso era para el Jefe y no lo pudo tomar: no lo usé como {_dsv[1]}, que sigue esperando.")
+        return
     _b1_medir(context.user_data, text_in)
     for _rama in _ESPERAS_TEXTO:   # B1.5: las ramas de las esperas (esperas_texto.py), en su orden de siempre
         if await _rama(update, context, text_in) is not NotImplemented:   # la tomó
@@ -4361,8 +4361,8 @@ async def _link_camino(update: Update, context: ContextTypes.DEFAULT_TYPE, text_
 
     # ── Tweet → nota (leo el tweet + su imagen, te pido la directiva) ─────────
     if kind == "tweet":
-        if _esp.dirigido() and _esp.abierta(context.user_data, "awaiting_tweet_directiva"):   # B1.4: no pisa el tweet que
-            await update.message.reply_text(                                                  # espera su ángulo
+        if _esp.abierta(context.user_data, "awaiting_tweet_directiva"):   # B1.4: no pisa el tweet que espera su ángulo
+            await update.message.reply_text(
                 "🐦 Todavía espero el ángulo del tweet anterior: contestámelo (o mandá «-») y después reenviame este link. "
                 "No cargué nada.")
             return
@@ -4884,7 +4884,7 @@ async def _xcola_callback(update, context, query):
 
 async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
-    if _rb.activo() and not _rb.tiene_rama(query.data):     # B1.2 (P4): sin rama o retirado → alerta, el mensaje queda
+    if not _rb.tiene_rama(query.data):     # B1.2 (P4): sin rama → la alerta «Ese botón ya no hace nada», y el mensaje queda
         await _rb.sin_dueno(query)
         return
     try:
@@ -5884,15 +5884,10 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await _xcola_callback(update, context, query)
         return
 
-    # ── Edición semanal vieja (h_ed_, esquema 14/9/2026): borrada el 30/11/2026 con eventos.edicion_semanal del harness. Sus
-    # botones quedan en mensajes viejos del chat: se dice que ya no hacen nada (sin esto caían al final de handle_button).
-    # B1.2: con B1_BOTONES no se llega (ruteo_botones.RETIRADOS); esta rama, la de h_bol_ y la de h_agtrule_ se borran en B1.7.
-    if query.data.startswith("h_ed_"):
-        await query.edit_message_text("Este botón ya no funciona: el boletín viejo se retiró. "
-                                      "Avisá si una edición no salió.")
-        return
     # ── Botones que el harness emite y el bot solo despacha (fase 4 v2.0, panel_bot.py): «⛔ Frenar» del boletín v2
-    # (h_bv2_ → agents/boletin.callback) y el editor automático (h_ea_ → agents/editor_auto.callback). OJO: h_bol_ es el viejo.
+    # (h_bv2_ → agents/boletin.callback) y el editor automático (h_ea_ → agents/editor_auto.callback). Los de la edición
+    # semanal vieja (h_ed_) y del boletín viejo (h_bol_), si quedan en un mensaje viejo del chat, ya no tienen rama (B1.7):
+    # los contesta la entrada, como a cualquier botón sin dueño.
     if query.data.startswith(("h_bv2_", "h_bhg_", "h_ea_")):   # h_bhg_: higiene de inactivos del boletín (30/11/2026)
         await _panel.boton_harness(query)
         return
@@ -5900,13 +5895,6 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
     # cada mejora del parte diario. El bot solo anota la decisión: el slot pedido lo corre el harness en su vuelta siguiente.
     if query.data.startswith("h_gd_"):
         await _panel.boton_guardia(query)
-        return
-    # Botones del esquema viejo (armado conversacional, finde, «Enviar ahora» sin confirmar).
-    # Quedan en mensajes viejos del chat: no hacen nada. B1.2: con B1_BOTONES no se llega (ruteo_botones.RETIRADOS).
-    if query.data.startswith("h_bol_"):
-        await query.edit_message_text(
-            "Este botón es del esquema viejo del boletín y ya no hace nada. Desde el 14/9 hay una "
-            "edición por semana: el lunes a las 10:30 llega la vista previa con OK o Ajustar.")
         return
 
     # ── /encuesta: toggles de redes + publicar / programar / cancelar ───────────
@@ -6183,24 +6171,6 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 await query.answer(f"Error: {_e_nb}", show_alert=True)
             except Exception:
                 pass
-        return
-
-    # ── Harness — Reglas de agentes (RETIRADO 2026-08-13, decisión de Leo) ──────────────────
-    # El loop "recomendación general → ¿convertir en regla?" se eliminó del Lector: generalizar
-    # reglas desde opiniones de notas puntuales era mala señal, y las reglas de agente_curador/
-    # publicador no las leía nadie. Este handler queda SOLO para botones viejos en el historial.
-    # B1.2: con B1_BOTONES no se llega (ruteo_botones.RETIRADOS); se borra en B1.7.
-    if query.data.startswith("h_agtrule_add:") or query.data.startswith("h_agtrule_skip:"):
-        try:
-            await query.edit_message_text(
-                "ℹ️ <b>Este mecanismo se retiró (13/8).</b>\n"
-                "Ya no se generan reglas a partir de opiniones del Lector sobre notas puntuales. "
-                "Los patrones se miden contra tráfico real en el informe de calidad de los lunes; "
-                "si querés fijar una regla editorial, charlala en sesión.",
-                parse_mode="HTML",
-            )
-        except Exception as _age:
-            logger.warning(f"h_agtrule handler (legacy): {_age}")
         return
 
     # ── Harness — SysAdmin ───────────────────────────────────────────────────
@@ -9619,13 +9589,9 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
         return  # catch-all frase/fs no manejado
 
-    # Ningún flujo atendió el botón (un botón viejo de un mensaje anterior). Con B1_BOTONES no se llega: lo contesta la entrada
-    # (ruteo_botones tiene las mismas ramas que esta función: lo exige tests/test_ruteo_b1.py).
-    if _rb.activo():
-        await _rb.sin_dueno(query)
-        return
-    logger.info("botón sin handler: %s", (query.data or "")[:30])
-    await query.edit_message_text("Error: no hay nota pendiente.")
+    # Ningún flujo atendió el botón. Acá no se llega: al botón sin rama lo contesta la entrada (ruteo_botones tiene las mismas
+    # ramas que esta función: lo exige tests/test_ruteo_b1.py). Si se llegara, lo mismo que en la entrada.
+    await _rb.sin_dueno(query)
 
 
 # ── Borrar nota ───────────────────────────────────────────────────────────────
@@ -10853,7 +10819,7 @@ async def handle_photo_message(update: Update, context: ContextTypes.DEFAULT_TYP
 
     # ── /evento: foto del evento (va a la portada) ───────────────────────────
     _ev = context.user_data.get("evento")
-    if _ev is not None and not _esp.cede(context.user_data, "evento", "foto"):   # T3 (B1_ESPERAS_2)
+    if _ev is not None and not _esp.cede(context.user_data, "evento", "foto"):   # T3
         msg = await update.message.reply_text("⏳ Subiendo la foto del evento a WordPress…")
         try:
             photo = update.message.photo[-1]
@@ -10962,13 +10928,13 @@ async def handle_photo_message(update: Update, context: ContextTypes.DEFAULT_TYP
 
     # ── Flujo edición de nota existente ─────────────────────────────────────
     if not context.user_data.get("waiting_for_edit_photo"):
-        if _esp.dirigido():   # B1.4 (regla del 30/11): ninguna foto de Leo sin respuesta; un álbum, una sola línea
-            _album = getattr(update.message, "media_group_id", None)
-            if _album is None or context.user_data.get("b1_album_avisado") != _album:
-                if _album is not None:
-                    context.user_data["b1_album_avisado"] = _album
-                await update.message.reply_text(_txt_pausado() if _pausado() else
-                                                "📷 Recibí la foto, pero no te estaba pidiendo ninguna: no hice nada con ella.")
+        # B1.4 (regla del 30/11): ninguna foto de Leo sin respuesta; un álbum, una sola línea
+        _album = getattr(update.message, "media_group_id", None)
+        if _album is None or context.user_data.get("b1_album_avisado") != _album:
+            if _album is not None:
+                context.user_data["b1_album_avisado"] = _album
+            await update.message.reply_text(_txt_pausado() if _pausado() else
+                                            "📷 Recibí la foto, pero no te estaba pidiendo ninguna: no hice nada con ella.")
         return
     post = context.user_data.get("edit_post")
     if not post:
@@ -15640,7 +15606,7 @@ async def handle_evento_media(update: Update, context: ContextTypes.DEFAULT_TYPE
         return
     ev = context.user_data.get("evento")
     if ev is None:
-        if _esp.dirigido() and media:   # B1.4 (regla del 30/11): ningún audio de Leo sin respuesta
+        if media:   # B1.4 (regla del 30/11): ningún audio de Leo sin respuesta
             await m.reply_text(_txt_pausado() if _pausado() else
                                "🎙️ Recibí el audio, pero fuera de una cobertura (/evento) o una nota manual no sé qué hacer "
                                "con él: no lo usé.")
@@ -17160,13 +17126,11 @@ def main():
         logger.warning(f"menú v2 no registrado: {_e_mv2}")
     app.add_handler(CommandHandler("comandos", cmd_comandos))
     app.add_handler(CommandHandler("help", cmd_comandos))
-    app.add_handler(CommandHandler("cancelar", _esp.cmd_cancelar))   # B1.3: con B1_ESPERAS_2; apagada no contesta, como antes
-    if _esp.activo_2():
-        try:   # B1.3 (T2): anota los ids de lo que manda el bot, para que un reply encuentre su pregunta
-            _esp.instalar_anclas()
-        except Exception as _e_anc:   # el bot arranca igual, sin anclas: un reply a una pregunta vieja no la despierta
-            logger.warning("esperas: sin anclas de reply (%s)", type(_e_anc).__name__)
-    _esp.aviso_al_arrancar()   # B1.4: B1_DIRIGIDO sin B1_ESPERAS_2 no tiene efecto (un warning acá, ninguno por mensaje)
+    app.add_handler(CommandHandler("cancelar", _esp.cmd_cancelar))   # B1.3: cierra lo que el bot preguntó y Leo no contestó
+    try:   # B1.3 (T2): anota los ids de lo que manda el bot, para que un reply encuentre su pregunta
+        _esp.instalar_anclas()
+    except Exception as _e_anc:   # el bot arranca igual, sin anclas: un reply a una pregunta vieja no la despierta
+        logger.warning("esperas: sin anclas de reply (%s)", type(_e_anc).__name__)
     app.add_handler(CommandHandler("borrar", cmd_borrar))
     app.add_handler(CommandHandler("editar", cmd_editar))
     app.add_handler(CommandHandler("hilo", cmd_hilo))

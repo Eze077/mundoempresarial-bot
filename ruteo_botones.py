@@ -8,22 +8,22 @@ con el prefijo y otro formato, el botón sigue a handle_button (lo mismo que cua
 Las ramas de main.handle_button están declaradas acá (EXACTOS y PREFIJOS). tests/test_ruteo_b1.py exige que sean exactamente
 las del código: una rama nueva en handle_button sin anotar acá rompe la prueba.
 
-Bandera B1_BOTONES (comandos_menu.bandera, como MENU_V2; en /etc/mundoempresarial-bot.env + reinicio; sin variable = apagada):
-  · apagada: un botón sin dueño cae al final de handle_button, que reemplaza el mensaje por «Error: no hay nota pendiente.»,
-    y los retirados (RETIRADOS) pisan el mensaje con su aviso, como siempre;
-  · prendida (P4 de Leo, 7/12): un botón que llega a handle_button sin rama, o de algo retirado, se contesta UNA vez, al entrar,
-    con la alerta «Ese botón ya no hace nada», y el mensaje queda como está.
+P4 de Leo (7/12): un botón que llega a handle_button sin rama (uno viejo, o de algo retirado) se contesta UNA vez, al entrar,
+con la alerta «Ese botón ya no hace nada», y el mensaje queda como está. Antes caía al final de handle_button, que
+reemplazaba el mensaje por «Error: no hay nota pendiente.».
+
+B1.7 (14/12/2026), cierre: la bandera B1_BOTONES, con la que entró P4, queda fija, prendida. El bot ya no la lee: ponerla en
+el entorno, en 0 o en 1, no cambia nada. Con ella se fueron las ramas que handle_button guardaba para lo retirado (h_ed_, la
+edición semanal vieja; h_bol_, el boletín viejo; h_agtrule_, las reglas de agentes): esos botones, si quedan en un mensaje
+viejo del chat, son botones sin rama.
 
 Este archivo no tiene claves ni datos personales: el repo del bot es público."""
 import functools
 import logging
 import re
 
-import comandos_menu
-
 logger = logging.getLogger("ruteo_botones")
 
-BANDERA = "B1_BOTONES"
 ALERTA = "Ese botón ya no hace nada"
 
 # Los botones con dueño propio, en el orden en que se registran (en PTB, dentro de un grupo atiende el primero que coincide;
@@ -84,15 +84,12 @@ PREFIJOS = (
     "h_reel:",
     "h_reelp:",
     "h_lnb:",
-    "h_ed_",
     "h_bv2_", "h_bhg_", "h_ea_",
     "h_gd_",
-    "h_bol_",
     "enc_nl_base:",
     "h_tip_accept:", "h_tip_skip:", "h_tip_fix:", "h_tip_qaok:",
     "h_rw_apply:", "h_rw_skip:",
     "h_nut_rebrief:",
-    "h_agtrule_add:", "h_agtrule_skip:",
     "h_sa_",
     "h_cola_", "h_social_",
     "h_img_",
@@ -101,21 +98,10 @@ PREFIJOS = (
     "frase_toggle_", "fs_day_", "fs_h_",
 )
 
-# Retirados a propósito (sus ramas siguen en handle_button y, con la bandera apagada, pisan el mensaje con su aviso): con la
-# bandera se contestan como un botón sin dueño. Esas ramas se borran en B1.7, con el camino de la bandera apagada.
-#   h_ed_: la edición semanal vieja (30/11) · h_bol_: el boletín viejo (14/9) · h_agtrule_: las reglas de agentes (13/8).
-RETIRADOS = ("h_ed_", "h_bol_", "h_agtrule_add:", "h_agtrule_skip:")
-
-
-def activo() -> bool:
-    return comandos_menu.bandera(BANDERA)
-
 
 def tiene_rama(data) -> bool:
-    """¿handle_button tiene una rama para este botón que no sea de algo retirado?"""
+    """¿handle_button tiene una rama para este botón?"""
     d = data if isinstance(data, str) else ""
-    if d.startswith(RETIRADOS):
-        return False
     return d in EXACTOS or d.startswith(PREFIJOS)
 
 
@@ -136,7 +122,7 @@ def patron(prefijos) -> str:
 
 def con_formato(handler, formato, final):
     """`handler` con su formato estricto validado adentro: un botón con el prefijo y otro formato no es suyo y sigue a `final`
-    (handle_button: apagada, su final de siempre; prendida, P4). Conserva el nombre del handler (los registros lo muestran)."""
+    (handle_button, que lo contesta con P4). Conserva el nombre del handler (los registros lo muestran)."""
     if not formato:
         return handler
     regex = re.compile(formato)

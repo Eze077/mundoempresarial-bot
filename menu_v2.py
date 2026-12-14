@@ -89,7 +89,7 @@ async def cmd_nota(update, context):
 
 
 def _en_otro_flujo(context, texto=None) -> bool:
-    """B1.4 (B1_DIRIGIDO): con `texto`, un link de noticia no frena (la pregunta abierta no lo pide: va como nota nueva)."""
+    """B1.4: con `texto`, un link de noticia no frena (la pregunta abierta no lo pide: va como nota nueva)."""
     try:
         import agenda_reunion_bot
         return agenda_reunion_bot.en_otro_flujo(getattr(context, "user_data", None), texto=texto)

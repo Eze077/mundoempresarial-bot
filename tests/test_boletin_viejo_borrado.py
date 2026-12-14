@@ -18,9 +18,16 @@ def test_no_queda_el_flujo_viejo():
 
 
 def test_un_boton_h_ed_viejo_dice_que_ya_no_hace_nada():
+    """B1.7 (14/12/2026): la rama de h_ed_ se borró de handle_button. Un botón h_ed_ que quedó en el chat es un botón sin
+    rama: lo contesta la entrada de handle_button con la alerta «Ese botón ya no hace nada», y el mensaje queda como está."""
+    import sys
+    sys.path.insert(0, RAIZ_BOT)
+    import ruteo_botones
     src = _src()
-    i = src.index('if query.data.startswith("h_ed_"):')
-    bloque = src[i:src.index("return", i) + 6]
-    assert "ya no funciona" in bloque and "se retiró" in bloque and "Frenar" not in bloque and "return" in bloque
+    assert '"h_ed_"' not in src and ruteo_botones.tiene_rama("h_ed_ok:5") is False
+    assert ruteo_botones.ALERTA == "Ese botón ya no hace nada"
+    entrada = src[src.index("async def handle_button("):]
+    assert entrada.index("if not _rb.tiene_rama(query.data):") < entrada.index("await _rb.sin_dueno(query)") \
+        < entrada.index("try:")
     # el despacho del boletín v2 (h_bv2_) se conserva
     assert 'if query.data.startswith(("h_bv2_", "h_bhg_", "h_ea_")):' in src

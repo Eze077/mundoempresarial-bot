@@ -187,11 +187,12 @@ def test_mensaje_normal_y_links_siguen_a_handle_link(h):
 
 
 def test_en_otro_flujo_o_con_el_bot_en_pausa_el_mensaje_sigue_su_camino(h):
+    """Otro flujo = un modo (/evento). Una pregunta abierta no se queda con un «Jefe, …» (B1.4: lo dirigido gana; el caso,
+    en tests/test_ruteo_b1.py)."""
     fb, fbs = _fb()
-    run(B.hacer_handler_texto(fb)(Upd(Msg("Jefe, hola")), Ctx({"awaiting_frase_header": "kicker"})))
     run(B.hacer_handler_texto(fb)(Upd(Msg("Jefe, hola")), Ctx({"evento": {"nombre": "x"}})))
     run(B.hacer_handler_texto(fb, pausado=lambda: True)(Upd(Msg("Jefe, hola")), Ctx()))
-    assert len(fbs) == 3 and h.dir.llamadas == []
+    assert len(fbs) == 2 and h.dir.llamadas == []
 
 
 def test_con_la_reunion_abierta_todo_sigue_como_hoy(h, monkeypatch):
