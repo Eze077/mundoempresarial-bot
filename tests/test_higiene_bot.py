@@ -126,11 +126,12 @@ def test_deshacer_muestra_el_panel_del_harness_y_no_ejecuta_nada(arg):
     assert h.paneles == 1 and h.despachos == []          # sin tocar el botón no se le pide nada más al harness
 
 
-def test_con_la_higiene_apagada_o_en_dry_el_panel_va_sin_botones():
-    """Lo decide el harness (bandera de la higiene en 0 o en dry: dice qué haría); el bot no le agrega botones."""
-    h = HarnessFalso(panel={"texto": "↩️ La higiene del boletín está en «dry»: no toco nada.", "teclado": None})
+def test_si_el_harness_manda_el_panel_sin_botones_el_bot_no_le_agrega_ninguno():
+    """Lo decide el harness (sin nadie afuera del boletín no hay nada que devolver); el bot muestra lo que le llega."""
+    h = HarnessFalso(panel={"texto": "↩️ Hoy no hay nadie afuera del boletín por la higiene: no hay nada que deshacer.",
+                            "teclado": None})
     (texto, kw), = pedir(h, "deshacer").enviados
-    assert "no toco nada" in texto and kw["reply_markup"] is None and h.despachos == []
+    assert "no hay nada que deshacer" in texto and kw["reply_markup"] is None and h.despachos == []
 
 
 @pytest.mark.parametrize("con_modulo", [True, False])
@@ -240,7 +241,9 @@ def _harness_con_deshacer() -> bool:
 @pytest.mark.skipif(not _harness_con_deshacer(), reason="no está la copia del harness con /higiene deshacer")
 def test_integracion_con_el_harness_real(tmp_path):
     """El comando y los botones contra agents/boletin_higiene de verdad, sobre una base temporal con tres contactos afuera en
-    dos tandas. Solo lo que no sale a la red: el panel, «✖️ No» y el botón con la bandera en dry (la red está cortada)."""
+    dos tandas. Revisión del 14/12/2026: el panel trae los mismos botones con la bandera de la higiene en 1, en dry, en 0 o
+    sin variable, y el botón ya no se niega por la bandera (antes, en 0 o en dry, contestaba «no toco nada»). La red está
+    cortada: el botón llega hasta el pedido a FluentCRM, dice que no pudo y no anota a nadie."""
     script = textwrap.dedent("""
         import asyncio, json, os, sqlite3, sys, types
         import requests
@@ -270,11 +273,14 @@ def test_integracion_con_el_harness_real(tmp_path):
             m = M()
             asyncio.run(B.cmd_higiene(types.SimpleNamespace(message=m), types.SimpleNamespace(args=["deshacer"])))
             return m.enviados[0]
-        os.environ["BOLETIN_HIGIENE"] = "1"
-        con_1, no = pedir(), h.callback("h_bhg_desno")
-        os.environ["BOLETIN_HIGIENE"] = "dry"
-        en_dry, boton_en_dry = pedir(), h.callback("h_bhg_des:20260112100000")
-        print(json.dumps({"con_1": con_1, "no": no, "en_dry": en_dry, "boton_en_dry": boton_en_dry,
+        paneles, botones = {}, {}
+        for valor in ("1", "dry", "0", None):
+            os.environ.pop("BOLETIN_HIGIENE", None)
+            if valor is not None:
+                os.environ["BOLETIN_HIGIENE"] = valor
+            paneles[str(valor)] = pedir()
+            botones[str(valor)] = h.callback("h_bhg_des:20260112100000")
+        print(json.dumps({"paneles": paneles, "botones": botones, "no": h.callback("h_bhg_desno"),
                           "filas": sql("select contacto_id, estado from boletin_higiene order by contacto_id")}))
     """) % {"bot": RAIZ_BOT, "harness": HARNESS}
     env = dict(os.environ, HARNESS_DB=str(tmp_path / "h.db"), OPENAI_API_KEY="x", HARNESS_DIR=HARNESS, PYTHONIOENCODING="utf-8")
@@ -282,12 +288,14 @@ def test_integracion_con_el_harness_real(tmp_path):
                        encoding="utf-8")
     assert p.returncode == 0, p.stderr[-2000:]
     out = json.loads(p.stdout.strip().splitlines()[-1])
-    texto, kw = out["con_1"]
-    assert "Hoy hay 3 contactos afuera del boletín por la higiene, en 2 tandas" in texto and kw["parse_mode"] == "HTML"
-    assert [b["callback_data"] for fila in kw["reply_markup"]["inline_keyboard"] for b in fila] == [
-        "h_bhg_des:20260112100000", "h_bhg_desult:20260112100000", "h_bhg_desno"]
+    assert sorted(out["paneles"]) == ["0", "1", "None", "dry"]
+    for valor, (texto, kw) in out["paneles"].items():
+        assert "Hoy hay 3 contactos afuera del boletín por la higiene, en 2 tandas" in texto and kw["parse_mode"] == "HTML", valor
+        assert [b["callback_data"] for fila in kw["reply_markup"]["inline_keyboard"] for b in fila] == [
+            "h_bhg_des:20260112100000", "h_bhg_desult:20260112100000", "h_bhg_desno"], valor
+        assert "no toco nada" not in texto and "BOLETIN_HIGIENE" not in texto, valor
+    for valor, texto in out["botones"].items():
+        assert "No pude leer la etiqueta" in texto and "no devolví a nadie" in texto, valor      # llegó a FluentCRM (cortado)
+        assert "no devuelvo a nadie" not in texto and "BOLETIN_HIGIENE" not in texto, valor       # …y no se negó por la bandera
     assert out["no"].startswith("✖️ Listo: no toqué nada")
-    texto, kw = out["en_dry"]
-    assert "Hoy hay 3 contactos" in texto and "no toco nada" in texto and kw["reply_markup"] is None
-    assert "no devuelvo a nadie" in out["boton_en_dry"]
     assert out["filas"] == [[901, "suprimido"], [902, "suprimido"], [903, "suprimido"]]

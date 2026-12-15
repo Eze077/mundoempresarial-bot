@@ -33,8 +33,9 @@ Por qué existe
   falta desplegarlo y no cambia nada.
 · /higiene deshacer (v1.4 · 14/12/2026): la vuelta atrás de la higiene de inactivos del boletín, en dos pasos. El comando solo
   muestra el panel que arma el harness (agents/boletin_higiene.deshacer_panel: cuántos están afuera del boletín y desde
-  cuándo, con sus botones h_bhg_des… o, con la bandera de la higiene en 0 o en dry, qué haría y sin botones); nada cambia hasta
-  que Leo toca «↩️ Devolverlos al boletín». Toda la lógica es del harness; con uno que todavía no la trae, avisa y no toca nada.
+  cuándo, con sus botones h_bhg_des…; sin nadie afuera, sin botones); nada cambia hasta que Leo toca «↩️ Devolverlos al
+  boletín». Anda con la bandera de la higiene en cualquier valor (0, dry o 1): devolver es el sentido seguro. Toda la lógica
+  es del harness; con uno que todavía no la trae, avisa y no toca nada.
 
 Sin claves ni datos personales: el repo del bot es público. Toda llamada al harness va en un hilo con tope de tiempo.
 """
@@ -582,7 +583,7 @@ _USO_HIGIENE = ("🧹 /higiene deshacer — devuelve al boletín a los que sacó
 async def cmd_higiene(update, context):
     """/higiene deshacer, paso 1 de 2: muestra el panel que arma el harness (cuántos salieron del boletín por la higiene y desde
     cuándo, con «↩️ Devolverlos al boletín» / «✖️ No»). Acá no se cambia nada: devuelve el botón (h_bhg_des…, por boton_harness).
-    Con la bandera de la higiene en 0 o en dry el harness contesta qué haría, sin botones."""
+    El harness lo arma igual con la bandera de la higiene en 0, en dry o en 1; si no hay nadie afuera, viene sin botones."""
     msg = update.message
     args = [str(a).strip().lower() for a in (getattr(context, "args", None) or [])]
     if args[:1] != ["deshacer"]:
