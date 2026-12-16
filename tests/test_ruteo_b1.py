@@ -1109,6 +1109,15 @@ SIN_DUENO = ["zz_b1_sin_dueno:1", "h_wp_reschedule:101", "h_wp_publish_now:101",
              "h_bol_enviar:3", "h_agtrule_add:7", "h_agtrule_skip:7", "h_coti301:aplicar", "h_tip_rule:5"]
 
 
+@pytest.mark.parametrize("data", ["h_coti301:aplicar", "h_coti301:no", "h_tip_rule:5", "h_tip_rule:0:1"])
+def test_botones_retirados_caen_en_ese_boton_ya_no_hace_nada(main, data):
+    """Los avisos con estos botones se sacaron del harness (16/12/2026): uno viejo que siga en un chat no tiene rama ni lista."""
+    assert RBT.tiene_rama(data) is False
+    assert not any(p.startswith(("h_coti301:", "h_tip_rule:")) for p in RB.HARNESS)
+    q = _tocar(main.handle_button, data)
+    assert (q.editado, q.borrado, q.respuestas) == ([], [], [(RBT.ALERTA, True)])
+
+
 @pytest.mark.parametrize("data", SIN_DUENO)
 def test_el_boton_sin_dueno_avisa_una_vez_y_no_toca_el_mensaje(main, data):
     q = _tocar(main.handle_button, data)
