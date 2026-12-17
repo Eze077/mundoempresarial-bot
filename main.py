@@ -32,6 +32,7 @@ import notas_harness as _nh  # B2.1 (3/12/2026): los botones que mueven una nota
 import esperas_bot as _esp  # B1.1 (7/12/2026): las esperas de user_data, declaradas en un solo lugar
 import esperas_texto as _et  # B1.5 (8/12/2026): las ramas de las esperas de texto, fuera de handle_link (se atan a estos globals)
 import ruteo_botones as _rb  # B1.2 (7/12/2026): las ramas de handle_button declaradas y el botón sin dueño (P4)
+import tarjeta_nota_bot as _tj  # B4 (17/12/2026): la tarjeta de la cola y el título compartido, detrás de B4_TARJETA (apagada por defecto)
 _mb_falla = None
 try:   # B1.6 (8/12/2026): con B1_MENSAJES, un despachador de mensajes por tipo con su lista declarada. Si no carga (importa
     import mensajes_bot as _mb  # la reunión de agenda), el bot arranca igual, como antes: sin despachador (revisión 12/12)
@@ -4257,6 +4258,32 @@ def _cola_no_cambio_txt(br, job_id) -> str:
     return "ya no está en la cola (etapa: %s)" % et
 
 
+# ── B4 (17/12/2026): lo compartido entre el briefing y la cola, detrás de B4_TARJETA (`_tj.activa()`) ─────────────────────────
+# Apagada, nada de esto se llama y cada rama hace lo de siempre. Se borra el camino viejo en B4.7.
+
+async def _tj_avisar(query, texto):
+    """El aviso de un botón retirado: como alerta; si el callback ya se contestó (handle_button contesta al entrar y Telegram
+    acepta una sola respuesta), como mensaje. Nunca lanza: el botón no queda girando."""
+    try:
+        await query.answer(texto, show_alert=True)
+    except Exception:
+        try:
+            await query.message.reply_text(texto)
+        except Exception as _e:
+            logger.debug("aviso de botón retirado: %s", _e)
+
+
+async def _cola_repintar(query, job, context):
+    """Repinta la tarjeta de la cola con el teclado único (D9) y el texto único."""
+    try:
+        await query.edit_message_text(
+            _tj.texto_cola(job), parse_mode="HTML",
+            reply_markup=_tj.teclado_cola(job, context.user_data.get("cola_back_src", "")),
+            disable_web_page_preview=True)
+    except Exception:
+        pass
+
+
 def _link_leo_directo_on() -> bool:
     """True solo si el directo va a correr de verdad (bandera + harness con tomar_directo)."""
     try:
@@ -6270,6 +6297,11 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 "recurrencia_b": "📋 GUÍA NORMATIVA",
             }
 
+            _aviso_tj = _tj.aviso_retirado(action)      # B4_TARJETA: un botón retirado de un mensaje viejo contesta y no hace nada
+            if _aviso_tj:
+                await _tj_avisar(query, _aviso_tj)
+                return
+
             # ── Confirmar sugerencia del agente ──────────────────────────────
             if action == "h_cola_confirm" and arg:
                 job_id = int(arg)
@@ -6510,6 +6542,25 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     except Exception:
                         pass
                     await query.answer()
+                elif _tj.activa():
+                    # B4_TARJETA: el destino (o «auto») se guarda y la tarjeta se repinta con el teclado único. Sin `query.data = …`
+                    # (D12: con PTB la asignación lanza AttributeError y terminaba en «Error interno»).
+                    if pub_dest == "auto":      # restaura la sugerencia original del agente
+                        job2 = _br_cola.get_job(job_id)
+                        sg2 = _tj.sugerencia_de(job2)
+                        pub_dest = sg2.get("pub_dest") or "hoy_normal"
+                        _sugerir_cola_leo(_br_cola, job_id, pub_dest=pub_dest, reasoning=sg2.get("reasoning", ""))
+                        await query.answer(f"🤖 Auto → {_tj.DEST_LABELS.get(pub_dest, pub_dest)}", show_alert=False)
+                    elif pub_dest in _tj.DEST_LABELS:   # actualizar el destino en la sugerencia SIN confirmar (no manda a redacción)
+                        _sugerir_cola_leo(_br_cola, job_id, pub_dest=pub_dest,
+                                          reasoning=f"Destino cambiado manualmente: {pub_dest}")
+                        await query.answer(f"✅ {_tj.DEST_LABELS[pub_dest]}", show_alert=False)
+                    else:
+                        await _tj_avisar(query, _tj.AVISO_RETIRADO)
+                        return
+                    job_b = _br_cola.get_job(job_id)
+                    if job_b:
+                        await _cola_repintar(query, job_b, context)
                 elif pub_dest == "auto":
                     # Restaura sugerencia original del agente
                     job2 = _br_cola.get_job(job_id)
@@ -6902,6 +6953,27 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     pass
                 await query.answer("❌ Descartado")
 
+            # ── Restaurar título original (B4_TARJETA: el código compartido, con el post vivo de WP) ──
+            elif action == "h_cola_restore_title" and arg and _tj.activa():
+                job_id = int(arg)
+                try:
+                    _res_rt = await _tj.restaurar_titulo_nota(job_id, nh=_nh, hdb=_HDB, update_post=update_post,
+                                                              meta_safe=_meta_safe, a_hilo=asyncio.to_thread)
+                    if _res_rt["estado"] == "ok":
+                        await query.answer("↩ Título restaurado" + (" · también en la web" if _res_rt["web"] else ""),
+                                           show_alert=False)
+                        _job_rt = _br_cola.get_job(job_id)
+                        if _job_rt:
+                            await _cola_repintar(query, _job_rt, context)
+                    elif _res_rt["estado"] == "sin_original":
+                        await query.answer("No hay título original guardado", show_alert=True)
+                    elif _res_rt["estado"] == "no_existe":
+                        await query.answer("Job no encontrado", show_alert=True)
+                    else:
+                        await _nh.no_se_movio(query.message, _res_rt["r"], job_id)
+                except Exception as _e_rt:
+                    await query.answer(f"Error: {_e_rt}", show_alert=True)
+
             # ── Restaurar título original ─────────────────────────────────────
             elif action == "h_cola_restore_title" and arg:
                 job_id = int(arg)
@@ -6944,6 +7016,27 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 sent = await query.message.reply_text("✏️ Escribí el nuevo título:")
                 _esp.poner(context.user_data, "awaiting_cola_title_prompt_id", sent.message_id)
                 await query.answer()
+
+            # ── Descartar de la cola (B4_TARJETA: solo una nota en 'cola' o 'redaccion', D11) ──
+            elif action == "h_cola_discard" and arg and _tj.activa():
+                job_id = int(arg)
+                _job_ds = _br_cola.get_job(job_id)
+                if not _job_ds:
+                    await query.answer("Job no encontrado", show_alert=True)
+                    return
+                if _job_ds.get("stage") not in _tj.ETAPAS_DECIDIBLES:      # ya salió, ya se descartó o Leo la frenó: no se toca
+                    await query.answer("No cambió nada: " + _cola_no_cambio_txt(_br_cola, job_id), show_alert=True)
+                    return
+                _r_ds = _nh.cambiar(job_id, stage="rejected", desde=_tj.ETAPAS_DECIDIBLES)   # con la guarda de frenado
+                if _r_ds is None:   # NOTAS_HARNESS apagada (o harness sin cambiar_nota): como siempre
+                    _br_cola.update_stage(job_id, "rejected")
+                elif await _nh.no_se_movio(query.message, _r_ds, job_id):
+                    return
+                try:
+                    await query.message.delete()
+                except Exception:
+                    pass
+                await query.answer("🚫 Descartado", show_alert=False)
 
             # ── Descartar de la cola ──────────────────────────────────────────
             elif action == "h_cola_discard" and arg:
@@ -6991,6 +7084,30 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     except Exception as _e:
                         await query.answer(f"❌ Error: {_e}", show_alert=True)
 
+            # ── Panel principal, SOLO PARA VER (B4_TARJETA: sin «Procesar» ni «Cancelar publicador») ──
+            elif action == "h_cola_main_panel" and _tj.activa():
+                jobs_mp = _br_cola.dequeue_cola(limit=20)
+                n_pend_mp = _nh.contar(stage=_nh.EN_PROCESO)
+                n_prog_mp = _nh.contar(con_pub_date=True, no_stage=_nh.TERMINALES)
+                res_mp = "🗂 <b>Cola de publicación</b>"
+                if jobs_mp:
+                    res_mp += f"\n📋 A procesar: <b>{len(jobs_mp)}</b>"
+                if n_pend_mp:
+                    res_mp += f"\n⏳ Pendientes en pipeline: <b>{n_pend_mp}</b>"
+                if n_prog_mp:
+                    res_mp += f"\n🗓 Programadas: <b>{n_prog_mp}</b>"
+                kb_mp = []
+                if jobs_mp:
+                    kb_mp.append([{"text": f"📋 Ver notas en cola ({len(jobs_mp)})", "callback_data": "h_cola_notas_a_procesar"}])
+                if n_pend_mp:
+                    kb_mp.append([{"text": f"⏳ Ver pendientes ({n_pend_mp})", "callback_data": "h_cola_ver_pendientes"}])
+                kb_mp.append([{"text": "🗓 Ver notas programadas", "callback_data": "h_cola_ver_programadas"}])
+                try:
+                    await query.edit_message_text(res_mp, parse_mode="HTML", reply_markup={"inline_keyboard": kb_mp})
+                except Exception:
+                    pass
+                await query.answer()
+
             # ── Panel principal (volver desde submenús) ───────────────────────
             elif action == "h_cola_main_panel":
                 jobs_mp = _br_cola.dequeue_cola(limit=20)
@@ -7034,6 +7151,46 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
                         res_mp, parse_mode="HTML",
                         reply_markup={"inline_keyboard": kb_mp}
                     )
+                except Exception:
+                    pass
+                await query.answer()
+
+            # ── Notas en cola, SOLO PARA VER y decidir el destino (B4_TARJETA): una tarjeta por nota, con el teclado único ──
+            elif action == "h_cola_notas_a_procesar" and _tj.activa():
+                context.user_data["cola_back_src"] = "notas"
+                jobs_ap = _br_cola.dequeue_cola(limit=20)
+                if not jobs_ap:
+                    await query.answer("No hay notas en la cola", show_alert=True)
+                    return
+                try:
+                    await query.edit_message_text(
+                        f"📋 <b>Notas en cola</b> — {len(jobs_ap)} nota(s)\n"
+                        "<i>Publicá, cambiá el destino o descartá cada una.</i>",
+                        parse_mode="HTML",
+                        reply_markup={"inline_keyboard": [[{"text": "🔄 Actualizar", "callback_data": "h_cola_notas_a_procesar"},
+                                                           {"text": "↩ Menú", "callback_data": "h_cola_main_panel"}]]})
+                except Exception:
+                    pass
+                for j_ap in jobs_ap:
+                    try:
+                        await context.bot.send_message(
+                            chat_id=query.message.chat_id, text=_tj.texto_cola(j_ap), parse_mode="HTML",
+                            reply_markup=_tj.teclado_cola(j_ap, "notas"), disable_web_page_preview=True)
+                    except Exception:
+                        pass
+                await query.answer(f"📋 {len(jobs_ap)} nota(s) cargadas")
+
+            # ── La tarjeta que SOLO MIRA (el ✏️ de Pendientes y Programadas, B4_TARJETA): ❌ Cancelar y 🖼 Foto ──
+            elif action == "h_cola_ver" and arg and _tj.activa():
+                _job_vr = _br_cola.get_job(int(arg))
+                if not _job_vr:
+                    await query.answer("Job no encontrado", show_alert=True)
+                    return
+                try:
+                    await query.edit_message_text(
+                        _tj.texto_cola(_job_vr), parse_mode="HTML",
+                        reply_markup=_tj.teclado_ver(_job_vr, parts[2] if len(parts) >= 3 else "p"),
+                        disable_web_page_preview=True)
                 except Exception:
                     pass
                 await query.answer()
@@ -7300,10 +7457,13 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 for r in rows_p:
                     jid, title, pub_date, stage = r
                     lines.append(f"⏳ <b>{(title or '')[:55]}</b>\n  📅 {pub_date[:16]}  ·  {stage}")
-                    kb_p.append([
-                        {"text": f"✏️ #{jid} {(title or '')[:25]}", "callback_data": f"h_cola_back:{jid}"},
-                        {"text": "❌ Cancelar",                      "callback_data": f"h_cola_cancel_job:{jid}"},
-                    ])
+                    if _tj.activa():      # B4_TARJETA: el ✏️ solo mira
+                        kb_p.append(_tj.fila_lista(jid, title, stage, "g", 25))
+                    else:
+                        kb_p.append([
+                            {"text": f"✏️ #{jid} {(title or '')[:25]}", "callback_data": f"h_cola_back:{jid}"},
+                            {"text": "❌ Cancelar",                      "callback_data": f"h_cola_cancel_job:{jid}"},
+                        ])
 
                 # Posts WP future
                 for wp in wp_future:          # B1.2 (P5, Leo 7/12): los posts programados en la web, solo para ver
@@ -7343,6 +7503,9 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     jid, title, stage, upd = r
                     em = _STAGE_EMOJI.get(stage, "•")
                     lines_pend.append(f"{em} <b>{(title or '')[:55]}</b>  ·  {stage}")
+                    if _tj.activa():      # B4_TARJETA: el ✏️ solo mira
+                        kb_pend.append(_tj.fila_lista(jid, title, stage, "p"))
+                        continue
                     row_btns = [{"text": f"✏️ #{jid} {(title or '')[:20]}", "callback_data": f"h_cola_back:{jid}"}]
                     if stage == "sin_imagen":
                         row_btns.append({"text": "🖼 Foto",          "callback_data": f"h_img_url:{jid}"})
@@ -7395,6 +7558,9 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
                         jid2, title2, stage2, _ = r
                         em2 = _STAGE_EMOJI2.get(stage2, "•")
                         lines_r.append(f"{em2} <b>{(title2 or '')[:55]}</b>  ·  {stage2}")
+                        if _tj.activa():      # B4_TARJETA: el ✏️ solo mira
+                            kb_r.append(_tj.fila_lista(jid2, title2, stage2, "p"))
+                            continue
                         row2 = [{"text": f"✏️ #{jid2} {(title2 or '')[:20]}", "callback_data": f"h_cola_back:{jid2}"}]
                         if stage2 == "sin_imagen":
                             row2.append({"text": "🖼 Foto", "callback_data": f"h_img_url:{jid2}"})
@@ -7437,6 +7603,13 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
                             "WHERE stage='publicacion'"
                         )
                 await query.answer("🛑 Cancelado", show_alert=False)
+
+            # ── Volver a la tarjeta (B4_TARJETA: el texto y el teclado únicos) ──
+            elif action == "h_cola_back" and arg and _tj.activa():
+                _job_bk = _br_cola.get_job(int(arg))
+                if _job_bk:
+                    await _cola_repintar(query, _job_bk, context)
+                await query.answer()
 
             # ── Volver al card original ───────────────────────────────────────
             elif action == "h_cola_back" and arg:
@@ -7529,6 +7702,9 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 except Exception:
                     pass
                 await query.answer()
+
+            elif _tj.activa():      # B4_TARJETA: un h_cola_ que ya no existe contesta, no queda girando
+                await _tj_avisar(query, _tj.AVISO_RETIRADO)
 
         except Exception as _e:
             logger.exception(f"h_cola_ error: {_e}")
