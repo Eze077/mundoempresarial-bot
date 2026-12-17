@@ -40,7 +40,7 @@ def test_los_botones_que_mueven_la_etapa_miran_desde_donde():
     src = "\n".join(open(os.path.join(RAIZ_BOT, _f), encoding="utf-8").read() for _f in ("main.py", "esperas_texto.py"))   # B1.5: y las ramas de handle_link
     assert src.count('desde=("descubrimiento",)') == 2                  # /edito: promover y descartar
     assert src.count("excepto=_nh.TERMINALES") == 1                     # cancelar un pendiente o una programada
-    assert src.count("desde=_nh.DESDE_FOTO") == 3                       # h_img_wpid, h_img_use y la foto después de h_img_url
+    assert src.count("desde=_nh.DESDE_FOTO") == 4                       # h_img_wpid, h_img_use y la foto después de h_img_url + B4.5: _tj_subir_foto (3 en B4.7)
     assert src.count('desde=("curado",)') == 3                          # 🔀 Consolidar (la nota y los ecos) y, B2.2, la manual directa
     assert nh.TERMINALES == ("done", "rejected") and not hasattr(nh, "VIVAS")
     assert set(nh.DESDE_FOTO) == {"done", "sin_imagen", "publicacion"}

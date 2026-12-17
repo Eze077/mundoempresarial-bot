@@ -594,6 +594,9 @@ async def awaiting_brief_title_for(update, context, text_in):
                 "Si querés agregar un video, avisame aparte.", parse_mode="HTML")
             return  # sigue esperando el título (no lo pop-eamos)
         job_id = _esp.sacar(context.user_data, "awaiting_brief_title_for")
+        if _tj.activa():      # B4_TARJETA: una sola función para el título del briefing y el de la cola
+            await _tj_fijar_titulo(update, context, job_id, new_title)
+            return
         import json as _js, sqlite3 as _sq
         try:
             _r_nh = _nh.cambiar(job_id, decidir=_nh.fijar_titulo(new_title))   # B2.2: con la guarda de frenado
@@ -627,6 +630,9 @@ async def awaiting_brief_prog_for(update, context, text_in):
     # agente cola lo prioriza cuando Leo aprueba la nota. No confirma todavía.
     if context.user_data.get("awaiting_brief_prog_for"):
         job_id = _esp.sacar(context.user_data, "awaiting_brief_prog_for")
+        if _tj.activa():      # B4_TARJETA: una sola función para programar desde el briefing y desde la cola
+            await _tj_programar(update, job_id, text_in, "briefing")
+            return
         import re as _re, json as _js, sqlite3 as _sq
         from datetime import datetime as _dt, timedelta as _td
         try:
@@ -671,6 +677,9 @@ async def awaiting_cola_prog_for(update, context, text_in):
     # ── Harness: esperando fecha de programación para nota en cola ──────────
     if context.user_data.get("awaiting_cola_prog_for"):
         job_id = _esp.sacar(context.user_data, "awaiting_cola_prog_for")
+        if _tj.activa():      # B4_TARJETA: una sola función para programar desde el briefing y desde la cola
+            await _tj_programar(update, job_id, text_in, "cola")
+            return
         import re as _re
         from datetime import datetime as _dt, timedelta as _td
         _nh.en_path()
@@ -1134,6 +1143,21 @@ async def awaiting_wm_foto_for(update, context, text_in):
             _esp.poner(context.user_data, "awaiting_wm_foto_for", _wmf_job)
             await update.message.reply_text("Mandá una URL válida (https://) o enviá la foto directamente.")
             return
+        if _tj.activa():      # B4_TARJETA: la función única de la foto (también la usan h_img_use y las fotos que llegan)
+            msg = await update.message.reply_text("⏳ Subiendo la foto…")
+            try:
+                _res_wf = await _tj_subir_foto(_wmf_job, url=_u)
+            except Exception as e:
+                await msg.edit_text(f"❌ No pude subir la foto: {e}")
+                return
+            if not _res_wf["mid"]:
+                await msg.edit_text("❌ No pude subir esa imagen. Probá otra URL o enviá la foto.")
+                return
+            if await _nh.no_se_movio(msg, _res_wf["r"], _wmf_job, editar=True):
+                return
+            await msg.edit_text(f"✅ Foto cargada (#{_res_wf['mid']}) para la nota #{_wmf_job}"
+                                + (" con watermark." if _res_wf["wmon"] else " sin watermark."))
+            return
         msg = await update.message.reply_text("⏳ Subiendo la foto…")
         try:
             import json as _js_wu, sqlite3 as _sq_wu
@@ -1248,6 +1272,9 @@ async def awaiting_cola_title_for(update, context, text_in):
         job_id    = _esp.sacar(context.user_data, "awaiting_cola_title_for")
         msg_id    = _esp.sacar(context.user_data, "awaiting_cola_title_msg_id", None)
         prompt_id = _esp.sacar(context.user_data, "awaiting_cola_title_prompt_id", None)
+        if _tj.activa():      # B4_TARJETA: una sola función para el título del briefing y el de la cola
+            await _tj_fijar_titulo(update, context, job_id, new_title, prompt_id, "cola")
+            return
         import json as _js_ct
         _nh.en_path()
         try:

@@ -113,7 +113,7 @@ def test_si_leo_cambio_el_titulo_despues_no_se_aplica_nada(main):
 def test_los_tres_caminos_de_titulo_de_la_tarjeta_llaman_al_corrector_y_el_boton_esta_enrutado():
     # B1.5: los caminos de título de handle_link (las esperas) viven en esperas_texto.py; el botón, en main.py
     src = "\n".join(open(os.path.join(RAIZ_BOT, f), encoding="utf-8").read() for f in ("main.py", "esperas_texto.py"))
-    assert src.count("await _titulo_orto_revisar(update, job_id,") == 3
+    assert src.count("await _titulo_orto_revisar(update, job_id,") == 4   # B4.5: + _tj_fijar_titulo, el título compartido (3 en B4.7)
     assert '"ortit:": (handle_ortit_button, r"^ortit:\\d+$")' in src
     # tiene que ir ANTES del manejador general, que se queda con todo lo que no matchea antes (B1.2: ruteo_botones registra la
     # tabla en orden y handle_button al último; tests/test_ruteo_b1.py lo prueba con la app armada)

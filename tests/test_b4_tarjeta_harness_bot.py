@@ -41,7 +41,18 @@ def main_antes_b4(main_mod):
         except Exception:
             src = None
         if src:
-            ruta = os.path.join(tempfile.mkdtemp(prefix="main-antes-b4-"), "main_antes_b4.py")
+            carpeta = tempfile.mkdtemp(prefix="main-antes-b4-")
+            ruta = os.path.join(carpeta, "main_antes_b4.py")
+            try:      # las ramas de las esperas también son las de antes (main ata SU esperas_texto a sus globals)
+                et = subprocess.run(["git", "-C", RAIZ_BOT, "show", BASE_B4 + ":esperas_texto.py"], capture_output=True,
+                                    check=True, timeout=60).stdout
+            except Exception:
+                et = None
+            if et:
+                with open(os.path.join(carpeta, "esperas_texto_antes_b4.py"), "wb") as f:
+                    f.write(et)
+                src = src.replace(b"import esperas_texto as _et", b"import esperas_texto_antes_b4 as _et", 1)
+                sys.path.insert(0, carpeta)
             with open(ruta, "wb") as f:
                 f.write(src)
             spec = importlib.util.spec_from_file_location("main_antes_b4", ruta)
@@ -248,3 +259,44 @@ def test_un_boton_retirado_no_toca_la_base_ni_abre_una_espera(bot, nombre, data)
     assert any(x in ("Esto se corrige desde la tarjeta del briefing o con /editar", "Ese botón ya no hace nada")
                for x in r.mundo.respuestas)
     assert not r.mundo.llamadas and not r.mundo.subidas
+
+
+# ── B4.5: las esperas de a pares, con la bandera prendida y una base real ────────────────────────────────────────────────
+
+ESPERAS = [
+    Caso("brief_title", "curado", texto("awaiting_brief_title_for", BIEN),
+         lambda r, h: r.fila["title"] == BIEN and r.content["title_locked"] is True and r.content["original_title"]),
+    Caso("cola_title", "cola", texto("awaiting_cola_title_for", BIEN),
+         lambda r, h: r.fila["title"] == BIEN and r.content["title_locked"] is True and r.content["original_title"]),
+    Caso("brief_prog", "curado", texto("awaiting_brief_prog_for", "30/05/2027 18:30"),
+         lambda r, h: r.content["pub_dest_override"] == "fecha" and r.content["pub_date_override"] == "2027-05-30T18:30:00"),
+    Caso("cola_prog_sin_anio", "cola", texto("awaiting_cola_prog_for", "30/05 18:30"),
+         lambda r, h: r.fila["stage"] == "redaccion" and r.fila["pub_dest"] == "fecha" and r.fila["pub_date"].endswith("-05-30T18:30:00")),
+    Caso("wm_foto_url", "curado", texto("awaiting_wm_foto_for", FOTO_URL),
+         lambda r, h: r.content["image_id_override"] == 9001 and r.fila["stage"] == "curado"),
+    Caso("wm_foto", "curado", foto("awaiting_wm_foto_for"),
+         lambda r, h: r.content["image_id_override"] == 9001 and r.fila["stage"] == "curado"),
+    Caso("img_url_foto", "sin_imagen", foto("awaiting_img_url_for"),
+         lambda r, h: r.content["image_id_override"] == 9001 and r.fila["stage"] == "publicacion"),
+    Caso("img_use", "sin_imagen", boton("h_img_use:{j}", lambda j: {"pending_img_url_%d" % j: FOTO_URL}),
+         lambda r, h: r.content["image_id_override"] == 9001 and r.fila["stage"] == "publicacion"),
+    Caso("img_use_sin_marca", "sin_imagen", boton("h_img_use:{j}", lambda j: {"pending_img_url_%d" % j: FOTO_URL}),
+         lambda r, h: r.content["image_id_override"] == 9001 and r.fila["stage"] == "publicacion", content=dict(CONTENT, sin_watermark=True)),
+]
+
+
+@pytest.mark.parametrize("prendida_b2", [False, True], ids=["B2_apagada", "B2_prendida"])
+@pytest.mark.parametrize("caso", ESPERAS, ids=repr)
+def test_las_esperas_de_a_pares_hacen_lo_esperado_con_una_base_real(bot, caso, prendida_b2):
+    _prender(bot, NOTAS_HARNESS_2="1" if prendida_b2 else "0")
+    r = _correr(bot, caso, prendida=prendida_b2)
+    assert caso.efecto(r, bot.h), (r.fila, r.content)
+
+
+@pytest.mark.parametrize("caso", ESPERAS, ids=repr)
+def test_una_frenada_no_se_mueve_con_las_esperas_nuevas(bot, caso):
+    _prender(bot, NOTAS_HARNESS_2="1")
+    r = _correr(bot, caso, prendida=True, frenar=True)
+    assert bot.h.broker.fue_frenado(r.jid) is True
+    assert r.despues == r.antes, "se movió: " + caso.nombre
+

@@ -4284,6 +4284,153 @@ async def _cola_repintar(query, job, context):
         pass
 
 
+async def _tj_fijar_titulo(update, context, job_id, new_title, prompt_id=None, contexto="briefing"):
+    """UNA función para el título del briefing (awaiting_brief_title_for) y el de la cola (awaiting_cola_title_for): lo fija y lo
+    bloquea, guarda el original y, si la nota ya salió, actualiza el post vivo de WP (D7)."""
+    try:
+        res = await _tj.fijar_titulo_nota(job_id, new_title, nh=_nh, hdb=_HDB, update_post=update_post, meta_safe=_meta_safe,
+                                          a_hilo=asyncio.to_thread)
+        if prompt_id:   # el mensaje que pedía el título no queda en el chat
+            try: await context.bot.delete_message(update.message.chat_id, prompt_id)
+            except Exception: pass
+        if res["estado"] != "ok":
+            await _nh.no_se_movio(update.message, res["r"], job_id)
+            return
+        extra = "\n🌐 Actualizado también en la web." if res["web"] else ""
+        pista = ("\n\n<i>Usá '↩ Restaurar original' en el menú para volver al título anterior.</i>" if contexto == "cola" else "")
+        await update.message.reply_text(
+            f"✏️ Título fijado y <b>bloqueado</b> — nota #{job_id}:\n<b>{_tj.esc(new_title)}</b>\n"
+            f"El redactor lo usa tal cual.{extra}{pista}", parse_mode="HTML")
+        await _titulo_orto_revisar(update, job_id, new_title)
+    except Exception as _e:
+        await update.message.reply_text(f"❌ Error: {_e}")
+
+
+async def _tj_programar(update, job_id, text_in, contexto):
+    """UNA función para programar por fecha desde el briefing (awaiting_brief_prog_for) y desde la cola (awaiting_cola_prog_for):
+    la misma lectura de la fecha y el mismo aviso si no se entiende. Lo que se hace con ella sigue siendo distinto A PROPÓSITO
+    (D6): en el briefing la nota todavía no se aprobó y solo se guarda el override (sale con ✅ Publicar); en la cola ya se
+    aprobó y se confirma el destino «fecha» (pasa a redacción)."""
+    try:
+        pub_dt = _tj.parsear_fecha(text_in)
+        if not pub_dt:
+            await update.message.reply_text("⚠️ No entendí la fecha. Usá: <code>30/05 18:30</code>", parse_mode="HTML")
+            return
+        iso = _tj.fecha_iso(pub_dt)
+        if contexto == "briefing":
+            _r_nh = _nh.cambiar(job_id, patch={"pub_dest_override": "fecha", "pub_date_override": iso})
+            if _r_nh is None:   # NOTAS_HARNESS apagada (o harness sin cambiar_nota): como siempre
+                import sqlite3 as _sq_pg
+                with _sq_pg.connect(_HDB) as _c:
+                    row = _c.execute("SELECT content_json FROM jobs WHERE id=?", (job_id,)).fetchone()
+                    st = json.loads(row[0]) if row and row[0] else {}
+                    st["pub_dest_override"], st["pub_date_override"] = "fecha", iso
+                    _c.execute("UPDATE jobs SET content_json=? WHERE id=?", (json.dumps(st), job_id))
+            elif await _nh.no_se_movio(update.message, _r_nh, job_id):
+                return
+            await update.message.reply_text(
+                f"🗓 Programada para <b>{pub_dt.strftime('%d/%m %H:%M')}</b> — nota #{job_id}.\n"
+                f"Aprobala con ✅ Publicar y sale en esa fecha.", parse_mode="HTML")
+        else:
+            _nh.en_path()
+            import broker as _br_prog
+            if _confirmar_cola_leo(_br_prog, job_id, "fecha", pub_date=iso) == 0:
+                await update.message.reply_text(f"⚠️ No pude programarla: {_cola_no_cambio_txt(_br_prog, job_id)}.")
+                return
+            await update.message.reply_text(
+                f"🗓 Programado para <b>{pub_dt.strftime('%d/%m %H:%M')}</b> — job #{job_id} → redacción.", parse_mode="HTML")
+    except Exception as _e:
+        await update.message.reply_text(f"❌ Error: {_e}")
+
+
+async def _tj_subir_foto(job_id, *, url=None, datos=None, a_publicacion=False):
+    """UNA función para la foto de una nota: la del briefing (awaiting_wm_foto_for, no cambia la etapa) y la de las «sin imagen»
+    (awaiting_img_url_for / h_img_use, la pasa a 'publicacion'), con URL o con los bytes de una foto. Respeta la marca de agua de
+    la nota (`sin_watermark`), guarda el original para poder rehacerla y sube en un hilo (D10). Devuelve {'mid', 'wmon', 'r'};
+    mid None = no subió. Los errores de red o de la base suben: el que llama los dice."""
+    _nh.en_path()
+    import broker as _br_f
+    import sqlite3 as _sq_f
+    _job = _br_f.get_job(job_id)
+    _cj = {}
+    try: _cj = json.loads((_job or {}).get("content_json") or "{}")
+    except Exception: pass
+    _wmon = not _cj.get("sin_watermark", False)
+    if datos is None:
+        try:      # guardo el original para poder rehacerla si cambia el botón de marca
+            datos = await asyncio.to_thread(lambda: requests.get(url, timeout=30).content)
+        except Exception:
+            datos = None
+    if datos is not None:
+        _foto_guardar_original(job_id, datos)
+    if url and a_publicacion:      # el rescate de una «sin imagen» sube con el subidor del harness (fallbacks de descarga, WebP→JPEG)
+        from agents.publicador import upload_image as _upload_img_h
+        _mid = await asyncio.to_thread(lambda: _upload_img_h(url, watermark=_wmon))
+    elif url:
+        _mid = await asyncio.to_thread(upload_image, url, "", _wmon)
+    else:
+        _mid = await asyncio.to_thread(upload_image_bytes, datos, "jpg", "", _wmon)
+    if not _mid:
+        return {"mid": None, "wmon": _wmon, "r": None}
+    # con NOTAS_HARNESS el id va sobre el content de AHORA (si Leo frenó durante la subida, no se toca nada)
+    if a_publicacion:
+        _r_nh = _nh.cambiar(job_id, stage="publicacion", patch={"image_id_override": _mid}, desde=_nh.DESDE_FOTO)
+    else:
+        _r_nh = _nh.cambiar(job_id, patch={"image_id_override": _mid})
+    if _r_nh is None:   # NOTAS_HARNESS apagada (o harness sin cambiar_nota): como siempre
+        _cj["image_id_override"] = _mid
+        with _sq_f.connect(_HDB) as _c_f:
+            if a_publicacion:
+                _c_f.execute("UPDATE jobs SET stage='publicacion', content_json=?, updated_at=datetime('now') WHERE id=?",
+                             (json.dumps(_cj), job_id))
+            else:
+                _c_f.execute("UPDATE jobs SET content_json=? WHERE id=?", (json.dumps(_cj), job_id))
+    return {"mid": _mid, "wmon": _wmon, "r": _r_nh}
+
+
+async def _tj_foto_enviada(update, context) -> bool:
+    """La foto que llega mientras el bot espera una para una nota (la del briefing o la de una «sin imagen»), con la función
+    única. True si la atendió (hay una espera abierta)."""
+    _wm = context.user_data.get("awaiting_wm_foto_for")
+    _img = None if _wm else context.user_data.get("awaiting_img_url_for")
+    if not (_wm or _img):
+        return False
+    if _wm:
+        _esp.sacar(context.user_data, "awaiting_wm_foto_for", None)
+        job_id = _wm
+        msg = await update.message.reply_text("⏳ Subiendo la foto…")
+    else:
+        _esp.sacar(context.user_data, "awaiting_img_url_for", None)
+        _esp.sacar(context.user_data, "awaiting_img_msg_id", None)
+        job_id = _img
+        msg = await update.message.reply_text("⏳ Subiendo foto a WordPress...")
+    try:
+        photo = update.message.photo[-1]
+        file = await photo.get_file(read_timeout=30, connect_timeout=15)
+        dl = await asyncio.to_thread(lambda: requests.get(file.file_path, timeout=30))
+        res = await _tj_subir_foto(job_id, datos=dl.content, a_publicacion=not _wm)
+    except Exception as e:
+        logger.error(f"handle_photo (foto de la nota): {e}")
+        await msg.edit_text(f"❌ No pude subir la foto: {e}" if _wm else f"❌ Error: {e}")
+        return True
+    if not res["mid"]:
+        if _wm:
+            await msg.edit_text("❌ No pude subir la foto. Reintentá.")
+        else:
+            await msg.edit_text("❌ No pude subir la foto a WP.", reply_markup={"inline_keyboard": [[
+                {"text": "🔗 Agregar URL", "callback_data": f"h_img_url:{job_id}"}]]})
+        return True
+    if await _nh.no_se_movio(msg, res["r"], job_id, editar=True):
+        return True
+    if _wm:
+        await msg.edit_text(f"✅ Foto cargada (#{res['mid']}) para la nota #{job_id}"
+                            + (" con watermark." if res["wmon"] else " sin watermark."))
+    else:
+        await msg.edit_text(f"✅ <b>Foto subida a WP (#{res['mid']})</b>\nNota #{job_id} vuelve a publicación.",
+                            parse_mode="HTML")
+    return True
+
+
 def _link_leo_directo_on() -> bool:
     """True solo si el directo va a correr de verdad (bandera + harness con tomar_directo)."""
     try:
@@ -7822,6 +7969,42 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 except Exception:
                     pass
 
+            elif action_img == "h_img_use" and _tj.activa():
+                # B4_TARJETA: la función única de la foto (D10: respeta la marca de agua de la nota, guarda el original y sube en un hilo)
+                import urllib.parse as _up_img
+                img_url_to_use = (
+                    context.user_data.pop(f"pending_img_url_{job_id_img}", None)
+                    or (_up_img.unquote(parts_img[2]) if len(parts_img) >= 3 else None)
+                )
+                if not img_url_to_use:
+                    await query.answer("No se encontró la URL — pegá la imagen de nuevo", show_alert=True)
+                    return
+                await query.answer("⏳ Subiendo imagen...")
+                _res_iu = await _tj_subir_foto(job_id_img, url=img_url_to_use, a_publicacion=True)
+                if not _res_iu["mid"]:
+                    try:
+                        await query.edit_message_text(
+                            f"🔴 <b>No pude subir esa imagen a WP.</b>\n"
+                            f"Probá con otra URL:",
+                            parse_mode="HTML",
+                            reply_markup={"inline_keyboard": [
+                                [{"text": "🔗 Otra URL",        "callback_data": f"h_img_url:{job_id_img}"},
+                                 {"text": "🔍 Buscar en ME.ar", "callback_data": f"h_img_search:{job_id_img}"}],
+                            ]}
+                        )
+                    except Exception:
+                        pass
+                else:
+                    if await _nh.no_se_movio(query.message, _res_iu["r"], job_id_img):
+                        return
+                    try:
+                        await query.edit_message_text(
+                            f"🟢 <b>Imagen subida — publicando nota #{job_id_img}</b>",
+                            parse_mode="HTML"
+                        )
+                    except Exception:
+                        pass
+
             elif action_img == "h_img_use":
                 # Subir la URL validada como featured image y reintentar publicación
                 # URL guardada en user_data (callback_data tiene límite 64 bytes)
@@ -10727,6 +10910,8 @@ async def handle_photo_message(update: Update, context: ContextTypes.DEFAULT_TYP
         return
 
     # ── Flujo sin_imagen: Leo envía foto para una nota sin imagen ────────────
+    if _tj.activa() and await _tj_foto_enviada(update, context):      # B4_TARJETA: la función única de la foto (los dos pares)
+        return
     _wmf_job = context.user_data.get("awaiting_wm_foto_for")
     if _wmf_job:
         _esp.sacar(context.user_data, "awaiting_wm_foto_for", None)

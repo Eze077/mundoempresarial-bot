@@ -403,7 +403,7 @@ def test_main_py_no_llama_set_cola_suggestion_a_ciegas():
     import re
     src = open(os.path.join(RAIZ_BOT, "main.py"), encoding="utf-8").read()
     assert [l for l in src.splitlines() if re.search(r"_br_\w+\.set_cola_suggestion\(", l)] == []
-    assert src.count("_sugerir_cola_leo(_br_cola, job_id, pub_dest") == 3
+    assert src.count("_sugerir_cola_leo(_br_cola, job_id, pub_dest") == 5   # B4.4: 3 de siempre + 2 con B4_TARJETA (se vuelve a 3 en B4.7)
 
 
 @pytest.mark.parametrize("etapa,frase", [("done", "ya se publicó"), ("rejected", "rechazada o frenada"),
