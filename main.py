@@ -8173,8 +8173,6 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
                                                    parse_mode="HTML",
                                                    disable_web_page_preview=True)
 
-            # ── Rechazar — guarda aprendizaje y saca la tarjeta ──────────────
-
             elif action == "h_cur_formato" and arg:
                 job_id = int(arg)
                 state = _load_state(job_id)
@@ -8591,8 +8589,6 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 await context.bot.send_message(
                     chat_id=query.message.chat_id,
                     text=f"📷 Foto para la nota #{job_id}. Pegá la URL o enviá la foto directamente. Sale con la marca de agua salvo que la hayas apagado con 🏷.")
-
-            # -- Setear/deseleccionar categoria (multi-select) --------------------
 
             # ── Instrucción — muestra prompt con instrucción actual y botón Volver ─
             elif action == "h_cur_instruct" and arg:
