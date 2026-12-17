@@ -349,10 +349,5 @@ def handlers_sin_emisor():
     return sorted(todos - vistos)
 
 
-# Sin ningún botón que los arme y fuera del código muerto que B4.2 borró (el uso real de estos no se midió: no estaban en el
-# informe). Cuando se decida, se borran y se sacan de acá: la prueba exige que la lista sea EXACTA.
-SIN_EMISOR_POR_DECIDIR = ("h_cur_auto_cfg_n", "h_cur_auto_cfg_noop", "h_cur_reject")
-
-
 def test_ningun_handler_h_cur_o_h_cola_queda_sin_un_boton_que_lo_emita():
-    assert handlers_sin_emisor() == sorted(SIN_EMISOR_POR_DECIDIR)
+    assert handlers_sin_emisor() == []

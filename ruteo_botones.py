@@ -105,6 +105,7 @@ PREFIJOS = (
 MUERTOS_B4 = frozenset((
     "h_cur_like", "h_cur_dislike", "h_cur_portada", "h_cur_cats", "h_cur_setcat", "h_cur_tags", "h_cur_fmt",
     "h_cola_prog", "h_cola_prog_set", "h_cola_list", "h_cola_close_list",
+    "h_cur_reject", "h_cur_auto_cfg_n", "h_cur_auto_cfg_noop",
 ))
 
 

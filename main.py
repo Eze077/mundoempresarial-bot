@@ -7960,14 +7960,6 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     text=_cur.ciclaje_texto(), parse_mode="HTML",
                     reply_markup=_cur.ciclaje_kb())
 
-            elif action == "h_cur_auto_cfg_noop":
-                await query.answer("Elegí 3, 5 u 8 →")
-
-            elif action == "h_cur_auto_cfg_n" and arg:
-                _cur.save_briefing_config({"n": int(arg)})
-                await query.edit_message_text(_cur.ciclaje_texto(), parse_mode="HTML",
-                                              reply_markup=_cur.ciclaje_kb())
-
             elif action == "h_cur_auto_cfg_pause":
                 _cfgp = _cur.get_briefing_config()
                 _cur.save_briefing_config({"pausado": not _cfgp.get("pausado")})
@@ -8526,11 +8518,6 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     )
                 except Exception:
                     pass
-
-            elif action == "h_cur_reject" and arg:
-                job_id = int(arg)
-                _cur.reject(job_id)
-                await query.message.delete()
 
             # ── CAPA toggle ──────────────────────────────────────────────────
             elif action == "h_cur_capa" and len(parts) >= 3:

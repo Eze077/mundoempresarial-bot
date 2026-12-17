@@ -1120,7 +1120,7 @@ def test_botones_retirados_caen_en_ese_boton_ya_no_hace_nada(main, data):
 
 @pytest.mark.parametrize("data", ["h_cur_like:5", "h_cur_dislike:5", "h_cur_portada:5", "h_cur_cats:5", "h_cur_setcat:5:94", "h_cur_tags:5",
                                   "h_cur_fmt:5:continua", "h_cola_prog:5", "h_cola_prog_set:5:ahora", "h_cola_prog_set:5:fecha",
-                                  "h_cola_list", "h_cola_close_list"])
+                                  "h_cola_list", "h_cola_close_list", "h_cur_reject:5", "h_cur_auto_cfg_n:5", "h_cur_auto_cfg_noop"])
 def test_botones_muertos_de_la_tarjeta_caen_en_ese_boton_ya_no_hace_nada(main, data):
     """B4.2 (17/12/2026): ninguno de estos lo arma el bot ni el harness (y el uso medido era cero): se borraron sus ramas. Uno
     viejo que siga en un chat del grupo h_cur_ / h_cola_ (cuyo prefijo sigue en la tabla) contesta la alerta, sin dejar el spinner."""
