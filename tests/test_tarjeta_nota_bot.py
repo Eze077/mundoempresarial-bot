@@ -141,11 +141,19 @@ AHORA = datetime(2026, 12, 17, 9, 0)
 def test_la_fecha_se_lee_de_las_tres_maneras():
     assert tj.parsear_fecha("mañana 10:30", AHORA) == datetime(2026, 12, 18, 10, 30)
     assert tj.parsear_fecha("MANANA 8:05", AHORA) == datetime(2026, 12, 18, 8, 5)
-    assert tj.parsear_fecha("30/05 18:30", AHORA) == datetime(2026, 5, 30, 18, 30)
+    assert tj.parsear_fecha("30/05 18:30", AHORA) == datetime(2027, 5, 30, 18, 30)      # sin año y ya pasó: el año que viene
+    assert tj.parsear_fecha("05/01 10:00", AHORA) == datetime(2027, 1, 5, 10, 0)       # caso del revisor: no 2026-01-05
+    assert tj.parsear_fecha("20/12 10:00", AHORA) == datetime(2026, 12, 20, 10, 0)     # sin año y futura: este año
     assert tj.parsear_fecha("1/2/2027 07:00", AHORA) == datetime(2027, 2, 1, 7, 0)
     assert tj.parsear_fecha("mañana", AHORA) is None
     assert tj.parsear_fecha("cuando puedas", AHORA) is None
     assert tj.fecha_iso(datetime(2027, 2, 1, 7, 0)) == "2027-02-01T07:00:00"
+
+
+def test_una_fecha_con_anio_que_ya_paso_se_rechaza():
+    with pytest.raises(tj.FechaPasada):
+        tj.parsear_fecha("05/01/2026 10:00", AHORA)
+    assert tj.parsear_fecha("17/12/2026 12:00", AHORA) == datetime(2026, 12, 17, 12, 0)
 
 
 def test_una_fecha_que_no_existe_lanza_para_que_quien_llama_lo_diga():

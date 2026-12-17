@@ -4312,7 +4312,12 @@ async def _tj_programar(update, job_id, text_in, contexto):
     (D6): en el briefing la nota todavía no se aprobó y solo se guarda el override (sale con ✅ Publicar); en la cola ya se
     aprobó y se confirma el destino «fecha» (pasa a redacción)."""
     try:
-        pub_dt = _tj.parsear_fecha(text_in)
+        try:
+            pub_dt = _tj.parsear_fecha(text_in)
+        except _tj.FechaPasada as _fp:      # con año y ya pasó: no se mueve nada
+            await update.message.reply_text(f"⚠️ Esa fecha ya pasó ({_fp}). Escribí una fecha futura, por ejemplo "
+                                            f"<code>mañana 10:00</code>.", parse_mode="HTML")
+            return
         if not pub_dt:
             await update.message.reply_text("⚠️ No entendí la fecha. Usá: <code>30/05 18:30</code>", parse_mode="HTML")
             return
@@ -4329,7 +4334,7 @@ async def _tj_programar(update, job_id, text_in, contexto):
             elif await _nh.no_se_movio(update.message, _r_nh, job_id):
                 return
             await update.message.reply_text(
-                f"🗓 Programada para <b>{pub_dt.strftime('%d/%m %H:%M')}</b> — nota #{job_id}.\n"
+                f"🗓 Programada para <b>{pub_dt.strftime('%d/%m/%Y %H:%M')}</b> — nota #{job_id}.\n"
                 f"Aprobala con ✅ Publicar y sale en esa fecha.", parse_mode="HTML")
         else:
             _nh.en_path()
@@ -4338,7 +4343,7 @@ async def _tj_programar(update, job_id, text_in, contexto):
                 await update.message.reply_text(f"⚠️ No pude programarla: {_cola_no_cambio_txt(_br_prog, job_id)}.")
                 return
             await update.message.reply_text(
-                f"🗓 Programado para <b>{pub_dt.strftime('%d/%m %H:%M')}</b> — job #{job_id} → redacción.", parse_mode="HTML")
+                f"🗓 Programado para <b>{pub_dt.strftime('%d/%m/%Y %H:%M')}</b> — job #{job_id} → redacción.", parse_mode="HTML")
     except Exception as _e:
         await update.message.reply_text(f"❌ Error: {_e}")
 
@@ -4357,8 +4362,12 @@ async def _tj_subir_foto(job_id, *, url=None, datos=None, a_publicacion=False):
     except Exception: pass
     _wmon = not _cj.get("sin_watermark", False)
     if datos is None:
-        try:      # guardo el original para poder rehacerla si cambia el botón de marca
-            datos = await asyncio.to_thread(lambda: requests.get(url, timeout=30).content)
+        try:      # guardo el original para poder rehacerla si cambia el botón de marca, SOLO si la descarga es una imagen
+            _resp = await asyncio.to_thread(lambda: requests.get(url, timeout=30))
+            _tipo = str((getattr(_resp, "headers", None) or {}).get("Content-Type", "")).lower()
+            if (getattr(_resp, "status_code", None) == 200 and _tipo.startswith("image/")
+                    and 0 < len(_resp.content) <= 15 * 1024 * 1024):
+                datos = _resp.content      # un 403/404 (HTML) no pisa el original que había
         except Exception:
             datos = None
     if datos is not None:
@@ -6696,11 +6705,17 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
                         job2 = _br_cola.get_job(job_id)
                         sg2 = _tj.sugerencia_de(job2)
                         pub_dest = sg2.get("pub_dest") or "hoy_normal"
-                        _sugerir_cola_leo(_br_cola, job_id, pub_dest=pub_dest, reasoning=sg2.get("reasoning", ""))
+                        _n_set = _sugerir_cola_leo(_br_cola, job_id, pub_dest=pub_dest, reasoning=sg2.get("reasoning", ""))
+                        if _n_set == 0:      # nota done, rejected o frenada: no se escribió nada
+                            await _tj_avisar(query, "No cambió nada: " + _cola_no_cambio_txt(_br_cola, job_id))
+                            return
                         await query.answer(f"🤖 Auto → {_tj.DEST_LABELS.get(pub_dest, pub_dest)}", show_alert=False)
                     elif pub_dest in _tj.DEST_LABELS:   # actualizar el destino en la sugerencia SIN confirmar (no manda a redacción)
-                        _sugerir_cola_leo(_br_cola, job_id, pub_dest=pub_dest,
-                                          reasoning=f"Destino cambiado manualmente: {pub_dest}")
+                        _n_set = _sugerir_cola_leo(_br_cola, job_id, pub_dest=pub_dest,
+                                                   reasoning=f"Destino cambiado manualmente: {pub_dest}")
+                        if _n_set == 0:      # nota done, rejected o frenada: no se escribió nada
+                            await _tj_avisar(query, "No cambió nada: " + _cola_no_cambio_txt(_br_cola, job_id))
+                            return
                         await query.answer(f"✅ {_tj.DEST_LABELS[pub_dest]}", show_alert=False)
                     else:
                         await _tj_avisar(query, _tj.AVISO_RETIRADO)
@@ -7169,10 +7184,10 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 job_id = int(arg)
                 _job_ds = _br_cola.get_job(job_id)
                 if not _job_ds:
-                    await query.answer("Job no encontrado", show_alert=True)
+                    await _tj_avisar(query, "Job no encontrado")
                     return
                 if _job_ds.get("stage") not in _tj.ETAPAS_DECIDIBLES:      # ya salió, ya se descartó o Leo la frenó: no se toca
-                    await query.answer("No cambió nada: " + _cola_no_cambio_txt(_br_cola, job_id), show_alert=True)
+                    await _tj_avisar(query, "No cambió nada: " + _cola_no_cambio_txt(_br_cola, job_id))
                     return
                 _r_ds = _nh.cambiar(job_id, stage="rejected", desde=_tj.ETAPAS_DECIDIBLES)   # con la guarda de frenado
                 if _r_ds is None:   # NOTAS_HARNESS apagada (o harness sin cambiar_nota): como siempre

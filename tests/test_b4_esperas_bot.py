@@ -87,7 +87,7 @@ def _mundo(main, monkeypatch, job=None, cambiar=None, broker=None):
     monkeypatch.setattr(main, "_titulo_orto_revisar", _orto)
     monkeypatch.setattr(main, "_pausado", lambda: False)
     monkeypatch.setattr(main, "_foto_guardar_original", lambda jid, data: anotado.originales.append((jid, data)))
-    monkeypatch.setattr(main.requests, "get", lambda url, *a, **k: NS(content=b"JPG"))
+    monkeypatch.setattr(main.requests, "get", lambda url, *a, **k: NS(content=b"JPG", status_code=200, headers={"Content-Type": "image/jpeg"}))
     monkeypatch.setattr(main, "upload_image", lambda url, alt="", watermark=False: anotado.subidas.append(("url", url, watermark)) or 901)
     monkeypatch.setattr(main, "upload_image_bytes",
                         lambda b, ext="jpg", alt="", watermark=False: anotado.subidas.append(("bytes", b, watermark)) or 902)
@@ -304,7 +304,7 @@ def test_el_rescate_de_una_sin_imagen_sube_con_el_subidor_del_harness_y_respeta_
     q = _Toque("h_img_use:1")
     sys.modules["broker"] = _Broker(_job({"sin_watermark": True}, etapa="sin_imagen"))
     _run(main.handle_button(NS(callback_query=q, effective_user=NS(id=USUARIO), effective_chat=NS(id=CHAT)), ctx))
-    assert llamadas == [("https://ejemplo.test/g.jpg", {"watermark": False})]        # D10: antes subía SIEMPRE con marca
+    assert llamadas == [("https://ejemplo.test/g.jpg", {"watermark": False})]        # D10: el rescate ignoraba sin_watermark (el del harness sube SIN marca por defecto: watermark=False); ahora la pide según la nota
     assert a.originales == [(1, b"JPG")]
     assert a.cambios == [(1, {"stage": "publicacion", "patch": {"image_id_override": 903}, "desde": tj._nh.DESDE_FOTO})]
     assert "pending_img_url_1" not in ctx.user_data and "Imagen subida" in q.textos[-1]
@@ -328,3 +328,36 @@ def test_apagada_las_esperas_hacen_lo_de_siempre(main, monkeypatch):
     _abre(ctx, "awaiting_brief_title_for")
     msg = _link(main, "Un título nuevo", ctx)
     assert "Título fijado y <b>bloqueado</b>" in msg.dichos[-1] and a.web == []          # el briefing de antes no tocaba la web
+
+
+# ── ronda 2: fecha pasada, original de la foto, avisos ──────────────────────────────────────────────────────────────────
+
+@pytest.mark.parametrize("clave", ["awaiting_brief_prog_for", "awaiting_cola_prog_for"])
+def test_una_fecha_con_anio_pasado_no_mueve_nada_y_lo_dice(main, monkeypatch, prendida, clave):
+    a = _mundo(main, monkeypatch)
+    ctx = _ctx()
+    _abre(ctx, clave)
+    msg = _link(main, "05/01/2020 10:00", ctx)
+    assert "ya pasó" in msg.dichos[-1] and "05/01/2020" in msg.dichos[-1] and a.cambios == [] and a.confirmados == []
+
+
+def test_el_original_de_la_foto_solo_se_guarda_si_la_descarga_es_una_imagen(main, monkeypatch, prendida):
+    for status, tipo, cuerpo, guarda in [(200, "image/jpeg", b"JPG", True), (403, "text/html", b"<html>", False),
+                                         (200, "text/html", b"<html>", False), (200, "image/png", b"", False),
+                                         (200, "image/png", b"x" * (15 * 1024 * 1024 + 1), False)]:
+        a = _mundo(main, monkeypatch, _job({}, etapa="curado"))
+        monkeypatch.setattr(main.requests, "get", lambda url, *x, **k: NS(content=cuerpo, status_code=status, headers={"Content-Type": tipo}))
+        ctx = _ctx()
+        _abre(ctx, "awaiting_wm_foto_for")
+        _link(main, "https://ejemplo.test/f.jpg", ctx)
+        assert bool(a.originales) is guarda, (status, tipo)
+        assert a.subidas                                           # la foto se sube igual
+
+
+def test_set_destino_en_una_nota_que_no_cambio_no_contesta_exito(main, monkeypatch, prendida):
+    from test_b4_tarjeta_bot import _tocar
+    j = _job({}, etapa="done")
+    monkeypatch.setattr(_Broker, "set_cola_suggestion", lambda self, job_id, **kw: 0, raising=False)
+    q, br, _ = _tocar(main, monkeypatch, "h_cola_set:1:ahora", j)
+    assert any(r and r.startswith("No cambió nada") for r in q.respuestas) and not q.textos
+    assert not [r for r in q.respuestas if r and r.startswith("✅")]

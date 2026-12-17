@@ -201,9 +201,14 @@ _RE_HORA = re.compile(r"(\d{1,2}):(\d{2})")
 _RE_FECHA = re.compile(r"(\d{1,2})/(\d{1,2})(?:/(\d{4}))?\s+(\d{1,2}):(\d{2})")
 
 
+class FechaPasada(ValueError):
+    """Una fecha con año explícito que ya pasó: no se programa (saldría ya, con fecha vieja)."""
+
+
 def parsear_fecha(texto, ahora=None):
     """«mañana 10:00», «30/05 18:30» o «30/05/2027 18:30» → datetime; None si no se entiende. Lanza ValueError si la fecha no
-    existe (31/02): el que llama lo dice. Es la lectura que las dos esperas de programar tenían copiada."""
+    existe (31/02) y FechaPasada si trae año y ya pasó. Sin año y ya pasada, es la del año que viene (hoy 17/12, «05/01 10:00» =
+    5/1 del año próximo). Es la lectura que las dos esperas de programar tenían copiada."""
     txt = (texto or "").strip().lower()
     ahora = ahora or datetime.now()
     if "mañana" in txt or "manana" in txt:
@@ -213,7 +218,12 @@ def parsear_fecha(texto, ahora=None):
     m = _RE_FECHA.search(txt)
     if m:
         d, mo, yr, hh, mm = int(m.group(1)), int(m.group(2)), m.group(3), int(m.group(4)), int(m.group(5))
-        return datetime(int(yr) if yr else ahora.year, mo, d, hh, mm)
+        dt = datetime(int(yr) if yr else ahora.year, mo, d, hh, mm)
+        if dt < ahora:
+            if yr:
+                raise FechaPasada(dt.strftime("%d/%m/%Y %H:%M"))
+            dt = datetime(ahora.year + 1, mo, d, hh, mm)
+        return dt
     return None
 
 
