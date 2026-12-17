@@ -99,9 +99,20 @@ PREFIJOS = (
 )
 
 
+# B4.2 (17/12/2026): botones de la tarjeta del briefing y de la cola que ya no arma nadie (ni el bot ni el harness; sin un solo
+# toque en la medición de uso) y cuyas ramas se borraron. Los prefijos h_cur_ y h_cola_ siguen en PREFIJOS (los demás botones
+# de esos grupos andan), así que un botón viejo con uno de estos nombres se contesta acá, como cualquiera sin rama.
+MUERTOS_B4 = frozenset((
+    "h_cur_like", "h_cur_dislike", "h_cur_portada", "h_cur_cats", "h_cur_setcat", "h_cur_tags", "h_cur_fmt",
+    "h_cola_prog", "h_cola_prog_set", "h_cola_list", "h_cola_close_list",
+))
+
+
 def tiene_rama(data) -> bool:
     """¿handle_button tiene una rama para este botón?"""
     d = data if isinstance(data, str) else ""
+    if d.split(":", 1)[0] in MUERTOS_B4:
+        return False
     return d in EXACTOS or d.startswith(PREFIJOS)
 
 

@@ -655,11 +655,11 @@ def test_en_la_matriz_lo_suelto_no_frena_y_solo_el_texto_comun_va_a_la_pregunta(
 def test_la_medicion_mira_las_esperas_en_el_orden_de_handle_link():
     """esperas_bot.TEXTO (lo que miran la medición y en_otro_flujo) es lo que mira handle_link, en su orden.
     OJO: claves_de_handle_link solo ve las sentencias de PRIMER nivel de handle_link (los `if` y las asignaciones de su cuerpo):
-    una rama nueva metida dentro de un `try` o de un `if` anidado no la ve, y esta prueba no avisa. Los 52 fijos hacen que se
+    una rama nueva metida dentro de un `try` o de un `if` anidado no la ve, y esta prueba no avisa. Los 51 fijos hacen que se
     note una rama que se agrega o se saca arriba; una clave nueva en cualquier lado la ataja la prueba de la sección 6 (toda
     espera del código, declarada). B1.2 sacó la de 🕐 Reprogramar (awaiting_reschedule_wp_id): eran 53."""
     claves = claves_de_handle_link(_fuente_main())
-    assert len(claves) == 52
+    assert len(claves) == 51
     assert [k for k, _ in claves] == list(esperas_bot.TEXTO)
     assert {k for k, no_none in claves if no_none} == set(esperas_bot.NO_ES_NONE)
 
@@ -922,7 +922,7 @@ def test_toda_espera_del_codigo_esta_declarada():
 def test_lo_declarado_esta_en_el_codigo_y_una_sola_vez():
     lits, _ = literales_del_bot()
     decl = _declaradas()
-    assert len(decl) == len(set(decl)) == 63                     # 52 de texto, 2 de foto, 9 auxiliares
+    assert len(decl) == len(set(decl)) == 62                     # 51 de texto, 2 de foto, 9 auxiliares
     assert sorted(k for k in decl if k not in lits) == []        # una declarada que el bot ya no usa: sacala
     assert set(esperas_bot.NO_ES_NONE) <= set(esperas_bot.TEXTO)
     assert set(esperas_bot.AUXILIARES) <= set(esperas_bot.TEXTO)  # cada auxiliar acompaña a una espera de texto
@@ -1116,6 +1116,24 @@ def test_botones_retirados_caen_en_ese_boton_ya_no_hace_nada(main, data):
     assert not any(p.startswith(("h_coti301:", "h_tip_rule:")) for p in RB.HARNESS)
     q = _tocar(main.handle_button, data)
     assert (q.editado, q.borrado, q.respuestas) == ([], [], [(RBT.ALERTA, True)])
+
+
+@pytest.mark.parametrize("data", ["h_cur_like:5", "h_cur_dislike:5", "h_cur_portada:5", "h_cur_cats:5", "h_cur_setcat:5:94", "h_cur_tags:5",
+                                  "h_cur_fmt:5:continua", "h_cola_prog:5", "h_cola_prog_set:5:ahora", "h_cola_prog_set:5:fecha",
+                                  "h_cola_list", "h_cola_close_list"])
+def test_botones_muertos_de_la_tarjeta_caen_en_ese_boton_ya_no_hace_nada(main, data):
+    """B4.2 (17/12/2026): ninguno de estos lo arma el bot ni el harness (y el uso medido era cero): se borraron sus ramas. Uno
+    viejo que siga en un chat del grupo h_cur_ / h_cola_ (cuyo prefijo sigue en la tabla) contesta la alerta, sin dejar el spinner."""
+    assert RBT.tiene_rama(data) is False
+    q = _tocar(main.handle_button, data)
+    assert (q.editado, q.borrado, q.respuestas) == ([], [], [(RBT.ALERTA, True)])
+
+
+def test_los_retirados_de_b4_ya_no_tienen_rama_ni_emisor():
+    src = _fuente_main() + open(os.path.join(RAIZ_BOT, "esperas_texto.py"), encoding="utf-8").read()
+    for nombre in RBT.MUERTOS_B4:
+        assert '"%s"' % nombre not in src and '"%s:' % nombre not in src and "f\"%s:" % nombre not in src, nombre
+    assert "awaiting_tags_for" not in src and "awaiting_tags_for" not in "".join(esperas_bot.PREGUNTAS)
 
 
 @pytest.mark.parametrize("data", SIN_DUENO)
@@ -1460,7 +1478,7 @@ def test_si_al_entrar_falla_el_mensaje_sigue(main, monkeypatch):
 
 def test_cada_pregunta_tiene_nombre_y_lo_declarado_cierra():
     E = esperas_bot
-    assert set(E.NOMBRES) == set(E.PREGUNTAS) and len(E.PREGUNTAS) == 52
+    assert set(E.NOMBRES) == set(E.PREGUNTAS) and len(E.PREGUNTAS) == 51
     assert set(E.MODOS) <= set(E.NO_ES_NONE) and not set(E.MODOS) & set(E.PREGUNTAS)
     assert set(E._CON_NUMERO) <= set(E.PREGUNTAS) and set(E.COMPANERAS) <= set(E.PREGUNTAS)
     assert {k for v in E.COMPANERAS.values() for k in v} <= _literales(ast.parse(_fuente_main()))
@@ -1574,10 +1592,10 @@ def test_p2_una_larga_dormida_tambien_dura_2_horas(monkeypatch, reloj):
 
 def test_p2_las_dormidas_vencen_sin_aviso_y_preguntar_de_nuevo_reinicia_el_plazo(monkeypatch, reloj):
     ud = {}
-    _un_toque(ud, lambda: esperas_bot.poner(ud, "awaiting_tags_for", 7), boton=77)
+    _un_toque(ud, lambda: esperas_bot.poner(ud, "awaiting_cola_prog_for", 7), boton=77)
     reloj.pasar(10)
     _un_toque(ud, lambda: esperas_bot.poner(ud, "awaiting_brief_title_for", 101), boton=88)
-    reloj.pasar(21)                                                     # las etiquetas tienen 31 minutos y estaban dormidas
+    reloj.pasar(21)                                                     # la fecha tiene 31 minutos y estaba dormida
     assert _un_toque(ud) == [] and [e["clave"] for e in ud[esperas_bot.REGISTRO]["entradas"]] == ["awaiting_brief_title_for"]
     _un_toque(ud, lambda: [esperas_bot.sacar(ud, "awaiting_brief_title_for"),          # «Eso es un link…»: vuelve a preguntar
                            esperas_bot.poner(ud, "awaiting_brief_title_for", 101)])
@@ -1918,7 +1936,7 @@ def test_b14_handle_link_de_verdad_manda_el_link_de_noticia_al_camino_y_deja_la_
 def test_b14_cada_pregunta_de_texto_dice_si_pide_un_link_y_lo_que_toma_una_foto_o_un_audio_es_lo_de_sus_handlers():
     E = esperas_bot
     decl = list(E.PIDEN_LINK) + list(E.PIDEN_TEXTO)
-    assert sorted(decl) == sorted(k for k in E.TEXTO if k not in E.MODOS) and len(decl) == len(set(decl)) == 50
+    assert sorted(decl) == sorted(k for k in E.TEXTO if k not in E.MODOS) and len(decl) == len(set(decl)) == 49
 
     def miradas(fn):
         return {n.args[0].value for n in ast.walk(_funcion(fn)) if isinstance(n, ast.Call)

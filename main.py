@@ -6711,104 +6711,6 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     pass
                 await query.answer("✓", show_alert=False)
 
-            # ── Programar fecha ───────────────────────────────────────────────
-            elif action == "h_cola_prog" and arg:
-                job_id = int(arg)
-                try:
-                    await query.edit_message_reply_markup(
-                        reply_markup={"inline_keyboard": [
-                            [{"text": "⚡ Ahora",
-                              "callback_data": f"h_cola_prog_set:{job_id}:ahora"}],
-                            [{"text": "🕐 Próximo turno",
-                              "callback_data": f"h_cola_prog_set:{job_id}:turno"}],
-                            [{"text": "📊 Mejor horario del día (GA4)",
-                              "callback_data": f"h_cola_prog_set:{job_id}:mejor_horario"}],
-                            [{"text": "📅 El finde",
-                              "callback_data": f"h_cola_prog_set:{job_id}:finde"}],
-                            [{"text": "🗓 Programar día y hora",
-                              "callback_data": f"h_cola_prog_set:{job_id}:fecha"}],
-                            [{"text": "🤖 Auto (el agente decide)",
-                              "callback_data": f"h_cola_prog_set:{job_id}:auto"}],
-                            [{"text": "↩ Volver",
-                              "callback_data": f"h_cola_back:{job_id}"}],
-                        ]}
-                    )
-                except Exception:
-                    pass
-                await query.answer()
-
-            elif action == "h_cola_prog_set" and len(parts) >= 3:
-                job_id = int(parts[1])
-                opcion = parts[2]
-
-                if opcion == "fecha":
-                    # Único caso que necesita texto — pide fecha/hora
-                    _esp.poner(context.user_data, "awaiting_cola_prog_for", job_id)
-                    try:
-                        await context.bot.send_message(
-                            chat_id=query.message.chat_id,
-                            text=(
-                                f"🗓 <b>Programar — nota #{job_id}</b>\n\n"
-                                f"Escribí la fecha y hora:\n"
-                                f"<code>30/05 18:30</code>  ·  <code>mañana 10:00</code>"
-                            ),
-                            parse_mode="HTML",
-                            reply_markup={"inline_keyboard": [[
-                                {"text": "↩ Volver", "callback_data": f"h_cola_back:{job_id}"}
-                            ]]}
-                        )
-                    except Exception:
-                        pass
-                    await query.answer()
-                else:
-                    # Todas las otras opciones se resuelven directamente
-                    _PROG_DEST = {
-                        "ahora":         "ahora",
-                        "turno":         "hoy_normal",
-                        "mejor_horario": "mejor_horario",
-                        "finde":         "finde",
-                        "auto":          None,  # usar sugerencia del agente
-                    }
-                    _PROG_LABELS = {
-                        "ahora":         "⚡ Ahora",
-                        "turno":         "🕐 Próximo turno",
-                        "mejor_horario": "📊 Mejor horario del día",
-                        "finde":         "📅 El finde",
-                        "auto":          "🤖 Auto",
-                    }
-                    pub_dest = _PROG_DEST.get(opcion)
-                    if pub_dest is None:
-                        # Auto: leer sugerencia del agente
-                        job2 = _br_cola.get_job(job_id)
-                        sg2  = {}
-                        if job2 and job2.get("agent_suggestion"):
-                            try:
-                                sg2 = _js.loads(job2["agent_suggestion"])
-                            except Exception:
-                                pass
-                        pub_dest = sg2.get("pub_dest") or "hoy_normal"
-
-                    _n_st = _confirmar_cola_leo(_br_cola, job_id, pub_dest)
-                    if _n_st == 0:
-                        _txt_st = _cola_no_cambio_txt(_br_cola, job_id)
-                        try:
-                            await query.edit_message_text(
-                                f"⚠️ No cambié el destino: {_txt_st}.", parse_mode="HTML")
-                        except Exception:
-                            pass
-                        await query.answer("No cambió nada: " + _txt_st, show_alert=True)
-                        return
-                    label = _PROG_LABELS.get(opcion, opcion)
-                    try:
-                        await query.edit_message_text(
-                            f"✅ <b>{(_br_cola.get_job(job_id) or {}).get('title', '')[:60]}</b>\n"
-                            f"→ Redacción  ·  {label}",
-                            parse_mode="HTML"
-                        )
-                    except Exception:
-                        pass
-                    await query.answer(f"✅ {label}", show_alert=False)
-
             # ── Ajustar etiquetas desde cola (Volver → cola card) ─────────────
             elif action == "h_cola_kw_add" and arg:
                 job_id = int(arg)
@@ -7052,35 +6954,6 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 except Exception:
                     pass
                 await query.answer("🚫 Descartado", show_alert=False)
-
-            # ── Listado compacto de la cola ───────────────────────────────────
-            elif action == "h_cola_list":
-                jobs_list = _br_cola.dequeue_cola(limit=30)
-                _DL = {"hoy_portada":"📌","hoy_normal":"📰","finde":"📅",
-                       "fecha":"🗓","recurrencia_a":"🔁","recurrencia_b":"📋"}
-                lines = [f"<b>Cola — {len(jobs_list)} nota(s)</b>"]
-                for j in jobs_list:
-                    dest  = j.get("pub_dest") or "—"
-                    icon  = _DL.get(dest, "·")
-                    t     = (j.get("title") or "")[:55]
-                    lines.append(f"{icon} #{j['id']}  {t}")
-                try:
-                    await query.edit_message_text(
-                        "\n".join(lines), parse_mode="HTML",
-                        reply_markup={"inline_keyboard": [[
-                            {"text": "↩ Cerrar", "callback_data": "h_cola_close_list"}
-                        ]]}
-                    )
-                except Exception:
-                    pass
-                await query.answer()
-
-            elif action == "h_cola_close_list":
-                try:
-                    await query.message.delete()
-                except Exception:
-                    pass
-                await query.answer()
 
             # ── Publicar en redes (nota ya publicada en WP) ───────────────────
             elif action == "h_cola_redes" and arg:
@@ -8308,45 +8181,7 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
                                                    parse_mode="HTML",
                                                    disable_web_page_preview=True)
 
-            # ── Like toggle (👍/☑️ Es tema ME.ar) ────────────────────
-            elif action == "h_cur_like" and arg:
-                job_id = int(arg)
-                state  = _load_state(job_id)
-                state["liked"] = True if state.get("liked") is not True else None
-                if await _nh.no_se_movio(query.message, _save_state(job_id, state, {"liked": state["liked"]}), job_id):
-                    return
-                keyboard = _cur.build_card_keyboard(job_id, state)
-                await query.edit_message_reply_markup(reply_markup=keyboard)
-                await query.answer(
-                    "☑️ Es tema ME.ar" if state.get("liked") is True else "Desmarcado",
-                    show_alert=False
-                )
-
-            # ── Dislike toggle (👎/☑️ No es nuestro) ───────────────
-            elif action == "h_cur_dislike" and arg:
-                job_id = int(arg)
-                state  = _load_state(job_id)
-                state["liked"] = False if state.get("liked") is not False else None
-                if await _nh.no_se_movio(query.message, _save_state(job_id, state, {"liked": state["liked"]}), job_id):
-                    return
-                keyboard = _cur.build_card_keyboard(job_id, state)
-                await query.edit_message_reply_markup(reply_markup=keyboard)
-                await query.answer(
-                    "☑️ No es nuestro" if state.get("liked") is False else "Desmarcado",
-                    show_alert=False
-                )
-
             # ── Rechazar — guarda aprendizaje y saca la tarjeta ──────────────
-            # -- Portada toggle --------------------------------------------------
-            elif action == "h_cur_portada" and arg:
-                job_id = int(arg)
-                state = _load_state(job_id)
-                state["portada"] = not state.get("portada", False)
-                if await _nh.no_se_movio(query.message, _save_state(job_id, state, {"portada": state["portada"]}), job_id):
-                    return
-                await _update_card(job_id, state, query.message.chat_id)
-                label = "Portada activada" if state["portada"] else "Portada desactivada"
-                await query.answer(label, show_alert=False)
 
             elif action == "h_cur_formato" and arg:
                 job_id = int(arg)
@@ -8770,98 +8605,7 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     chat_id=query.message.chat_id,
                     text=f"📷 Foto para la nota #{job_id}. Pegá la URL o enviá la foto directamente. Sale con la marca de agua salvo que la hayas apagado con 🏷.")
 
-            # ── Sub-menú categorías (con preseleción marcada) ───────────────────
-            # -- Sub-menu categorias multi-select ----------------------------------
-            elif action == "h_cur_cats" and arg:
-                job_id = int(arg)
-                state = _load_state(job_id)
-                # Migrar formato viejo (single -> multi)
-                if "category_id" in state and "category_ids" not in state:
-                    state["category_ids"] = [state["category_id"]]
-                sel_ids = state.get("category_ids", [])
-                _CAT_NAMES_LOCAL = {
-                    94: "Economia", 87: "Politica", 96: "Empresas", 97: "Internacional",
-                    100: "Gobierno", 95: "AFIP/ARCA", 90: "Industria", 91: "Opinion",
-                    89: "Comercio", 88: "Agro", 103: "Informes", 102: "Provincias",
-                    93: "Sindicatos", 92: "Servicios", 239: "Digital pymes", 1139: "Mundo del vino",
-                    101: "Poder Judicial", 99: "Congreso", 98: "Nacional",
-                    104: "ME TV", 1048: "Coberturas",
-                }
-                rows = []
-                cat_items = list(_CAT_NAMES_LOCAL.items())
-                for i in range(0, len(cat_items), 2):
-                    row = []
-                    for cat_id, cat_name in cat_items[i:i+2]:
-                        prefix = "☑️ " if cat_id in sel_ids else ""
-                        row.append({"text": prefix+cat_name, "callback_data": f"h_cur_setcat:{job_id}:{cat_id}"})
-                    rows.append(row)
-                rows.append([{"text": "↩ Volver", "callback_data": f"h_cur_volver:{job_id}"}])
-                kb = {"inline_keyboard": rows}
-                await query.edit_message_text(
-                    f"🗂 <b>Categorias</b> (job #{job_id}) — toca para seleccionar/deseleccionar:",
-                    parse_mode="HTML",
-                    reply_markup=kb,
-                )
-
             # -- Setear/deseleccionar categoria (multi-select) --------------------
-            elif action == "h_cur_setcat" and len(parts) >= 3:
-                job_id = int(parts[1])
-                cat_id = int(parts[2])
-                state  = _load_state(job_id)
-                if "category_id" in state and "category_ids" not in state:
-                    state["category_ids"] = [state["category_id"]]
-                cat_ids = state.get("category_ids", [])
-                if cat_id in cat_ids:
-                    cat_ids.remove(cat_id)
-                    label = "Categoria removida"
-                else:
-                    cat_ids.append(cat_id)
-                    label = "Categoria agregada"
-                state["category_ids"] = cat_ids
-                if await _nh.no_se_movio(query.message, _save_state(job_id, state, {"category_ids": cat_ids}), job_id):
-                    return
-                # Actualizar el sub-menu de categorias (mantener abierto)
-                _CAT_NAMES_LOCAL = {
-                    94: "Economia", 87: "Politica", 96: "Empresas", 97: "Internacional",
-                    100: "Gobierno", 95: "AFIP/ARCA", 90: "Industria", 91: "Opinion",
-                    89: "Comercio", 88: "Agro", 103: "Informes", 102: "Provincias",
-                    93: "Sindicatos", 92: "Servicios", 239: "Digital pymes", 1139: "Mundo del vino",
-                    101: "Poder Judicial", 99: "Congreso", 98: "Nacional",
-                    104: "ME TV", 1048: "Coberturas",
-                }
-                rows = []
-                cat_items = list(_CAT_NAMES_LOCAL.items())
-                for i in range(0, len(cat_items), 2):
-                    row = []
-                    for cid, cname in cat_items[i:i+2]:
-                        prefix = "☑️ " if cid in cat_ids else ""
-                        row.append({"text": prefix+cname, "callback_data": f"h_cur_setcat:{job_id}:{cid}"})
-                    rows.append(row)
-                rows.append([{"text": "↩ Volver", "callback_data": f"h_cur_volver:{job_id}"}])
-                kb = {"inline_keyboard": rows}
-                await query.edit_message_reply_markup(reply_markup=kb)
-                await _update_card(job_id, state, query.message.chat_id)
-                await query.answer(label, show_alert=False)
-
-            elif action == "h_cur_tags" and arg:
-                job_id = int(arg)
-                state  = _load_state(job_id)
-                _esp.poner(context.user_data, "awaiting_tags_for", job_id)
-                current_tags = state.get("tags", [])
-                current_text = (f"\nActuales: <code>{', '.join(current_tags)}</code>"
-                                if current_tags else "")
-                await context.bot.send_message(
-                    chat_id=query.message.chat_id,
-                    text=(
-                        f"🏷 <b>Etiquetas para nota #{job_id}</b>{current_text}\n\n"
-                        f"Escribí las etiquetas separadas por coma:\n"
-                        f"<code>pymes, monotributo, ARCA, exportaciones</code>"
-                    ),
-                    parse_mode="HTML",
-                    reply_markup={"inline_keyboard": [[
-                        {"text": "↩ Volver", "callback_data": "h_cur_volver"}
-                    ]]}
-                )
 
             # ── Instrucción — muestra prompt con instrucción actual y botón Volver ─
             elif action == "h_cur_instruct" and arg:
@@ -8883,21 +8627,6 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     reply_markup={"inline_keyboard": [[
                         {"text": "↩ Volver", "callback_data": "h_cur_volver"}
                     ]]}
-                )
-
-            # ── Formato (continua / desplegable) ──────────────────────────────
-            elif action == "h_cur_fmt" and len(parts) >= 3:
-                job_id = int(parts[1])
-                fmt    = parts[2]  # "continua" | "desplegable"
-                state  = _load_state(job_id)
-                state["formato"] = fmt
-                if await _nh.no_se_movio(query.message, _save_state(job_id, state, {"formato": fmt}), job_id):
-                    return
-                keyboard = _cur.build_card_keyboard(job_id, state)
-                await query.edit_message_reply_markup(reply_markup=keyboard)
-                await query.answer(
-                    "☑️ Formato: continua" if fmt == "continua" else "☑️ Formato: desplegable",
-                    show_alert=False
                 )
 
             # ── Keywords — ver lista con pesos y ajustar ──────────────────────
@@ -9080,12 +8809,11 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
             # ── Volver — cierra el sub-menú o prompt activo ───────────────────
             elif action == "h_cur_volver":
-                _esp.sacar(context.user_data, "awaiting_tags_for", None)
                 _esp.sacar(context.user_data, "awaiting_inst_for", None)
                 _esp.sacar(context.user_data, "awaiting_kw_for", None)
                 if arg:
-                    # Viene desde h_cur_cats: el mensaje actual ES la tarjeta
-                    # (fue editada para mostrar categorías). Restaurarla.
+                    # Viene con el id: el mensaje actual ES la tarjeta
+                    # (fue editada para mostrar un sub-menú). Restaurarla.
                     job_id = int(arg)
                     state  = _load_state(job_id)
                     _j_ver = _nh.leer_job(job_id)
@@ -9105,7 +8833,7 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     else:
                         await query.message.delete()
                 else:
-                    # Viene desde h_cur_tags o h_cur_instruct: borrar el prompt
+                    # Viene desde h_cur_instruct: borrar el prompt
                     await query.message.delete()
                 await query.answer()
 

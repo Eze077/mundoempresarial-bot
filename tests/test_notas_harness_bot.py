@@ -358,8 +358,6 @@ CASOS = [
          lambda r, h: r.content["matched_kw"] == ["pymes", "iva", "ganancias"] and _peso(h, "ganancias") > 0),
     Caso("kw_texto", "curado", texto("awaiting_kw_for", "Ganancias, pymes", PANEL),
          lambda r, h: r.content["matched_kw"] == ["pymes", "iva", "ganancias"] and _peso(h, "ganancias") > 0),
-    Caso("tags_texto", "curado", texto("awaiting_tags_for", "Pymes, IVA"),
-         lambda r, h: r.content["tags"] == ["Pymes", "IVA"]),
     Caso("wm_foto_url", "curado", texto("awaiting_wm_foto_for", FOTO_URL),
          lambda r, h: r.content["image_id_override"] == 9001 and r.fila["stage"] == "curado"),
     # grupo E · handle_photo_message
@@ -393,9 +391,6 @@ CASOS = [
     Caso("cur_setdest_finde", "curado", boton("h_cur_setdest:{j}:finde"),
          lambda r, h: r.content["pub_dest_override"] == "finde" and "pub_date_override" not in r.content,
          content=dict(CONTENT, pub_date_override="2026-12-24T10:00:00")),
-    Caso("cur_like", "curado", boton("h_cur_like:{j}"), lambda r, h: r.content["liked"] is True),
-    Caso("cur_dislike", "curado", boton("h_cur_dislike:{j}"), lambda r, h: r.content["liked"] is False),
-    Caso("cur_portada", "curado", boton("h_cur_portada:{j}"), lambda r, h: r.content["portada"] is True),
     Caso("cur_formato", "curado", boton("h_cur_formato:{j}"), lambda r, h: r.content["formato"] == "desplegable"),
     Caso("cur_setliving_cot", "curado", boton("h_cur_setliving:{j}:cot_blue"),
          lambda r, h: r.content["living_note_id"] == "cot:blue" and r.fila["stage"] == "nutrir"),
@@ -405,8 +400,6 @@ CASOS = [
          lambda r, h: r.content["sin_watermark"] is True and r.content["image_id_override"] == 9001
          and any(v == "delete" and "/media/500" in u for v, u in r.mundo.red),
          content=dict(CONTENT, image_id_override=500), antes=_original),
-    Caso("cur_setcat", "curado", boton("h_cur_setcat:{j}:94"), lambda r, h: r.content["category_ids"] == [94]),
-    Caso("cur_fmt", "curado", boton("h_cur_fmt:{j}:continua"), lambda r, h: r.content["formato"] == "continua"),
     Caso("cur_kw_rm", "curado", boton("h_cur_kw_rm:{j}:pymes"), lambda r, h: r.content["matched_kw"] == ["iva"]),
     Caso("cur_kw_del", "curado", boton("h_cur_kw_del:{j}:pymes"),
          lambda r, h: r.content["matched_kw"] == ["iva"] and _peso(h, "pymes") == -1.0),

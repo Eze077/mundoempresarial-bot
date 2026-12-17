@@ -863,46 +863,6 @@ async def awaiting_kw_for(update, context, text_in):
     return NotImplemented
 
 
-async def awaiting_tags_for(update, context, text_in):
-    if context.user_data.get("awaiting_tags_for"):
-        job_id = _esp.sacar(context.user_data, "awaiting_tags_for")
-        import sqlite3 as _sq, json as _js
-        _nh.en_path()
-        try:
-            from agents import curador as _cur
-            import re as _re
-            tags = [t.strip() for t in _re.split(r'[,.]| - ', text_in) if t.strip()]
-            _r_nh = _nh.cambiar(job_id, patch={"tags": tags})
-            if _r_nh is None:   # NOTAS_HARNESS apagada (o harness sin cambiar_nota): como siempre
-                with _sq.connect(_HDB) as _c:
-                    row = _c.execute("SELECT content_json FROM jobs WHERE id=?", (job_id,)).fetchone()
-                    state = _js.loads(row[0]) if row and row[0] else {}
-                    state["tags"] = tags
-                    _c.execute("UPDATE jobs SET content_json=? WHERE id=?", (_js.dumps(state), job_id))
-            elif await _nh.no_se_movio(update.message, _r_nh, job_id):
-                return
-            else:
-                state = _r_nh["content"]
-            # Actualizar tarjeta original
-            card_msg_id = state.get("card_msg_id")
-            if card_msg_id:
-                try:
-                    new_kb = _cur.build_card_keyboard(job_id, state)
-                    await context.bot.edit_message_reply_markup(
-                        chat_id=update.message.chat_id,
-                        message_id=card_msg_id,
-                        reply_markup=new_kb,
-                    )
-                except Exception:
-                    pass
-            tags_str = ", ".join(tags)
-            await update.message.reply_text(f"🏷 Etiquetas guardadas: {tags_str}")
-        except Exception as _e:
-            await update.message.reply_text(f"❌ Error guardando etiquetas: {_e}")
-        return
-    return NotImplemented
-
-
 async def awaiting_inst_for(update, context, text_in):
     # ── Harness: esperando instrucción editorial para nota del curador ──
     if context.user_data.get("awaiting_inst_for"):
@@ -1389,7 +1349,6 @@ ORDEN = (
     awaiting_cola_prog_for,
     awaiting_cola_kw_for,
     awaiting_kw_for,
-    awaiting_tags_for,
     awaiting_inst_for,
     waiting_for_new_source,
     waiting_for_edit_title,
@@ -1445,7 +1404,6 @@ RAMAS = {
     "awaiting_cola_prog_for": awaiting_cola_prog_for,
     "awaiting_cola_kw_for": awaiting_cola_kw_for,
     "awaiting_kw_for": awaiting_kw_for,
-    "awaiting_tags_for": awaiting_tags_for,
     "awaiting_inst_for": awaiting_inst_for,
     "waiting_for_new_source": waiting_for_new_source,
     "waiting_for_edit_title": waiting_for_edit_title,

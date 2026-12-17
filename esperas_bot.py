@@ -64,7 +64,7 @@ TEXTO = (
     "awaiting_frase_header", "awaiting_evt_insumos", "awaiting_ln_feedback", "awaiting_enc_pregunta", "awaiting_enc_opciones",
     "awaiting_enc_notas", "awaiting_enc_hora", "awaiting_enc_nl_asunto", "awaiting_enc_nl_hora", "awaiting_nm_enfoque",
     "awaiting_nm_ajuste", "awaiting_nota_manual", "edito_rename_id", "edito_add_tema", "awaiting_brief_title_for",
-    "awaiting_brief_prog_for", "awaiting_cola_prog_for", "awaiting_cola_kw_for", "awaiting_kw_for", "awaiting_tags_for",
+    "awaiting_brief_prog_for", "awaiting_cola_prog_for", "awaiting_cola_kw_for", "awaiting_kw_for",
     "awaiting_inst_for", "waiting_for_new_source", "waiting_for_edit_title", "waiting_for_edit_photo", "waiting_for_frase_ht",
     "waiting_for_frase_sched_ht", "waiting_for_frase_custom_hour", "awaiting_wm_foto_for",
     "awaiting_img_url_for", "awaiting_manual_harness_title", "awaiting_cola_title_for")
@@ -190,7 +190,7 @@ NOMBRES = {
     "awaiting_nota_manual": "la columna", "edito_rename_id": "el nombre nuevo del tema", "edito_add_tema": "el tema nuevo",
     "awaiting_brief_title_for": "el título de la nota", "awaiting_brief_prog_for": "la fecha de la nota",
     "awaiting_cola_prog_for": "la fecha de la nota", "awaiting_cola_kw_for": "las etiquetas de la nota",
-    "awaiting_kw_for": "las etiquetas de la nota", "awaiting_tags_for": "las etiquetas de la nota",
+    "awaiting_kw_for": "las etiquetas de la nota",
     "awaiting_inst_for": "las instrucciones de la nota", "waiting_for_new_source": "la fuente nueva",
     "waiting_for_edit_title": "el título nuevo de la nota publicada", "waiting_for_edit_photo": "la foto nueva de la nota publicada",
     "waiting_for_frase_ht": "los hashtags de la frase", "waiting_for_frase_sched_ht": "los hashtags de la frase programada",
@@ -201,7 +201,7 @@ NOMBRES = {
 }
 # Las que guardan el número de la nota (o de la propuesta): el aviso lo nombra («el título de la nota #101»).
 _CON_NUMERO = ("awaiting_brief_title_for", "awaiting_brief_prog_for", "awaiting_cola_prog_for", "awaiting_cola_kw_for",
-               "awaiting_kw_for", "awaiting_tags_for", "awaiting_inst_for", "awaiting_wm_foto_for", "awaiting_img_url_for",
+               "awaiting_kw_for", "awaiting_inst_for", "awaiting_wm_foto_for", "awaiting_img_url_for",
                "awaiting_cola_title_for", "awaiting_ajuste")
 _NOMBRE_MODO = {"evento": "/evento", "input_evento": "/input_evento"}
 
@@ -530,7 +530,7 @@ PIDEN_TEXTO = (                             # su respuesta es un texto (un títu
     "awaiting_ln_feedback", "awaiting_enc_pregunta", "awaiting_enc_opciones", "awaiting_enc_hora", "awaiting_enc_nl_asunto",
     "awaiting_enc_nl_hora", "awaiting_nm_enfoque", "awaiting_nm_ajuste", "edito_rename_id", "edito_add_tema",
     "awaiting_brief_title_for", "awaiting_brief_prog_for", "awaiting_cola_prog_for", "awaiting_cola_kw_for", "awaiting_kw_for",
-    "awaiting_tags_for", "awaiting_inst_for", "waiting_for_edit_title", "waiting_for_frase_ht", "waiting_for_frase_sched_ht",
+    "awaiting_inst_for", "waiting_for_edit_title", "waiting_for_frase_ht", "waiting_for_frase_sched_ht",
     "waiting_for_frase_custom_hour", "awaiting_cola_title_for")
 # Lo que se queda con una foto (lo que mira handle_photo_message) y con un audio, voz o video (handle_evento_media).
 TOMAN_FOTO = FOTO + MODOS + TOMAN_FOTO_DESPUES_DE_LOS_MODOS
