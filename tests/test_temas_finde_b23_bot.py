@@ -24,6 +24,14 @@ sys.path.insert(0, RAIZ_BOT)
 import notas_harness as nh  # noqa: E402
 
 
+@pytest.fixture(autouse=True)
+def _avisos_b23_de_cero(monkeypatch):
+    """`nh._AVISADO_3` anota el id() de cada broker sin B2.3 que ya quedó en el log. Python reusa el id de un objeto liberado,
+    así que el broker falso de una prueba podía heredar el id del de la prueba anterior y el aviso no salía: la guarda diaria
+    del CI falló así el 18/12 (corrida 18, `[alta_nivel_boton]`, 1 de 725). Cada prueba arranca con la cuenta vacía."""
+    monkeypatch.setattr(nh, "_AVISADO_3", set())
+
+
 def _b21():
     ya = sys.modules.get("test_notas_harness_bot")
     if ya is not None:
